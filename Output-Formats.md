@@ -1,0 +1,138 @@
+# Output Formats
+
+Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`.
+
+## Table
+
+The default for interactive use. Provides smart column selection, status indicators, and relative timestamps.
+
+```
+$ jamfpro-cli comp list -o table
+RESULTS (4 total)
+
+ ID   NAME              ISMANAGED   SERIALNUMBER   LASTCONTACTDATE
+──────────────────────────────────────────────────────────────────
+ 36   MacBook Pro 16    ● true      C02X1234       just now
+ 42   iMac Office       ● true      C02Y5678       5h ago
+ 71   MacBook Air       ○ false     C02Z9012       3d ago
+ 99   Mac mini Server   ● true      C02W3456       Sep 15, 2025 2:30 PM
+```
+
+### Smart columns
+
+By default, the table shows a curated set of columns: `id`, `name`, status fields (`isManaged`, `enrolled`, etc.), `serialNumber`, and date columns. Use `--wide` / `-w` to show all columns.
+
+Column display priority:
+1. `id`, `name` (always first)
+2. Status-like columns (`isManaged`, `supervised`, `enrolled`, etc.)
+3. Key identifiers (`serialNumber`, `osVersion`, `model`)
+4. Date columns (`lastContactDate`, `lastReportDate`)
+
+### Relative timestamps
+
+Date columns within 30 days are shown as relative times:
+
+| Age | Display |
+|-----|---------|
+| < 1 minute | `just now` |
+| < 1 hour | `5m ago` |
+| < 1 day | `3h ago` |
+| < 1 week | `2d ago` |
+| < 30 days | `1w ago` |
+| ≥ 30 days | `Sep 15, 2025 2:30 PM` |
+
+In `--wide` mode, all dates are shown as absolute timestamps.
+
+### Status indicators
+
+Boolean and status-like fields are rendered with colored symbols:
+
+| Symbol | Color | Meaning | Example values |
+|--------|-------|---------|----------------|
+| `●` | green | Active/positive | `true`, `managed`, `enrolled`, `active`, `enabled`, `healthy` |
+| `○` | dim | Inactive/negative | `false`, `unmanaged`, `unenrolled`, `inactive`, `disabled` |
+| `◐` | yellow | Pending/warning | `pending`, `unknown`, `warning` |
+| `●` | red | Error/critical | `error`, `failed`, `critical`, `unhealthy` |
+
+### Color control
+
+Disable colors with `--no-color` or by redirecting stdout (colors are auto-disabled for non-TTY output). The `--out-file` flag also disables colors.
+
+## JSON
+
+Pretty-printed with 2-space indentation. Ideal for scripting and piping to `jq`:
+
+```bash
+# Get all computer names
+jamfpro-cli comp list -o json | jq '.[].name'
+
+# Find computers with old OS versions
+jamfpro-cli comp list -o json | jq '.[] | select(.operatingSystemVersion < "15")'
+
+# Count managed devices
+jamfpro-cli comp list -o json | jq '[.[] | select(.isManaged == true)] | length'
+```
+
+When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
+
+## CSV
+
+Headers on the first row, spreadsheet-ready:
+
+```bash
+# Export to file
+jamfpro-cli comp list -o csv --out-file fleet-report.csv
+
+# Pipe to other tools
+jamfpro-cli comp list -o csv | column -t -s,
+```
+
+## YAML
+
+2-space indented YAML output:
+
+```bash
+jamfpro-cli comp list -o yaml
+```
+
+## Plain
+
+Tab-separated values, no headers. Built for Unix pipelines:
+
+```bash
+# Get just the IDs
+jamfpro-cli comp list -o plain | cut -f1
+
+# Count managed devices
+jamfpro-cli comp list -o plain | awk -F'\t' '$5=="true"' | wc -l
+
+# Feed IDs into another command
+jamfpro-cli comp list -o plain | cut -f1 | while read id; do
+  jamfpro-cli comp get "$id" -o json
+done
+```
+
+## Output to File
+
+Use `--out-file` to write output directly to a file instead of stdout. Colors are automatically disabled.
+
+```bash
+jamfpro-cli comp list -o csv --out-file inventory.csv
+```
+
+## Spinner Animation
+
+During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`) is displayed on stderr. The spinner:
+
+- Only appears when stderr is a TTY
+- Is suppressed by `--quiet` or `--verbose`
+- Does not interfere with stdout output
+
+## Verbose Mode
+
+Use `--verbose` / `-v` to see HTTP request/response details on stdout:
+
+```
+--> GET https://jamf.company.com/api/preview/computers
+<-- 200 200 OK
+```

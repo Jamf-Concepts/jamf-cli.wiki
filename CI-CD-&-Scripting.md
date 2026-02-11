@@ -1,0 +1,189 @@
+# CI/CD & Scripting
+
+Patterns for using jamfpro-cli in automated environments.
+
+## Non-Interactive Mode
+
+Always use `--no-input` in CI/CD to prevent the CLI from waiting for user input. Commands that require input will fail with an error instead of hanging.
+
+```bash
+jamfpro-cli comp list --no-input -o json
+```
+
+## Authentication in CI
+
+### Environment variables
+
+The simplest approach. Set these in your CI secrets:
+
+```bash
+export JAMF_URL="https://jamf.company.com"
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+
+jamfpro-cli comp list --no-input -o json
+```
+
+### Token from stdin
+
+Pipe a token from a secret manager:
+
+```bash
+vault read -field=token secret/jamf | jamfpro-cli comp list --token-stdin --no-input -o json
+```
+
+### Token from file
+
+Read a token from a mounted secret file:
+
+```bash
+jamfpro-cli comp list --token-file /run/secrets/jamf-token --no-input -o json
+```
+
+### Config file with env references
+
+Create a config file that references CI environment variables:
+
+```yaml
+default-profile: ci
+profiles:
+  ci:
+    url: https://jamf.company.com
+    auth-method: oauth2
+    client-id: env:JAMF_CLIENT_ID
+    client-secret: env:JAMF_CLIENT_SECRET
+```
+
+## GitHub Actions
+
+### Basic example
+
+```yaml
+name: Fleet Report
+on:
+  schedule:
+    - cron: '0 8 * * 1'  # Monday 8 AM
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install jamfpro-cli
+        run: go install github.com/ktn-jamf/jamfpro-cli/cmd/jamfpro-cli@latest
+
+      - name: Export inventory
+        env:
+          JAMF_URL: ${{ secrets.JAMF_URL }}
+          JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
+          JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
+        run: |
+          jamfpro-cli comp list --all --no-input -o csv --out-file computers.csv
+          jamfpro-cli md list --all --no-input -o csv --out-file mobile-devices.csv
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleet-report
+          path: |
+            computers.csv
+            mobile-devices.csv
+```
+
+### Health check on deploy
+
+```yaml
+      - name: Verify Jamf Pro health
+        env:
+          JAMF_URL: ${{ secrets.JAMF_URL }}
+          JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
+          JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
+        run: |
+          jamfpro-cli comp list --no-input -o json > /dev/null
+          echo "Jamf Pro connection verified"
+```
+
+## Docker
+
+### With environment variables
+
+```bash
+docker run --rm \
+  -e JAMF_URL=https://jamf.company.com \
+  -e JAMF_CLIENT_ID=abc123 \
+  -e JAMF_CLIENT_SECRET=secret \
+  jamfpro-cli comp list --no-input -o json
+```
+
+### With mounted secrets
+
+Use `file:` prefix for secrets mounted as Docker volumes:
+
+```yaml
+# config.yaml
+default-profile: docker
+profiles:
+  docker:
+    url: https://jamf.company.com
+    auth-method: oauth2
+    client-id: env:JAMF_CLIENT_ID
+    client-secret: file:/run/secrets/jamf-client-secret
+```
+
+```bash
+docker run --rm \
+  -e JAMF_CLIENT_ID=abc123 \
+  -v /path/to/secret:/run/secrets/jamf-client-secret:ro \
+  -v /path/to/config.yaml:/root/.config/jamfpro-cli/config.yaml:ro \
+  jamfpro-cli comp list --no-input -o json
+```
+
+## Reliable Machine Output
+
+For parsing output programmatically, combine these flags:
+
+```bash
+jamfpro-cli comp list \
+  --no-input \     # never prompt
+  --no-color \     # no ANSI escape codes
+  -o json          # structured output
+```
+
+- **JSON** (`-o json`): Most reliable for programmatic use. Errors are also JSON (see [[Error Handling & Exit Codes]]).
+- **CSV** (`-o csv`): Good for spreadsheet imports and simple parsing.
+- **Plain** (`-o plain`): Tab-separated, no headers. Good for `cut`, `awk`, `sort`.
+
+### Suppress progress output
+
+```bash
+# Quiet mode: suppress spinner and non-error messages
+jamfpro-cli comp list -q -o json
+```
+
+## Script Template
+
+```bash
+#!/bin/bash
+set -euo pipefail
+
+# Ensure required env vars
+: "${JAMF_URL:?JAMF_URL must be set}"
+: "${JAMF_CLIENT_ID:?JAMF_CLIENT_ID must be set}"
+: "${JAMF_CLIENT_SECRET:?JAMF_CLIENT_SECRET must be set}"
+
+# Fetch all computers
+computers=$(jamfpro-cli comp list --all --no-input --no-color -o json)
+
+# Process results
+count=$(echo "$computers" | jq length)
+echo "Found $count computers"
+
+# Check for stale devices (no check-in for 30+ days)
+stale=$(echo "$computers" | jq '[.[] | select(.lastContactDate < "2025-01-01")] | length')
+echo "Stale devices: $stale"
+
+# Exit based on threshold
+if [ "$stale" -gt 100 ]; then
+  echo "WARNING: Too many stale devices"
+  exit 1
+fi
+```
