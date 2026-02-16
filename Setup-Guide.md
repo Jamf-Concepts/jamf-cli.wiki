@@ -54,7 +54,6 @@ The wizard walks through these steps:
 | `--password` | Admin password (prompted with hidden input if omitted) |
 | `--scope` | API scope: `read-only`, `standard`, `full-admin` |
 | `--profile-name` | Profile name (default: `default`) |
-| `--no-keychain` | Skip keychain storage (store secrets as plaintext) |
 
 ### Non-interactive setup
 
@@ -68,7 +67,7 @@ jamfpro-cli config setup \
   --no-input
 ```
 
-Secrets are stored in the system keychain by default. Add `--no-keychain` to store as plaintext instead.
+Secrets are stored in the system keychain automatically. On systems without keychain access, use `config add-profile` with `env:` or `file:` references instead.
 
 ## Manual Profile Configuration
 
@@ -93,7 +92,6 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 | `--token` | API bearer token |
 | `--client-id` | OAuth2 client ID |
 | `--client-secret` | OAuth2 client secret |
-| `--no-keychain` | Skip keychain storage (store secrets as plaintext) |
 | `--touch-id` | Require Touch ID for keychain access (stored, enforced in Phase 2) |
 
 ## Validate Your Configuration

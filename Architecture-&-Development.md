@@ -93,11 +93,7 @@ Table output includes color-coded status indicators (green for healthy states, r
 - `env:VAR` → `os.Getenv(VAR)`
 - `file:/path` → `os.ReadFile(path)` + trim whitespace
 - `keychain:ref` → keychain lookup via `ParseRef()`
-- anything else → returned as-is (literal)
-
-`IsSecretRef()` detects whether a value uses a recognized prefix (`env:`, `file:`, `keychain:`). Used by the runtime warning system to identify plaintext secrets.
-
-`MaskedProfile()` returns a copy of a profile with plaintext secret values replaced by `***`. Used by `config show`.
+- anything else → rejected with error (plaintext literals are not allowed)
 
 ## Code Generation
 

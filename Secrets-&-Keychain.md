@@ -1,25 +1,16 @@
 # Secrets & Keychain
 
-Secret fields (`token`, `password`, `client-id`, `client-secret`) support four formats for flexible secret management across different environments.
+Secret fields (`token`, `password`, `client-id`, `client-secret`) support three formats for flexible secret management across different environments.
 
 ## Secret Formats
 
 | Format | Syntax | Example | Best for |
 |--------|--------|---------|----------|
-| **Literal** | `my-secret-value` | `abc123` | Quick testing only |
 | **Environment variable** | `env:VAR_NAME` | `env:JAMF_CLIENT_SECRET` | CI/CD pipelines |
 | **File** | `file:/path/to/secret` | `file:/run/secrets/jamf-token` | Docker, Kubernetes |
 | **Keychain** | `keychain:service/profile/field` | `keychain:jamfpro-cli/prod/client-secret` | Developer workstations |
 
-### Literal
-
-The value is used as-is. Stored in plaintext in the config file.
-
-```yaml
-client-secret: my-secret-value
-```
-
-> **Warning:** Avoid literals for production secrets. The config file is `0600` but still plaintext on disk.
+All secret values must use one of the above prefixes. Bare (plaintext) values are rejected with an error directing you to use `env:`, `file:`, or `keychain:`.
 
 ### Environment variable (`env:`)
 
@@ -63,7 +54,7 @@ keychain:prod/client-secret
 
 ### Storing secrets on add
 
-Secrets are stored in the system keychain **by default** when adding a profile. The config file gets `keychain:` references instead of plaintext values:
+When adding a profile, bare secret values are stored in the system keychain automatically. The config file gets `keychain:` references instead of the actual secret:
 
 ```bash
 jamfpro-cli config add-profile prod \
@@ -79,28 +70,27 @@ profiles:
   prod:
     url: https://jamf.company.com
     auth-method: oauth2
-    client-id: abc123
+    client-id: keychain:jamfpro-cli/prod/client-id
     client-secret: keychain:jamfpro-cli/prod/client-secret
 ```
 
-The literal secret value is stored in the keychain under service `jamfpro-cli`, account `prod/client-secret`.
+The actual secret value is stored in the keychain under service `jamfpro-cli`, account `prod/client-secret`.
 
-To skip keychain storage and store secrets as plaintext, use `--no-keychain`:
+If you pass a value with an `env:` or `file:` prefix, it is written directly to the config file (keychain is skipped):
 
 ```bash
 jamfpro-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
   --client-id abc123 \
-  --client-secret "s3cret" \
-  --no-keychain
+  --client-secret "env:JAMF_CLIENT_SECRET"
 ```
 
-If keychain storage fails (e.g., on a headless server without a keychain), the CLI falls back to plaintext storage with a warning on stderr.
+If keychain storage fails (e.g., on a headless server without a keychain), the command returns an error. Use `env:` or `file:` references on systems without keychain access.
 
 ### Storing secrets on setup
 
-The `config setup` wizard stores the client secret in the system keychain by default. Use `--no-keychain` to skip keychain storage in non-interactive mode.
+The `config setup` wizard always stores the client secret in the system keychain. On systems without keychain access, use `config add-profile` with `env:` or `file:` references instead.
 
 ### Automatic cleanup on remove
 
@@ -133,21 +123,19 @@ profiles:
 | **Developer workstation** | `keychain:` | Encrypted at rest, protected by login password |
 | **CI/CD pipeline** | `env:` | Secrets injected by CI system (GitHub Actions, Jenkins) |
 | **Docker / Kubernetes** | `file:` | Mount secrets as files, no env leak risk |
-| **Quick testing** | Literal | Acceptable only for throwaway/dev instances |
 
-## Security Warnings
+## Security Model
 
-The CLI provides several layers of protection against accidental secret exposure:
+The CLI enforces secure secret storage by design:
 
-- **Plaintext secret warnings:** If the config file contains secrets without a recognized prefix (`env:`, `file:`, `keychain:`), a warning is printed to stderr on every invocation recommending migration to a secure format.
-- **CLI flag exposure warnings:** Passing secrets via `--client-secret` or `--password` flags exposes them in process listings. The CLI warns on stderr and recommends using environment variables or config file references instead.
-- **Masked config display:** `config show` masks plaintext secret values in its output, displaying `***` instead of the actual value. This prevents accidental exposure in screenshots or shared terminal sessions.
+- **No plaintext secrets:** All secret values must use a recognized prefix (`env:`, `file:`, `keychain:`). Bare values passed to `add-profile` or `setup` are automatically stored in the system keychain.
+- **Keychain failure is fatal:** If keychain storage fails, the command returns an error instead of falling back to plaintext. Use `env:` or `file:` references on systems without keychain access.
+- **Safe config display:** `config show` displays secret references (e.g., `keychain:jamfpro-cli/prod/client-secret`) which are safe to share since they don't contain the actual secret value.
 
 ### Best practices
 
-- Never commit literal secrets to version control
 - Use `config validate` to verify all secrets are resolvable before deployment
 - Prefer keychain storage on developer workstations (the default)
-- Use `env:` or `file:` references in CI/CD environments instead of literals
+- Use `env:` or `file:` references in CI/CD and headless environments
 - The config file is created with `0600` permissions (owner read/write only)
 - The config directory is created with `0700` permissions

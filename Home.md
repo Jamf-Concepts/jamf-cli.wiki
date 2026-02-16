@@ -18,7 +18,7 @@ New to jamfpro-cli? Start with the **[[Setup Guide]]** to go from zero to your f
 
 ### Configuration
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables
-- **[[Secrets & Keychain]]** — Secret formats (`literal`, `env:`, `file:`, `keychain:`), macOS Keychain integration
+- **[[Secrets & Keychain]]** — Secret formats (`env:`, `file:`, `keychain:`), macOS Keychain integration
 
 ### Reference
 - **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, structured JSON errors, retry logic
