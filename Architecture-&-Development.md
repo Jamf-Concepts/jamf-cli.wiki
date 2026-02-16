@@ -16,7 +16,9 @@ jamfpro-cli/
 │   ├── output/               # Output formatters (table, JSON, CSV, YAML, plain)
 │   └── spinner/              # Terminal spinner animation
 ├── generator/                # Code generator for OpenAPI → CLI commands
+│   └── classic/              # Classic API generator (manifest-driven)
 ├── specs/                    # OpenAPI spec files (synced from Jamf Pro Server)
+│   └── classic/              # Classic API resource manifest (resources.yaml)
 ├── completions/              # Shell completion scripts
 ├── scripts/                  # Utility scripts (API response dumper)
 ├── docs/                     # Documentation assets (demo GIF)
@@ -122,6 +124,23 @@ make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server
 ```
 
 The `sync-specs` target copies OpenAPI YAML files from the Jamf Pro Server repo's `swagger_docs/uapi` directory and regenerates all command files.
+
+### Classic API generator
+
+The Classic API (`/JSSResource/`) uses a separate manifest-driven generator since there are no OpenAPI specs for these endpoints.
+
+```
+specs/classic/resources.yaml → generator/classic/ → internal/commands/generated/classic_*.go
+```
+
+The manifest (`specs/classic/resources.yaml`) defines each resource with:
+- **path** — the JSSResource endpoint path
+- **actions** — which CRUD operations to generate (defaults: list, get, get-by-name, create, update, delete)
+- **wrapper key** — the JSON envelope key for Classic API responses (e.g., `{"policies": [...]}`)
+
+The Classic generator produces commands under the `classic-` prefix and handles the Classic API's JSON envelope format (response unwrapping). Commands are registered via `RegisterClassicCommands()` in `root.go`.
+
+The client's path normalization skips the `/api` prefix for paths starting with `/JSSResource/`.
 
 ## Make Targets
 

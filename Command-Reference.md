@@ -211,6 +211,81 @@ jamfpro-cli overview              # table format
 jamfpro-cli overview -o json      # JSON for scripting
 ```
 
+## Classic API
+
+Resources that have no modern API equivalent are available via the Classic API (`/JSSResource/`). All classic commands use the `classic-` prefix.
+
+### Classic Computers
+
+| Command | Description |
+|---------|-------------|
+| `classic-computer-commands` | Send MDM commands to computers |
+| `classic-computer-configs` | Manage computer configurations |
+| `classic-computer-ext-attrs` | Manage computer extension attributes |
+| `classic-computer-history` | View computer history |
+| `classic-computer-invitations` | Manage computer invitations |
+| `classic-computer-app-usage` | View computer app usage |
+| `classic-computer-apps` | View computer applications |
+
+### Classic Mobile
+
+| Command | Description |
+|---------|-------------|
+| `classic-mobile-commands` | Send MDM commands to mobile devices |
+| `classic-mobile-config-profiles` | Manage mobile configuration profiles |
+| `classic-mobile-history` | View mobile device history |
+| `classic-mobile-invitations` | Manage mobile device invitations |
+| `classic-mobile-provisioning-profiles` | Manage mobile provisioning profiles |
+
+### Classic Configuration
+
+| Command | Description |
+|---------|-------------|
+| `classic-policies` | Manage policies |
+| `classic-macos-config-profiles` | Manage macOS configuration profiles |
+| `classic-packages` | Manage packages |
+| `classic-printers` | Manage printers |
+| `classic-scripts` | Manage scripts (Classic API) |
+| `classic-restricted-software` | Manage restricted software |
+| `classic-dock-items` | Manage dock items |
+| `classic-directory-bindings` | Manage directory bindings |
+| `classic-disk-encryption-configs` | Manage disk encryption configurations |
+| `classic-mac-apps` | Manage Mac App Store apps |
+| `classic-licensed-software` | Manage licensed software |
+| `classic-classes` | Manage classes |
+| `classic-ibeacons` | Manage iBeacons |
+
+### Classic Administration
+
+| Command | Description |
+|---------|-------------|
+| `classic-accounts` | View accounts (read-only) |
+| `classic-advanced-computer-searches` | Manage advanced computer searches |
+| `classic-allowed-file-extensions` | Manage allowed file extensions |
+| `classic-distribution-points` | Manage distribution points |
+| `classic-gsx-connection` | Manage GSX connection |
+| `classic-jwt-configs` | Manage JWT configurations |
+| `classic-network-segments` | Manage network segments |
+| `classic-smtp-server` | Manage SMTP server settings |
+| `classic-software-update-servers` | Manage software update servers |
+| `classic-user-ext-attrs` | Manage user extension attributes |
+| `classic-vpp-accounts` | Manage VPP accounts |
+| `classic-vpp-assignments` | Manage VPP assignments |
+| `classic-vpp-invitations` | Manage VPP invitations |
+| `classic-webhooks` | Manage webhooks |
+
+### Classic Patch Management
+
+| Command | Description |
+|---------|-------------|
+| `classic-patch-policies` | Manage patch policies |
+| `classic-patch-titles` | Manage patch software titles |
+| `classic-patch-available-titles` | View available patch titles |
+| `classic-patch-external-sources` | Manage patch external sources |
+| `classic-patch-internal-sources` | View patch internal sources |
+
+Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) plus `get-by-name` for name-based lookups where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
+
 ## Utility Commands
 
 | Command | Description |
