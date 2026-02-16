@@ -122,6 +122,8 @@ Health checks probe `/healthCheck.html` concurrently for all profiles. Status in
 jamfpro-cli config show
 ```
 
+Plaintext secret values are masked in the output (displayed as `***`). Use `config show -o json` for structured output with the same masking.
+
 ### Print config file path
 
 ```bash

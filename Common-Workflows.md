@@ -5,6 +5,9 @@ Practical recipes for daily use of jamfpro-cli.
 ## Daily Fleet Check
 
 ```bash
+# Quick instance health dashboard
+jamfpro-cli overview
+
 # Quick overview of your fleet
 jamfpro-cli comp list -o table
 
@@ -88,6 +91,12 @@ Read operations pass through normally; only writes are intercepted.
 ## Health Monitoring
 
 ```bash
+# Full instance health dashboard
+jamfpro-cli overview
+
+# JSON output for scripting/alerting
+jamfpro-cli overview -o json
+
 # Quick status of all configured instances
 jamfpro-cli config list --status
 

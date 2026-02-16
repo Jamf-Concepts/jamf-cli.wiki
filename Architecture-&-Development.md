@@ -18,6 +18,7 @@ jamfpro-cli/
 ├── generator/                # Code generator for OpenAPI → CLI commands
 ├── specs/                    # OpenAPI spec files (synced from Jamf Pro Server)
 ├── completions/              # Shell completion scripts
+├── scripts/                  # Utility scripts (API response dumper)
 ├── docs/                     # Documentation assets (demo GIF)
 └── Makefile                  # Build, test, lint, generate targets
 ```
@@ -75,6 +76,17 @@ The `exitcode.Error` type wraps errors with a specific exit code. The `CodeFrom(
 
 Uses `go-keyring` for cross-platform keychain access. The `Store` interface has `Get`, `Set`, `Delete` methods. Reference format: `keychain:service/profile/field`.
 
+### Overview Command (`internal/commands/overview.go`)
+
+The `overview` command fetches data from 14+ API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
+
+- **`fetchPaginatedCount()`** — Modern API paginated endpoints (reads `totalCount` from page 1)
+- **`fetchArrayCount()`** — Modern API array endpoints (counts JSON array elements)
+- **`fetchClassicCount()`** — Classic API list endpoints (parses wrapper key, e.g., `{"policies": [...]}`)
+- **`fetchClassicNestedSize()`** — Classic API nested structures (reads `size` field from inner object)
+
+Table output includes color-coded status indicators (green for healthy states, red for failures/alerts).
+
 ### Secret Resolution (`internal/config/`)
 
 `ResolveSecret()` dispatches on prefix:
@@ -82,6 +94,10 @@ Uses `go-keyring` for cross-platform keychain access. The `Store` interface has 
 - `file:/path` → `os.ReadFile(path)` + trim whitespace
 - `keychain:ref` → keychain lookup via `ParseRef()`
 - anything else → returned as-is (literal)
+
+`IsSecretRef()` detects whether a value uses a recognized prefix (`env:`, `file:`, `keychain:`). Used by the runtime warning system to identify plaintext secrets.
+
+`MaskedProfile()` returns a copy of a profile with plaintext secret values replaced by `***`. Used by `config show`.
 
 ## Code Generation
 

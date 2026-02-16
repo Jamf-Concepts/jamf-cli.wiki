@@ -43,7 +43,7 @@ The wizard walks through these steps:
 6. **API integration creation** — creates an integration named `jamfpro-cli` linked to the role
 7. **Client credentials** — generates a client ID and client secret
 8. **Profile name** — defaults to `default`, set as the active profile
-9. **Keychain storage** — offers to store the client secret in the macOS Keychain (see [[Secrets & Keychain]])
+9. **Keychain storage** — stores the client secret in the system keychain by default (see [[Secrets & Keychain]])
 
 ### Setup flags
 
@@ -54,7 +54,7 @@ The wizard walks through these steps:
 | `--password` | Admin password (prompted with hidden input if omitted) |
 | `--scope` | API scope: `read-only`, `standard`, `full-admin` |
 | `--profile-name` | Profile name (default: `default`) |
-| `--store-in-keychain` | Store client secret in macOS Keychain |
+| `--no-keychain` | Skip keychain storage (store secrets as plaintext) |
 
 ### Non-interactive setup
 
@@ -65,9 +65,10 @@ jamfpro-cli config setup \
   --password "$ADMIN_PASSWORD" \
   --scope standard \
   --profile-name prod \
-  --store-in-keychain \
   --no-input
 ```
+
+Secrets are stored in the system keychain by default. Add `--no-keychain` to store as plaintext instead.
 
 ## Manual Profile Configuration
 
@@ -92,7 +93,7 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 | `--token` | API bearer token |
 | `--client-id` | OAuth2 client ID |
 | `--client-secret` | OAuth2 client secret |
-| `--store-in-keychain` | Store secrets in macOS Keychain |
+| `--no-keychain` | Skip keychain storage (store secrets as plaintext) |
 | `--touch-id` | Require Touch ID for keychain access (stored, enforced in Phase 2) |
 
 ## Validate Your Configuration

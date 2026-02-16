@@ -188,6 +188,29 @@ $ echo '{"name":"Test Category","priority":1}' | jamfpro-cli cat create --dry-ru
 | `self-service-brandings` | Manage Self Service branding |
 | `notifications` | Manage notifications |
 
+## Overview
+
+| Command | Description |
+|---------|-------------|
+| `overview` | Instance health dashboard — inventory, enrollment, MDM commands, config stats, integrations |
+
+The `overview` command fetches data from 14+ API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. Sections include:
+
+- **Instance Info** — Server URL, version, organization
+- **Inventory Summary** — Computer and mobile device counts
+- **Enrollment Activity** — Enrollment invitations and DEP instances
+- **Notifications** — Active notification alerts
+- **MDM Commands** — Pending computer/mobile commands and failed commands
+- **Configuration & Deployment** — Policies, macOS/iOS configuration profiles, packages
+- **Patch Management** — Patch software titles
+- **Integrations** — LDAP servers and webhooks
+- **DEP Sync Status** — Latest sync result for each enrollment instance
+
+```bash
+jamfpro-cli overview              # table format
+jamfpro-cli overview -o json      # JSON for scripting
+```
+
 ## Utility Commands
 
 | Command | Description |
