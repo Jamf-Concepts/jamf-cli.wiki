@@ -10,6 +10,20 @@ Always use `--no-input` in CI/CD to prevent the CLI from waiting for user input.
 jamfpro-cli comp list --no-input -o json
 ```
 
+> **Important:** When `--no-input` is set, destructive operations (delete, erase, lock, wipe, etc.) will fail with an error unless `--yes` is also passed. This prevents accidental data loss in automated environments.
+
+### Destructive Operations in CI
+
+Destructive commands — `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown` — require explicit confirmation. In CI/CD, pass both `--no-input` and `--yes` to run them unattended:
+
+```bash
+# Will fail: --no-input blocks the confirmation prompt
+jamfpro-cli scr delete 42 --no-input
+
+# Correct: --yes skips the confirmation
+jamfpro-cli scr delete 42 --no-input --yes
+```
+
 ## Authentication in CI
 
 ### Environment variables
@@ -69,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install jamfpro-cli
-        run: go install github.com/ktn-jamf/jamfpro-cli/cmd/jamfpro-cli@latest
+        run: go install github.com/jamf/jamfpro-cli/cmd/jamfpro-cli@latest
 
       - name: Export inventory
         env:

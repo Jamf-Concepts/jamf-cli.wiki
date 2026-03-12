@@ -9,7 +9,7 @@ Get from zero to your first command.
 > **Note:** Homebrew tap is planned but not yet available.
 
 ```bash
-brew install ktn-jamf/tap/jamfpro-cli
+brew install jamf/tap/jamfpro-cli
 ```
 
 ### Binary releases
@@ -19,7 +19,7 @@ Download pre-built binaries from [GitHub Releases](https://github.com/jamf/jamfp
 ### From source
 
 ```bash
-go install github.com/ktn-jamf/jamfpro-cli/cmd/jamfpro-cli@latest
+go install github.com/jamf/jamfpro-cli/cmd/jamfpro-cli@latest
 ```
 
 ## Interactive Setup Wizard

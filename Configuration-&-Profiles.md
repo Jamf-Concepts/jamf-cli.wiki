@@ -205,6 +205,7 @@ Override profile settings for one-off use. Each has an environment variable fall
 | `JAMF_CLIENT_SECRET` | OAuth2 client secret |
 | `JAMF_USERNAME` | Basic auth username |
 | `JAMF_PASSWORD` | Basic auth password |
+| `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 
 Flag values take priority over environment variables, which take priority over profile values.

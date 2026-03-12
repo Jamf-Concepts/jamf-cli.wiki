@@ -56,7 +56,7 @@ Boolean and status-like fields are rendered with colored symbols:
 
 ### Color control
 
-Disable colors with `--no-color` or by redirecting stdout (colors are auto-disabled for non-TTY output). The `--out-file` flag also disables colors.
+Disable colors with `--no-color`, by setting the `NO_COLOR` environment variable (any value; see [no-color.org](https://no-color.org)), or by redirecting stdout (colors are auto-disabled for non-TTY output). The `--out-file` flag also disables colors.
 
 ## JSON
 
@@ -130,9 +130,11 @@ During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇�
 
 ## Verbose Mode
 
-Use `--verbose` / `-v` to see HTTP request/response details on stdout:
+Use `--verbose` / `-v` to see HTTP request/response details on **stderr**:
 
 ```
 --> GET https://jamf.company.com/api/preview/computers
 <-- 200 200 OK
 ```
+
+> **Note:** Verbose output (`-->` / `<--` lines) goes to stderr so it does not interfere with machine-parseable stdout output.

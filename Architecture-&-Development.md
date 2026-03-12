@@ -44,7 +44,7 @@ The `Client` wraps `http.Client` with:
 - **Authentication** — Injects `Authorization: Bearer <token>` using the active auth provider
 - **Retry logic** — 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` header for 429 responses.
 - **Error mapping** — HTTP 401→exit 3, 403→exit 5, 404→exit 4, 429→exit 6
-- **Verbose logging** — `-->` / `<--` lines on stdout when `--verbose` is set
+- **Verbose logging** — `-->` / `<--` lines on **stderr** when `--verbose` is set
 - **Path normalization** — Prepends `/api` to OpenAPI paths that don't have it
 
 ### Client Middleware Chain (`root.go`)

@@ -56,14 +56,19 @@ done
 ## Bulk Operations
 
 ```bash
-# Delete all scripts by ID
+# Delete all scripts by ID (--yes skips confirmation prompts)
 jamfpro-cli scr list -o json | jq -r '.[].id' | while read id; do
-  jamfpro-cli scr delete "$id"
+  jamfpro-cli scr delete "$id" --yes
 done
 
 # Preview bulk deletes with dry-run first
 jamfpro-cli scr list -o json | jq -r '.[].id' | while read id; do
   jamfpro-cli scr delete "$id" --dry-run
+done
+
+# Unattended bulk delete in CI/CD (--yes + --no-input)
+jamfpro-cli scr list --no-input -o json | jq -r '.[].id' | while read id; do
+  jamfpro-cli scr delete "$id" --yes --no-input
 done
 
 # Create categories from a list

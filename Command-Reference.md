@@ -98,6 +98,36 @@ $ echo '{"name":"Test Category","priority":1}' | jamfpro-cli cat create --dry-ru
 - `{}` is the synthetic response on stdout (always empty JSON object)
 - Useful for verifying request payloads before executing
 
+## Destructive Operations
+
+Commands that modify or remove resources require confirmation by default. The `--yes` flag skips the confirmation prompt.
+
+| Flag | Description |
+|------|-------------|
+| `--yes` | Skip confirmation prompts for destructive operations |
+
+### Destructive actions
+
+The following actions are considered destructive: `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown`.
+
+### `--no-input` behavior
+
+When `--no-input` is set (e.g., in CI/CD), destructive operations **fail with an error** unless `--yes` is also passed. This prevents accidental data loss in automated pipelines.
+
+```bash
+# Interactive: prompts for confirmation
+jamfpro-cli scr delete 42
+
+# Non-interactive: skips confirmation
+jamfpro-cli scr delete 42 --yes
+
+# CI/CD: --no-input without --yes = error
+jamfpro-cli scr delete 42 --no-input        # ✗ fails
+
+# CI/CD: --no-input with --yes = runs
+jamfpro-cli scr delete 42 --no-input --yes   # ✓ works
+```
+
 ## Device Management
 
 | Command | Description |
