@@ -9,16 +9,18 @@ jamfpro-cli/
 │   ├── auth/                 # Auth providers (OAuth2, Token)
 │   ├── client/               # HTTP client with retry logic
 │   ├── commands/             # Hand-written commands (config, setup, completion)
-│   │   └── generated/        # Auto-generated resource commands
+│   │   └── generated/        # Auto-generated resource commands (DO NOT EDIT)
 │   ├── config/               # Config file loading, secret resolution
 │   ├── exitcode/             # Exit code constants and error types
 │   ├── keychain/             # macOS Keychain integration
 │   ├── output/               # Output formatters (table, JSON, CSV, YAML, plain)
 │   └── spinner/              # Terminal spinner animation
-├── generator/                # Code generator for OpenAPI → CLI commands
+├── generator/                # Code generator (see generator/README.md)
+│   ├── parser/               # Modern API generator (OpenAPI → commands)
 │   └── classic/              # Classic API generator (manifest-driven)
 ├── specs/                    # OpenAPI spec files (synced from Jamf Pro Server)
 │   └── classic/              # Classic API resource manifest (resources.yaml)
+├── .golangci.yml             # Linter config (excludes generated code, enables gofumpt)
 ├── completions/              # Shell completion scripts
 ├── scripts/                  # Utility scripts (API response dumper)
 ├── docs/                     # Documentation assets (demo GIF)
@@ -99,15 +101,34 @@ Table output includes color-coded status indicators (green for healthy states, r
 
 ## Code Generation
 
-Commands for Jamf Pro API resources are auto-generated from OpenAPI specs.
+Commands for Jamf Pro API resources are auto-generated from OpenAPI specs (modern API) and a YAML manifest (classic API). **Never edit files in `internal/commands/generated/`** — they are overwritten by `make generate`.
 
-### Generator workflow
+### Generator pipeline
 
 ```
-specs/*.yaml → generator/main.go → internal/commands/generated/*.go
+specs/*.yaml ──────────────► generator/parser/   ──► internal/commands/generated/*.go
+                               ParseSpec()            + registry.go
+                               Generator.Generate()
+
+specs/classic/resources.yaml ► generator/classic/ ──► internal/commands/generated/classic_*.go
+                               ParseManifest()        + classic_registry.go
+                               Generator.Generate()
+
+Entrypoint: generator/main.go (runs both generators)
 ```
 
-The generator reads OpenAPI specs, identifies CRUD endpoints, and produces cobra commands with:
+Templates are Go `const` strings embedded directly in the generator source — NOT separate `.tmpl` files:
+
+| Template | File | Generates |
+|----------|------|-----------|
+| `resourceTemplate` | `generator/parser/generator.go` | Per-resource command file (modern API) |
+| `registryTemplate` | `generator/parser/generator.go` | `registry.go` (wires all modern commands) |
+| `classicResourceTemplate` | `generator/classic/generator.go` | Per-resource command file (classic API) |
+| `classicRegistryTemplate` | `generator/classic/generator.go` | `classic_registry.go` (wires all classic commands) |
+
+See `generator/README.md` in the repo for the full template function reference, key types, and testing workflow.
+
+The generated commands include:
 - Proper HTTP methods and paths
 - Query parameter flags (pagination, sort)
 - Auto-pagination support (`--all` flag)
@@ -115,13 +136,27 @@ The generator reads OpenAPI specs, identifies CRUD endpoints, and produces cobra
 - `--scaffold` flag on create/update commands (generates JSON template from schema, skipping read-only fields, using example values where available)
 - `Example:` help text for each operation showing common usage patterns (e.g., `--field`, `--scaffold`, `-o yaml`, `jq` piping)
 
+### Where to make changes
+
+| I want to... | Edit this file |
+|---|---|
+| Change behavior of all modern API commands | `generator/parser/generator.go` (`resourceTemplate`) |
+| Change behavior of all classic API commands | `generator/classic/generator.go` (`classicResourceTemplate`) |
+| Change how OpenAPI specs are parsed | `generator/parser/parser.go` |
+| Change how classic YAML manifest is parsed | `generator/classic/parser.go` |
+| Add a new resource to the classic API | `specs/classic/resources.yaml` |
+
 ### Regenerating commands
 
 ```bash
-# After updating specs
+# After updating specs or generator templates
 make generate
 
+# Verify generated code is up to date (same check CI runs)
+make verify-generated
+
 # Sync specs from jamf/jss repo (see docs/sync-specs.md for full process)
+make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server
 ```
 
 Specs are sourced from the `jamf/jss` repository. They are scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`. The current spec version is tracked in `specs/VERSION`.
@@ -151,9 +186,10 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 | `make install` | Install to `$GOPATH/bin` |
 | `make test` | Run all tests with verbose output |
 | `make test-cover` | Run tests with coverage report |
-| `make lint` | Run `golangci-lint` |
+| `make lint` | Run `golangci-lint` (skips generated code via `.golangci.yml`) |
 | `make fmt` | Format code with `go fmt` and `gofumpt` |
-| `make generate` | Generate CLI commands from OpenAPI specs |
+| `make generate` | Generate CLI commands from OpenAPI specs + Classic manifest (includes `go fmt`) |
+| `make verify-generated` | Regenerate from scratch and verify no diff — same check CI runs |
 | `make sync-specs` | Sync specs from Jamf Pro Server and regenerate |
 | `make release` | Release with goreleaser |
 | `make release-snapshot` | Test release build (no publish) |
@@ -168,11 +204,25 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 4. Run tests (`make test`)
 5. Submit a pull request
 
+### Adding a feature to all generated commands
+
+1. Edit the template `const` in `generator/parser/generator.go` (or `generator/classic/generator.go`)
+2. If new template data is needed, update `parser.Resource` / `parser.Operation` in `generator/parser/types.go`
+3. Run: `make generate && make test`
+4. Verify: `make verify-generated`
+
+### Syncing specs for a new Jamf Pro version
+
+1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server`
+2. Review: `git diff --stat -- internal/commands/generated/`
+3. Run: `make test`
+
 ### Adding a new hand-written command
 
 1. Create a new file in `internal/commands/`
-2. Register it in `root.go`'s `NewRootCmd`
-3. Add an alias in `aliases.go` if appropriate
+2. Wire it into the root command in `root.go`
+3. Add to the appropriate group in `groups.go`
+4. Optionally add a short alias in `aliases.go`
 
 ### Adding API resource coverage
 
