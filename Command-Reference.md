@@ -269,7 +269,7 @@ jamfpro-cli scr delete 42 --no-input --yes   # ✓ works
 |---------|-------------|
 | `overview` | Instance health dashboard — inventory, enrollment, MDM commands, config stats, integrations |
 
-The `overview` command fetches data from 30+ API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. Sections include:
+The `overview` command fetches data from 37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. Sections include:
 
 - **Instance Info** — Server URL, version, health status, SLASA, CSA scopes, active alerts
 - **Inventory Summary** — Managed/unmanaged computer and mobile device counts

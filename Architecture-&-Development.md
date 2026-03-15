@@ -80,7 +80,7 @@ Uses `go-keyring` for cross-platform keychain access. The `Store` interface has 
 
 ### Overview Command (`internal/commands/overview.go`)
 
-The `overview` command fetches data from 30+ API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
+The `overview` command fetches data from 37 API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
 
 - **`fetchPaginatedCount()`** — Modern API paginated endpoints (reads `totalCount` from page 1)
 - **`fetchArrayCount()`** — Modern API array endpoints (counts JSON array elements)
