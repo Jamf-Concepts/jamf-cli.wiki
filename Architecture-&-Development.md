@@ -121,11 +121,10 @@ The generator reads OpenAPI specs, identifies CRUD endpoints, and produces cobra
 # After updating specs
 make generate
 
-# Sync specs from jamf-pro-server repo and regenerate
-make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server
+# Sync specs from jamf/jss repo (see docs/sync-specs.md for full process)
 ```
 
-The `sync-specs` target copies OpenAPI YAML files from the Jamf Pro Server repo's `swagger_docs/uapi` directory and regenerates all command files.
+Specs are sourced from the `jamf/jss` repository. They are scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`. The current spec version is tracked in `specs/VERSION`.
 
 ### Classic API generator
 

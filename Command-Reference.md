@@ -173,95 +173,167 @@ jamfpro-cli scr delete 42 --no-input        # ✗ fails
 jamfpro-cli scr delete 42 --no-input --yes   # ✓ works
 ```
 
-## Device Management
+## Computer Management
 
 | Command | Description |
 |---------|-------------|
 | `computers` (`comp`) | Manage computers |
-| `mobile-devices` (`md`) | Manage mobile devices |
 | `computer-groups` | Manage computer groups |
 | `computer-smart-groups` | Manage computer smart groups |
-| `mobile-device-groups` | Manage mobile device groups |
-| `mobile-device-smart-groups` | Manage mobile device smart groups |
-
-## Enrollment & Prestage
-
-| Command | Description |
-|---------|-------------|
+| `smart-computer-groups` | Manage smart computer groups |
+| `static-computer-groups` | Manage static computer groups |
 | `computer-prestages-v-3s` | Manage computer prestages |
 | `computer-prestage-scope-v-2s` | Manage computer prestage scopes |
-| `mobile-device-prestages-v-3s` | Manage mobile device prestages |
-| `mobile-device-prestage-scope-v-2s` | Manage mobile device prestage scopes |
-| `device-enrollment-instances` | Manage device enrollment instances |
-| `enrollment-settings` | Manage enrollment settings |
-| `enrollment-customization-panels` | Manage enrollment customization panels |
-| `reenrollments` | Manage reenrollments |
+| `computer-extension-attributes` | Manage computer extension attributes |
+| `computer-inventory-collection-settings` | Manage inventory collection settings |
+| `redeploy-jamf-management-frameworks` | Redeploy Jamf management framework |
+| `erase-device-computers` | Erase computers |
+| `remove-computer-mdm-profiles` | Remove computer MDM profiles |
 
-## Inventory & Reporting
+## Mobile Device Management
 
 | Command | Description |
 |---------|-------------|
+| `mobile-devices` (`md`) | Manage mobile devices |
+| `mobile-device-groups` | Manage mobile device groups |
+| `mobile-device-smart-groups` | Manage mobile device smart groups |
+| `mobile-device-prestages-v-3s` | Manage mobile device prestages |
+| `mobile-device-prestages-v-2s` | Manage mobile device prestages (v2) |
+| `mobile-device-prestage-scope-v-2s` | Manage mobile device prestage scopes |
+| `mobile-device-prestage-sync-state-v-2s` | Manage prestage sync state |
+| `mobile-device-apps` | Manage mobile device apps |
+| `mobile-device-enrollment-profiles` | Manage enrollment profiles |
+| `mobile-device-extension-attributes` | Manage mobile device extension attributes |
 | `mobile-device-inventory-details` | Manage mobile device inventory details |
+| `device-extension-attributes` | Manage device extension attributes |
+| `groups` | Manage groups |
+| `erase-device-mobiles` | Erase mobile devices |
+| `remove-mobile-device-mdm-profiles` | Remove mobile device MDM profiles |
+
+## Enrollment
+
+| Command | Description |
+|---------|-------------|
+| `enrollment-settings` | Manage enrollment settings |
+| `enrollment-languages` | Manage enrollment languages |
+| `enrollment-customization-panels` | Manage enrollment customization panels |
+| `device-enrollment-instances` | Manage device enrollment instances |
+| `device-enrollment-instance-sync-states` | Manage enrollment sync states |
+| `account-driven-user-enrollment-session-token-settings` | Manage ADUE token settings |
+| `reenrollments` | Manage reenrollments |
+| `onboardings` | Manage onboarding |
+| `onboarding-configurations` | Manage onboarding configurations |
+
+## Inventory & Search
+
+| Command | Description |
+|---------|-------------|
+| `inventory-informations` | Manage inventory information |
 | `inventory-preloads` | Manage inventory preloads |
 | `inventory-preload-v-2s` | Manage inventory preloads (v2) |
-| `inventory-informations` | Manage inventory information |
+| `advanced-mobile-device-searches` | Manage advanced mobile device searches |
+| `advanced-user-content-searches` | Manage advanced user content searches |
 
-## Configuration
+## Organization
 
 | Command | Description |
 |---------|-------------|
-| `scripts` (`scr`) | Manage scripts |
-| `categories` (`cat`) | Manage categories |
-| `departments` (`dept`) | Manage departments |
 | `buildings` (`bld`) | Manage buildings |
+| `departments` (`dept`) | Manage departments |
+| `categories` (`cat`) | Manage categories |
 | `sites` | Manage sites |
-| `ebooks` | Manage ebooks |
-| `mobile-device-apps` | Manage mobile device apps |
-| `mobile-device-extension-attributes` | Manage mobile device extension attributes |
 
-## MDM & Security
-
-| Command | Description |
-|---------|-------------|
-| `mdm-renewals` | Manage MDM renewals |
-| `renew-mdm-profiles` | Manage MDM profile renewals |
-| `remove-computer-mdm-profiles` | Remove computer MDM profiles |
-| `remove-mobile-device-mdm-profiles` | Remove mobile device MDM profiles |
-| `erase-device-computers` | Erase computers |
-| `erase-device-mobiles` | Erase mobile devices |
-| `local-admin-password-v-2s` | Manage local admin passwords (LAPS) |
-| `certificate-authorities` | Manage certificate authorities |
-
-## Users & Groups
+## Users & Security
 
 | Command | Description |
 |---------|-------------|
 | `users` | Manage users |
+| `user-preferences` | Manage user preferences |
 | `user-smart-groups` | Manage user smart groups |
 | `static-user-groups` | Manage static user groups |
-| `user-preferences` | Manage user preferences |
+| `authentications` | Manage authentication settings |
+| `access-managements` | Manage access management |
 | `ldap-rs` | Manage LDAP servers |
+| `account-preferences` | Manage account preferences |
+| `change-passwords` | Change passwords |
+| `o-auth-api-roles-privileges` | Manage API role privileges |
+| `oauth-token-sessions` | Manage OAuth token sessions |
+| `oidcs` | Manage OIDC configuration |
+
+## Content & Configuration
+
+| Command | Description |
+|---------|-------------|
+| `scripts` (`scr`) | Manage scripts |
+| `ebooks` | Manage ebooks |
+| `package-deployments` | Manage package deployments |
+| `packages` | Manage packages |
+| `jamf-packages` | Manage Jamf packages |
+| `policy-properties` | Manage policy properties |
+| `jcds` | Manage JCDS |
+| `self-service-settings` | Manage Self Service settings |
+| `self-service-brandings` | Manage Self Service branding |
+| `self-service-pluss` | Manage Self Service+ |
+| `return-to-service-configurations` | Manage Return to Service |
+| `supervision-identities` | Manage supervision identities |
+| `app-requests` | Manage app requests |
+| `jamf-connects` | Manage Jamf Connect |
+| `login-customizations` | Manage login customizations |
+| `patch-v-2s` | Manage patch software titles (v2) |
+| `patch-policy-v-2s` | Manage patch policies (v2) |
+| `patch-policy-logs-v-2s` | View patch policy logs (v2) |
+
+## MDM & Certificates
+
+| Command | Description |
+|---------|-------------|
+| `mdm-renewals` | Manage MDM renewals |
+| `renew-mdm-profiles` | Renew MDM profiles |
+| `certificate-authorities` | Manage certificate authorities |
+| `device-communication-settings` | Manage device communication settings |
+| `local-admin-password-v-2s` | Manage local admin passwords (LAPS) |
+| `client-check-ins` | Manage client check-in settings |
+| `mac-os-managed-software-updates` | Manage macOS software updates |
+| `managed-software-updates` | Manage software updates |
+| `managed-software-updates-plans` | Manage software update plans |
+| `ddm-statuss` | View DDM status |
+| `ddm-syncs` | Manage DDM syncs |
+| `device-compliance-informations` | View device compliance information |
 
 ## Server Administration
 
 | Command | Description |
 |---------|-------------|
-| `jamf-pro-versions` | Get Jamf Pro version info |
-| `jamf-pro-informations` | Get Jamf Pro server info |
-| `jamf-pro-server-urls` | Manage server URLs |
 | `servers` | Manage servers |
 | `systems` | Manage system settings |
 | `caches` | Manage caches |
 | `database-connections` | Manage database connections |
-| `activation-codes` | Manage activation codes |
-
-## Self Service
-
-| Command | Description |
-|---------|-------------|
-| `self-service-settings` | Manage Self Service settings |
-| `self-service-brandings` | Manage Self Service branding |
 | `notifications` | Manage notifications |
+| `jamf-pro-informations` | Get Jamf Pro server info |
+| `jamf-pro-versions` | Get Jamf Pro version info |
+| `jamf-pro-server-urls` | Manage server URLs |
+| `csas` | Manage CSA settings |
+| `slasas` | Manage SLASA settings |
+| `activation-codes` | Manage activation codes |
+| `service-discoveries` | Manage service discovery |
+| `venafis` | Manage Venafi integration |
+| `country-codes` | List country codes |
+| `locales` | List locales |
+| `time-zones` | List time zones |
+| `cloud-distribution-points` | Manage cloud distribution points |
+| `cloud-informations` | View cloud information |
+| `distribution-points` | Manage distribution points |
+| `dss-proxies` | Manage DSS proxies |
+| `gsx-connections` | Manage GSX connections |
+| `health-checks` | View health check status |
+| `log-flushings` | Manage log flushing |
+| `schedulers` | Manage schedulers |
+| `startup-statuss` | View startup status |
+| `adcs-settings` | Manage ADCS certificate settings |
+| `digi-cert-settings` | Manage DigiCert settings |
+| `impact-alert-notification-settings` | Manage alert notification settings |
+| `apns-client-push-statuss` | View APNS client push status |
+| `vpp-locations` | Manage VPP locations |
 
 ## Overview
 
