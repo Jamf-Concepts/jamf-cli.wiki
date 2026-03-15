@@ -165,6 +165,12 @@ jamfpro-cli comp list \
 - **JSON** (`-o json`): Most reliable for programmatic use. Errors are also JSON (see [[Error Handling & Exit Codes]]).
 - **CSV** (`-o csv`): Good for spreadsheet imports and simple parsing.
 - **Plain** (`-o plain`): Tab-separated, no headers. Good for `cut`, `awk`, `sort`.
+- **`--field`**: Extract a single field without `jq`. Ideal for piping IDs into loops:
+
+```bash
+# Simpler than: jamfpro-cli scr list -o json | jq -r '.[].id'
+jamfpro-cli scr list --field id --no-input
+```
 
 ### Suppress progress output
 

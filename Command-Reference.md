@@ -82,6 +82,51 @@ jamfpro-cli comp list --page-size 50
 jamfpro-cli comp list --page 2 --page-size 25
 ```
 
+## Field Extraction
+
+The `--field` global flag extracts a single named field from each object in the JSON response, printing one value per line. This replaces common `jq` one-liners for simple field access.
+
+```bash
+# List all building names (one per line)
+jamfpro-cli buildings list --field name
+
+# Extract IDs for piping
+jamfpro-cli categories list --field id | while read id; do
+  jamfpro-cli categories get "$id" -o yaml
+done
+
+# Works with Classic API too
+jamfpro-cli classic-policies list --field name
+```
+
+## Scaffold Templates
+
+Commands that accept a request body (`create`, `update`) support `--scaffold` to print a JSON template showing all writable fields with type-appropriate defaults and example values where available.
+
+```bash
+# Show the JSON template for creating a building
+jamfpro-cli buildings create --scaffold
+
+# Pipe scaffold into an editor, fill in values, then create
+jamfpro-cli buildings create --scaffold > building.json
+# ... edit building.json ...
+cat building.json | jamfpro-cli buildings create
+```
+
+Example scaffold output:
+```json
+{
+  "city": "Cupertino",
+  "country": "The United States of America",
+  "name": "Apple Park",
+  "streetAddress1": "The McIntosh Tree",
+  "streetAddress2": "One Apple Park Way",
+  "zipPostalCode": 95014
+}
+```
+
+Read-only fields (like `id`) are automatically excluded. Fields with example values in the API spec use those examples; others use type-appropriate defaults (`""` for strings, `0` for numbers, `false` for booleans, `[]` for arrays, `{}` for objects).
+
 ## Dry-Run Mode
 
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
@@ -224,17 +269,17 @@ jamfpro-cli scr delete 42 --no-input --yes   # ✓ works
 |---------|-------------|
 | `overview` | Instance health dashboard — inventory, enrollment, MDM commands, config stats, integrations |
 
-The `overview` command fetches data from 14+ API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. Sections include:
+The `overview` command fetches data from 30+ API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. Sections include:
 
-- **Instance Info** — Server URL, version, organization
-- **Inventory Summary** — Computer and mobile device counts
-- **Enrollment Activity** — Enrollment invitations and DEP instances
-- **Notifications** — Active notification alerts
-- **MDM Commands** — Pending computer/mobile commands and failed commands
-- **Configuration & Deployment** — Policies, macOS/iOS configuration profiles, packages
-- **Patch Management** — Patch software titles
-- **Integrations** — LDAP servers and webhooks
-- **DEP Sync Status** — Latest sync result for each enrollment instance
+- **Instance Info** — Server URL, version, health status, SLASA, CSA scopes, active alerts
+- **Inventory Summary** — Managed/unmanaged computer and mobile device counts
+- **Jamf Pro Features** — VPP, DEP, cloud deployments, patch management, SSO, SMTP
+- **Enrollment** — Enrollment settings, DEP instances/tokens/sync, prestages
+- **Client Check-In** — Frequency, hooks, startup script, local config profiles
+- **Security & MDM** — LAPS, MDM auto-renewal, certificate expiry, pending/failed commands
+- **Organization** — Sites, buildings, departments, categories, groups
+- **Configuration & Deployment** — Policies, config profiles, packages, scripts, eBooks, patch titles, webhooks
+- **Self Service** — Install settings, login requirements, notifications
 
 ```bash
 jamfpro-cli overview              # table format

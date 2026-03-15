@@ -120,6 +120,28 @@ Use `--out-file` to write output directly to a file instead of stdout. Colors ar
 jamfpro-cli comp list -o csv --out-file inventory.csv
 ```
 
+## Field Extraction
+
+Use `--field` to extract a single field from every object in the JSON response. Output is one value per line, ideal for piping.
+
+```bash
+# Get just the IDs
+jamfpro-cli buildings list --field id
+
+# Get just the names
+jamfpro-cli comp list --field name
+
+# Pipe IDs into another command
+jamfpro-cli scr list --field id | while read id; do
+  jamfpro-cli scr get "$id" -o yaml
+done
+
+# Count buildings
+jamfpro-cli buildings list --field id | wc -l
+```
+
+`--field` works with both array responses (`[{"id":1}, ...]`) and single objects (`{"id":1, "name":"HQ"}`). If the field doesn't exist on an object, that object is silently skipped. Non-JSON responses return an error.
+
 ## Spinner Animation
 
 During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`) is displayed on stderr. The spinner:

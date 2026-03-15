@@ -55,6 +55,7 @@ The HTTP client is wrapped in middleware layers:
 cliClient (real HTTP) → dryRunClient (intercepts writes) → spinnerClient (shows animation)
 ```
 
+- **`cliOutput`** — Wraps `output.Formatter` with `--field` extraction. When `--field` is set, `PrintRaw` parses JSON and extracts the named field from each object, printing one value per line. Otherwise delegates to the standard formatter.
 - **`dryRunClient`** — Active when `--dry-run`. GET/HEAD pass through; POST/PUT/PATCH/DELETE print `[dry-run]` to stderr and return `{}`.
 - **`spinnerClient`** — Active when not `--quiet` and not `--verbose`. Shows braille spinner animation on stderr during requests.
 
@@ -80,7 +81,7 @@ Uses `go-keyring` for cross-platform keychain access. The `Store` interface has 
 
 ### Overview Command (`internal/commands/overview.go`)
 
-The `overview` command fetches data from 14+ API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
+The `overview` command fetches data from 30+ API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
 
 - **`fetchPaginatedCount()`** — Modern API paginated endpoints (reads `totalCount` from page 1)
 - **`fetchArrayCount()`** — Modern API array endpoints (counts JSON array elements)
@@ -112,6 +113,8 @@ The generator reads OpenAPI specs, identifies CRUD endpoints, and produces cobra
 - Query parameter flags (pagination, sort)
 - Auto-pagination support (`--all` flag)
 - Request body reading from stdin
+- `--scaffold` flag on create/update commands (generates JSON template from schema, skipping read-only fields, using example values where available)
+- `Example:` help text for each operation showing common usage patterns (e.g., `--field`, `--scaffold`, `-o yaml`, `jq` piping)
 
 ### Regenerating commands
 

@@ -28,7 +28,10 @@ jamfpro-cli comp list -o csv --out-file computers.csv
 # Mobile devices to CSV
 jamfpro-cli md list -o csv --out-file mobile-devices.csv
 
-# Specific fields via jq
+# Just the serial numbers (one per line)
+jamfpro-cli comp list --field serialNumber
+
+# Specific fields via jq (for multi-field extraction)
 jamfpro-cli comp list -o json \
   | jq -r '.[] | [.id, .name, .serialNumber] | @csv' > serials.csv
 
@@ -57,19 +60,24 @@ done
 
 ```bash
 # Delete all scripts by ID (--yes skips confirmation prompts)
-jamfpro-cli scr list -o json | jq -r '.[].id' | while read id; do
+jamfpro-cli scr list --field id | while read id; do
   jamfpro-cli scr delete "$id" --yes
 done
 
 # Preview bulk deletes with dry-run first
-jamfpro-cli scr list -o json | jq -r '.[].id' | while read id; do
+jamfpro-cli scr list --field id | while read id; do
   jamfpro-cli scr delete "$id" --dry-run
 done
 
 # Unattended bulk delete in CI/CD (--yes + --no-input)
-jamfpro-cli scr list --no-input -o json | jq -r '.[].id' | while read id; do
+jamfpro-cli scr list --no-input --field id | while read id; do
   jamfpro-cli scr delete "$id" --yes --no-input
 done
+
+# Create a building from the scaffold template
+jamfpro-cli buildings create --scaffold > building.json
+# ... edit building.json ...
+cat building.json | jamfpro-cli buildings create
 
 # Create categories from a list
 for name in "Security" "Productivity" "Development"; do

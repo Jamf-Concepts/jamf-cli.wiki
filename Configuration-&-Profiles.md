@@ -172,6 +172,7 @@ These flags are available on every command.
 | `--profile` | `-p` | Config profile to use |
 | `--output` | `-o` | Output format: `table`, `json`, `csv`, `yaml`, `plain` |
 | `--wide` | `-w` | Show all columns in table output |
+| `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
 | `--out-file` | | Write output to file instead of stdout |
 | `--quiet` | `-q` | Suppress non-error output |
 | `--verbose` | `-v` | Show debug info (`-->` request, `<--` response lines) |
