@@ -88,11 +88,10 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 | Flag | Description |
 |------|-------------|
 | `--url` | Jamf Pro server URL (required) |
-| `--auth-method` | `token`, `basic`, or `oauth2` (default: `token`) |
+| `--auth-method` | `token` or `oauth2` (default: `token`) |
 | `--token` | API bearer token |
 | `--client-id` | OAuth2 client ID |
 | `--client-secret` | OAuth2 client secret |
-| `--touch-id` | Require Touch ID for keychain access (stored, enforced in Phase 2) |
 
 ## Validate Your Configuration
 
@@ -130,9 +129,8 @@ The config file follows XDG conventions:
 |----------|------|
 | 1 | `$XDG_CONFIG_HOME/jamfpro-cli/config.yaml` |
 | 2 | `~/.config/jamfpro-cli/config.yaml` (XDG default) |
-| 3 | `~/.jamfpro-cli/config.yaml` (legacy fallback) |
 
-New configs are created at the XDG default path. Use `jamfpro-cli config path` to see which file is active.
+Use `jamfpro-cli config path` to see which file is active.
 
 ## Shell Completion
 

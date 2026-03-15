@@ -1,6 +1,6 @@
 # Secrets & Keychain
 
-Secret fields (`token`, `password`, `client-id`, `client-secret`) support three formats for flexible secret management across different environments.
+Secret fields (`token`, `client-id`, `client-secret`) support three formats for flexible secret management across different environments.
 
 ## Secret Formats
 
@@ -103,18 +103,6 @@ Profile "prod" removed.
 ```
 
 If a keychain deletion fails, a warning is printed but the profile is still removed.
-
-## Touch ID
-
-The `--touch-id` flag on `config add-profile` stores the preference in the config file:
-
-```yaml
-profiles:
-  secure:
-    touch-id: true
-```
-
-> **Phase 2:** Touch ID is stored but not yet enforced at runtime. A future version will require biometric authentication before accessing keychain items for profiles with `touch-id: true`.
 
 ## Security Recommendations
 

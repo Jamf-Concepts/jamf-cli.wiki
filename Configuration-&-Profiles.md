@@ -23,18 +23,11 @@ profiles:
     auth-method: token
     token: env:JAMF_STAGING_TOKEN
 
-  dev:
-    url: https://jamf-dev.company.com
-    auth-method: basic
-    username: admin
-    password: file:/run/secrets/jamf-dev-password   # resolved from file
-
   secure:
     url: https://jamf-secure.company.com
     auth-method: oauth2
     client-id: def456
     client-secret: keychain:jamfpro-cli/secure/client-secret  # resolved from macOS Keychain
-    touch-id: true                                  # Phase 2: require Touch ID
 ```
 
 ## Authentication Methods
@@ -68,20 +61,6 @@ jamfpro-cli config add-profile ci \
   --token "env:JAMF_TOKEN"
 ```
 
-### `basic` — Username/Password Exchange
-
-Exchanges username/password for a bearer token via `POST /api/v1/auth/token`. The token is cached for the duration of the command. Useful for development or when OAuth2 isn't available.
-
-Required fields: `username`, `password` (password supports secret resolution)
-
-```bash
-jamfpro-cli config add-profile dev \
-  --url https://jamf-dev.company.com \
-  --auth-method basic \
-  --username admin \
-  --password "env:JAMF_DEV_PASSWORD"
-```
-
 ## Profile Management
 
 ### List profiles
@@ -93,7 +72,6 @@ jamfpro-cli config list
 ```
   * prod                 https://jamf.company.com                 oauth2
     staging              https://jamf-staging.company.com         token
-    dev                  https://jamf-dev.company.com             basic
 ```
 
 The `*` marks the active profile.
@@ -107,7 +85,6 @@ jamfpro-cli config list --status
 ```
   * prod                 https://jamf.company.com                 oauth2   ● ok
     staging              https://jamf-staging.company.com         token    ● ok
-    dev                  https://jamf-dev.company.com             basic    ● offline
 ```
 
 Health checks probe `/healthCheck.html` concurrently for all profiles. Status indicators:
@@ -192,8 +169,6 @@ Override profile settings for one-off use. Each has an environment variable fall
 | `--token-stdin` | | Read API token from stdin |
 | `--client-id` | `JAMF_CLIENT_ID` | OAuth2 client ID |
 | `--client-secret` | `JAMF_CLIENT_SECRET` | OAuth2 client secret |
-| `--username` | `JAMF_USERNAME` | Basic auth username |
-| `--password` | `JAMF_PASSWORD` | Basic auth password |
 
 ## Environment Variables
 
@@ -204,8 +179,6 @@ Override profile settings for one-off use. Each has an environment variable fall
 | `JAMF_TOKEN` | Bearer token |
 | `JAMF_CLIENT_ID` | OAuth2 client ID |
 | `JAMF_CLIENT_SECRET` | OAuth2 client secret |
-| `JAMF_USERNAME` | Basic auth username |
-| `JAMF_PASSWORD` | Basic auth password |
 | `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 

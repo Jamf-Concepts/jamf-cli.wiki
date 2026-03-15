@@ -6,7 +6,7 @@
 jamfpro-cli/
 ├── cmd/jamfpro-cli/          # Main entry point
 ├── internal/
-│   ├── auth/                 # Auth providers (OAuth2, Token, Basic)
+│   ├── auth/                 # Auth providers (OAuth2, Token)
 │   ├── client/               # HTTP client with retry logic
 │   ├── commands/             # Hand-written commands (config, setup, completion)
 │   │   └── generated/        # Auto-generated resource commands
@@ -29,13 +29,12 @@ jamfpro-cli/
 
 ### Auth Providers (`internal/auth/`)
 
-Three providers implement the `auth.Provider` interface:
+Two providers implement the `auth.Provider` interface:
 
 - **`OAuth2Provider`** — Client credentials flow (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
 - **`TokenProvider`** — Wraps a static bearer token. No refresh logic.
-- **`BasicProvider`** — Exchanges username/password for a bearer token (`POST /api/v1/auth/token`). Caches the resulting token for the command duration.
 
-Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token > Basic).
+Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). Basic auth exchange is only used internally by `config setup` to bootstrap OAuth2 credentials from an admin account.
 
 ### HTTP Client (`internal/client/`)
 
