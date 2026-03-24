@@ -14,12 +14,12 @@ brew install jamf/tap/jamfpro-cli
 
 ### Binary releases
 
-Download pre-built binaries from [GitHub Releases](https://github.com/jamf/jamfpro-cli/releases).
+Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Concepts/jamfpro-cli/releases).
 
 ### From source
 
 ```bash
-go install github.com/jamf/jamfpro-cli/cmd/jamfpro-cli@latest
+go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
 ```
 
 ## Interactive Setup Wizard

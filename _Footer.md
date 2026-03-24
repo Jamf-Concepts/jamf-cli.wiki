@@ -1,1 +1,1 @@
-[Repository](https://github.com/jamf/jamfpro-cli) · [Issues](https://github.com/jamf/jamfpro-cli/issues) · [Releases](https://github.com/jamf/jamfpro-cli/releases)
+[Repository](https://github.com/Jamf-Concepts/jamfpro-cli) · [Issues](https://github.com/Jamf-Concepts/jamfpro-cli/issues) · [Releases](https://github.com/Jamf-Concepts/jamfpro-cli/releases)

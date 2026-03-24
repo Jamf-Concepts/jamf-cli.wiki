@@ -83,7 +83,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install jamfpro-cli
-        run: go install github.com/jamf/jamfpro-cli/cmd/jamfpro-cli@latest
+        run: go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
 
       - name: Export inventory
         env:

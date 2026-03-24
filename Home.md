@@ -1,6 +1,6 @@
 # jamfpro-cli Wiki
 
-`jamfpro-cli` is a command-line interface for the Jamf Pro Server API, providing full API coverage for admin automation workflows including device management, inventory/reporting, and configuration management. See the [repository README](https://github.com/jamf/jamfpro-cli) for installation instructions.
+`jamfpro-cli` is a command-line interface for the Jamf Pro Server API, providing full API coverage for admin automation workflows including device management, inventory/reporting, and configuration management. See the [repository README](https://github.com/Jamf-Concepts/jamfpro-cli) for installation instructions.
 
 ## Getting Started
 
