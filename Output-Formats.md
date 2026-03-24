@@ -1,10 +1,10 @@
 # Output Formats
 
-Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`.
+Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`. The global default is `json`. To default to table output, add `default-output: table` to your config file.
 
 ## Table
 
-The default for interactive use. Provides smart column selection, status indicators, and relative timestamps.
+Best for interactive use. Provides smart column selection, status indicators, and relative timestamps.
 
 ```
 $ jamfpro-cli comp list -o table
