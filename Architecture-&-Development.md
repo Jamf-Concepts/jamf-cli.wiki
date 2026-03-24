@@ -36,7 +36,7 @@ Two providers implement the `auth.Provider` interface:
 - **`OAuth2Provider`** — Client credentials flow (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
 - **`TokenProvider`** — Wraps a static bearer token. No refresh logic.
 
-Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). Basic auth exchange is only used internally by `config setup` to bootstrap OAuth2 credentials from an admin account.
+Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). The `config setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
 
 ### HTTP Client (`internal/client/`)
 
