@@ -70,6 +70,32 @@ profiles:
 
 ## GitHub Actions
 
+### Installation
+
+**Binary download (recommended)** — no Go toolchain required, faster startup:
+
+```yaml
+      - name: Install jamfpro-cli
+        run: |
+          ASSET="jamfpro-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//'
+          )_linux_amd64.tar.gz"
+          curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamfpro-cli /usr/local/bin/
+```
+
+**From source** — requires Go, useful when you need a specific unreleased commit:
+
+```yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Install jamfpro-cli
+        run: go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
+```
+
 ### Basic example
 
 ```yaml
@@ -83,7 +109,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install jamfpro-cli
-        run: go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
+        run: |
+          ASSET="jamfpro-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//'
+          )_linux_amd64.tar.gz"
+          curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamfpro-cli /usr/local/bin/
 
       - name: Export inventory
         env:
@@ -118,7 +150,33 @@ jobs:
 
 ## Docker
 
-### With environment variables
+There is no published Docker image for jamfpro-cli. To use it in containers, download the binary in your Dockerfile.
+
+### Dockerfile
+
+```dockerfile
+FROM alpine:3 AS base
+RUN apk add --no-cache curl jq ca-certificates
+
+# Download the latest release binary
+RUN ASSET="jamfpro-cli_$(curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+      | jq -r '.tag_name' | sed 's/^v//')_linux_amd64.tar.gz" \
+    && curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz -C /usr/local/bin/ jamfpro-cli
+
+# --- Minimal runtime image ---
+FROM alpine:3
+RUN apk add --no-cache ca-certificates
+COPY --from=base /usr/local/bin/jamfpro-cli /usr/local/bin/jamfpro-cli
+ENTRYPOINT ["jamfpro-cli"]
+```
+
+Build it:
+
+```bash
+docker build -t jamfpro-cli .
+```
+
+### Running with environment variables
 
 ```bash
 docker run --rm \
@@ -128,28 +186,30 @@ docker run --rm \
   jamfpro-cli comp list --no-input -o json
 ```
 
-### With mounted secrets
+### Running with a config file and mounted secrets
 
-Use `file:` prefix for secrets mounted as Docker volumes:
+For Kubernetes or Docker Swarm where secrets are mounted as files, use the `file:` prefix in your config:
 
 ```yaml
 # config.yaml
-default-profile: docker
+default-profile: container
 profiles:
-  docker:
+  container:
     url: https://jamf.company.com
     auth-method: oauth2
-    client-id: env:JAMF_CLIENT_ID
+    client-id: file:/run/secrets/jamf-client-id
     client-secret: file:/run/secrets/jamf-client-secret
 ```
 
 ```bash
 docker run --rm \
-  -e JAMF_CLIENT_ID=abc123 \
-  -v /path/to/secret:/run/secrets/jamf-client-secret:ro \
   -v /path/to/config.yaml:/root/.config/jamfpro-cli/config.yaml:ro \
+  -v /path/to/client-id:/run/secrets/jamf-client-id:ro \
+  -v /path/to/client-secret:/run/secrets/jamf-client-secret:ro \
   jamfpro-cli comp list --no-input -o json
 ```
+
+In Kubernetes, mount the config as a ConfigMap and the secrets as a Secret volume at `/run/secrets/`.
 
 ## Reliable Machine Output
 

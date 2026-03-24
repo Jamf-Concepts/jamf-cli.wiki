@@ -1,163 +1,207 @@
 # Common Workflows
 
-Practical recipes for daily use of jamfpro-cli.
+Copy-paste recipes for Jamf Pro administration with `jamfpro-cli`. For flag details and output format options, see [[Command Reference]].
 
-## Daily Fleet Check
+## 1. Instance Health Check
 
 ```bash
-# Quick instance health dashboard
+# Full instance dashboard: version, inventory counts, feature flags, cert expiry, alerts
 jamfpro-cli overview
 
-# Quick overview of your fleet
-jamfpro-cli comp list -o table
+# Machine-readable overview for alerting pipelines
+jamfpro-cli overview -o json
 
-# Devices that haven't checked in recently
-jamfpro-cli comp list -o json \
-  | jq '[.[] | select(.lastContactDate < "2025-01-01")] | length'
-
-# Full fleet with all columns
-jamfpro-cli comp list -o table --wide
+# Quick reachability check across all configured profiles
+jamfpro-cli config list --status
 ```
 
-## Inventory Export
+## 2. Fleet Inventory
 
 ```bash
-# Full computer inventory to CSV
+# List all computers (auto-paginates by default)
+jamfpro-cli comp list
+
+# Export full computer inventory to CSV
 jamfpro-cli comp list -o csv --out-file computers.csv
 
-# Mobile devices to CSV
+# Export mobile devices to CSV
 jamfpro-cli md list -o csv --out-file mobile-devices.csv
 
-# Just the serial numbers (one per line)
+# Extract just serial numbers (one per line)
 jamfpro-cli comp list --field serialNumber
 
-# Specific fields via jq (for multi-field extraction)
+# Multi-field extraction via jq
 jamfpro-cli comp list -o json \
-  | jq -r '.[] | [.id, .name, .serialNumber] | @csv' > serials.csv
+  | jq -r '.[] | [.id, .name, .serialNumber] | @csv' > inventory.csv
 
-# All computers (auto-paginate) to JSON file
-jamfpro-cli comp list --all -o json --out-file all-computers.json
+# Single page only (disable auto-pagination)
+jamfpro-cli comp list --all=false --page-size 50
+
+# Wide table with all columns
+jamfpro-cli comp list -o table -w
 ```
 
-## Multi-Environment Management
+## 3. Find Stale Devices
 
 ```bash
-# Compare device counts across environments
-echo "Prod:" && jamfpro-cli comp list -p prod -o json | jq length
-echo "Staging:" && jamfpro-cli comp list -p staging -o json | jq length
+# Computers that haven't checked in for 30+ days
+# Uses epoch comparison — works regardless of locale or date format
+jamfpro-cli comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+  [ .[]
+    | select(.lastContactTime != null)
+    | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  ]'
 
-# Check health of all environments
-jamfpro-cli config list --status
+# Just the count
+jamfpro-cli comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+  [ .[]
+    | select(.lastContactTime != null)
+    | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  ] | length'
 
-# Run same command against different profiles
-for env in prod staging dev; do
-  echo "=== $env ==="
-  jamfpro-cli comp list -p "$env" -o table
-done
+# Stale device names only
+jamfpro-cli comp list -o json | jq -r --argjson cutoff "$(date -v-30d +%s)" '
+  .[]
+  | select(.lastContactTime != null)
+  | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  | .name'
+
+# Linux-compatible cutoff (replace -v-30d with GNU date)
+# cutoff=$(date -d '30 days ago' +%s)
 ```
 
-## Bulk Operations
+## 4. Policy & Profile Audit
 
 ```bash
-# Delete all scripts by ID (--yes skips confirmation prompts)
-jamfpro-cli scr list --field id | while read id; do
-  jamfpro-cli scr delete "$id" --yes
+# List all Classic API policies
+jamfpro-cli classic-policies list
+
+# Count policies
+jamfpro-cli classic-policies list -o json | jq length
+
+# List macOS configuration profiles
+jamfpro-cli classic-macos-config-profiles list
+
+# List mobile device configuration profiles
+jamfpro-cli classic-mobile-config-profiles list
+
+# Count all config management objects at once
+echo "Policies:        $(jamfpro-cli classic-policies list -o json --no-input | jq length)"
+echo "macOS Profiles:  $(jamfpro-cli classic-macos-config-profiles list -o json --no-input | jq length)"
+echo "Mobile Profiles: $(jamfpro-cli classic-mobile-config-profiles list -o json --no-input | jq length)"
+echo "Scripts:         $(jamfpro-cli scr list -o json --no-input | jq length)"
+echo "Packages:        $(jamfpro-cli packages list -o json --no-input | jq length)"
+
+# Find policies by name pattern
+jamfpro-cli classic-policies list -o json | jq '.[] | select(.name | test("patch"; "i"))'
+
+# Export a specific policy's XML for review
+jamfpro-cli classic-policies get --name "Install Chrome"
+```
+
+## 5. Bulk Operations
+
+**Always preview with `--dry-run` before executing destructive operations.**
+
+```bash
+# Create categories from a list — dry-run first
+for name in "Security" "Productivity" "Development" "Utilities"; do
+  echo "{\"name\":\"$name\",\"priority\":0}" | jamfpro-cli cat create --dry-run
 done
 
-# Preview bulk deletes with dry-run first
+# Execute for real after verifying
+for name in "Security" "Productivity" "Development" "Utilities"; do
+  echo "{\"name\":\"$name\",\"priority\":0}" | jamfpro-cli cat create
+done
+
+# Delete scripts by ID — always dry-run first
 jamfpro-cli scr list --field id | while read id; do
   jamfpro-cli scr delete "$id" --dry-run
 done
 
-# Unattended bulk delete in CI/CD (--yes + --no-input)
-jamfpro-cli scr list --no-input --field id | while read id; do
-  jamfpro-cli scr delete "$id" --yes --no-input
+# Execute deletes (--yes skips per-item confirmation)
+jamfpro-cli scr list --field id | while read id; do
+  jamfpro-cli scr delete "$id" --yes
 done
 
-# Create a building from the scaffold template
+# Scaffold a building JSON template, edit it, then create
 jamfpro-cli buildings create --scaffold > building.json
 # ... edit building.json ...
 cat building.json | jamfpro-cli buildings create
 
-# Create categories from a list
-for name in "Security" "Productivity" "Development"; do
-  echo "{\"name\":\"$name\",\"priority\":0}" | jamfpro-cli cat create
-done
+# Clone a resource: get, modify, re-create
+jamfpro-cli buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamfpro-cli buildings create
 ```
 
-## Dry-Run Previews
-
-Preview what a write command would do without executing:
+## 6. Multi-Environment
 
 ```bash
-# Preview creating a category
-echo '{"name":"Test Category","priority":1}' | jamfpro-cli cat create --dry-run
-
-# Preview in a bulk loop
-jamfpro-cli scr list -o json | jq -r '.[].id' | while read id; do
-  jamfpro-cli scr delete "$id" -n
+# Compare device counts across environments
+for env in prod staging dev; do
+  count=$(jamfpro-cli comp list -p "$env" -o json --no-input 2>/dev/null | jq length)
+  echo "$env: $count computers"
 done
-```
 
-Read operations pass through normally; only writes are intercepted.
-
-## Health Monitoring
-
-```bash
-# Full instance health dashboard
-jamfpro-cli overview
-
-# JSON output for scripting/alerting
-jamfpro-cli overview -o json
-
-# Quick status of all configured instances
+# Health check all environments
 jamfpro-cli config list --status
 
-# Script-friendly: check a specific environment
-jamfpro-cli comp list -p prod -o json > /dev/null 2>&1
-if [ $? -eq 0 ]; then
-  echo "Prod is reachable and auth works"
-elif [ $? -eq 3 ]; then
+# Run any command against a specific profile
+jamfpro-cli overview -p prod
+jamfpro-cli overview -p staging
+
+# Side-by-side category comparison
+diff <(jamfpro-cli cat list -p prod --field name | sort) \
+     <(jamfpro-cli cat list -p staging --field name | sort)
+
+# Side-by-side script comparison
+diff <(jamfpro-cli scr list -p prod --field name | sort) \
+     <(jamfpro-cli scr list -p staging --field name | sort)
+```
+
+## 7. Scripting Patterns
+
+Recommended flags for unattended scripts: `--no-input --no-color -o json`
+
+```bash
+# Exit code checking — capture rc immediately after the command
+jamfpro-cli comp list -p prod -o json --no-input > /dev/null 2>&1
+rc=$?
+if [ $rc -eq 0 ]; then
+  echo "OK"
+elif [ $rc -eq 3 ]; then
   echo "Auth failed — check credentials"
+elif [ $rc -eq 4 ]; then
+  echo "Not found"
 else
-  echo "Error (exit code $?)"
+  echo "Error (exit code $rc)"
 fi
 ```
 
-See [[Error Handling & Exit Codes]] for the full exit code table.
+See [[Error Handling & Exit Codes]] for the full exit code table (0=success, 1=general, 2=usage, 3=auth, 4=not found, 5=permission denied, 6=rate limited).
 
-## Searching and Filtering
-
-```bash
-# Check if a serial number exists
-jamfpro-cli comp list -o json | jq -e '.[] | select(.serialNumber=="C02X1234")' > /dev/null \
-  && echo "Found" || echo "Not found"
-
-# Find computers running a specific OS
-jamfpro-cli comp list -o json \
-  | jq '.[] | select(.operatingSystemVersion | startswith("15"))'
-
-# List unmanaged devices
-jamfpro-cli comp list -o json | jq '.[] | select(.isManaged == false)'
-```
-
-## Scripting Patterns
-
-For reliable scripting, combine these flags:
+### Script template
 
 ```bash
-# Non-interactive, no color, JSON output
-jamfpro-cli comp list --no-input --no-color -o json
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Silent operation (suppress progress output)
-jamfpro-cli comp list -q -o json
+# Recommended: non-interactive, no ANSI, JSON output
+export NO_COLOR=1
+CLI="jamfpro-cli --no-input -o json"
+PROFILE="${JAMF_PROFILE:-prod}"
 
-# Exit code checking in scripts
-if ! result=$(jamfpro-cli comp get 42 -o json --no-input 2>/dev/null); then
-  echo "Failed to fetch computer 42"
-  exit 1
-fi
-echo "$result" | jq .name
+fetch() {
+  local result
+  if ! result=$($CLI -p "$PROFILE" "$@" 2>/dev/null); then
+    echo "FAIL: jamfpro-cli $*" >&2
+    return 1
+  fi
+  echo "$result"
+}
+
+# Example: count computers
+count=$(fetch comp list | jq length)
+echo "Computers: $count"
 ```
 
-See [[CI/CD & Scripting]] for automation-specific patterns.
+See [[CI/CD & Scripting]] for pipeline-specific patterns.

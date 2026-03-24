@@ -6,15 +6,13 @@ Get from zero to your first command.
 
 ### Homebrew (macOS/Linux)
 
-> **Note:** Homebrew tap is planned but not yet available.
-
 ```bash
-brew install jamf/tap/jamfpro-cli
+brew install Jamf-Concepts/tap/jamfpro-cli
 ```
 
 ### Binary releases
 
-Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Concepts/jamfpro-cli/releases).
+Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Concepts/jamfpro-cli/releases). Archives are available for macOS, Linux, and Windows on both amd64 and arm64.
 
 ### From source
 
@@ -22,40 +20,45 @@ Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Conce
 go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
 ```
 
-## Interactive Setup Wizard
+## Quick Start
 
-The fastest way to configure the CLI. The `config setup` command authenticates with a Jamf Pro admin account, creates an API role and integration, generates OAuth2 client credentials, and saves them as a profile. The admin username and password are **not stored**.
+The setup wizard is the fastest path. It uses your Jamf Pro admin credentials to create a dedicated API integration with OAuth2 client credentials, then saves everything as a config profile. Your admin password is **not stored**.
 
 ```bash
 jamfpro-cli config setup --url https://jamf.company.com
 ```
 
-The wizard walks through these steps:
+You'll be prompted for your admin username, password (hidden input), and a privilege scope. That's it — the CLI handles creating the API role, integration, and credentials automatically. Once complete, you can start running commands immediately:
 
-1. **Server URL** — prompted if not provided via `--url`
-2. **Admin credentials** — username prompted in the clear, password hidden (not stored)
-3. **Authentication** — exchanges username/password for a temporary bearer token
-4. **API scope selection** — choose the privilege level for the CLI:
-   - `read-only` — Read access to all resources
-   - `standard` (default) — Read, create, and update (no deletes)
-   - `full-admin` — All privileges
-5. **API role creation** — creates a role named `jamfpro-cli-<scope>` with the selected privileges
-6. **API integration creation** — creates an integration named `jamfpro-cli` linked to the role
-7. **Client credentials** — generates a client ID and client secret
-8. **Profile name** — defaults to `default`, set as the active profile
-9. **Keychain storage** — stores the client secret in the system keychain by default (see [[Secrets & Keychain]])
+```bash
+jamfpro-cli computers list
+```
+
+### Scope options
+
+| Scope | What it allows |
+|-------|----------------|
+| `read-only` | Read access to all resources |
+| `standard` (default) | Read, create, and update (no deletes) |
+| `full-admin` | All privileges |
+
+## Setup Details
 
 ### Setup flags
+
+All flags are optional — anything omitted will be prompted interactively.
 
 | Flag | Description |
 |------|-------------|
 | `--url` | Jamf Pro server URL |
-| `--username` | Admin username (prompted if omitted) |
-| `--password` | Admin password (prompted with hidden input if omitted) |
-| `--scope` | API scope: `read-only`, `standard`, `full-admin` |
+| `--username` | Admin username |
+| `--password` | Admin password (hidden input if omitted) |
+| `--scope` | `read-only`, `standard`, or `full-admin` |
 | `--profile-name` | Profile name (default: `default`) |
 
 ### Non-interactive setup
+
+For automation or CI pipelines, pass all flags and add `--no-input`:
 
 ```bash
 jamfpro-cli config setup \
@@ -69,9 +72,20 @@ jamfpro-cli config setup \
 
 Secrets are stored in the system keychain automatically. On systems without keychain access, use `config add-profile` with `env:` or `file:` references instead.
 
+### What the wizard does
+
+Behind the scenes, `config setup` performs these steps with the temporary bearer token from your admin credentials:
+
+1. Fetches available API privileges from the Jamf Pro instance
+2. Creates an API role named `jamfpro-cli-<scope>` with the selected privilege set
+3. Creates an API integration named `jamfpro-cli` linked to that role
+4. Generates OAuth2 client credentials (client ID + secret)
+5. Stores the client secret in the system keychain (see [[Secrets & Keychain]])
+6. Saves the profile to the config file and sets it as the default
+
 ## Manual Profile Configuration
 
-If you already have API credentials, add a profile directly:
+If you already have API credentials (or prefer not to use the wizard), add a profile directly:
 
 ```bash
 jamfpro-cli config add-profile prod \
