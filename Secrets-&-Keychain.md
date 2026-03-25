@@ -86,9 +86,60 @@ Profile "prod" removed.
 
 **Validating:** Run `config validate` to verify all secrets resolve correctly before deploying.
 
+## One-Off Commands Without a Profile
+
+For quick one-off commands, you can pass credentials directly. But be aware that **flags are visible in process listings** (`ps aux`) to any user on the system.
+
+**Avoid this on shared machines or CI runners:**
+
+```bash
+# Secret visible in process table
+jamfpro-cli --url https://jamf.company.com \
+  --client-id abc123 \
+  --client-secret "s3cret" \
+  computers list
+```
+
+**Use stdin or environment variables instead:**
+
+```bash
+# Pipe secret via stdin — invisible to ps
+echo "$CLIENT_SECRET" | jamfpro-cli --url https://jamf.company.com \
+  --client-id abc123 \
+  --client-secret-stdin \
+  computers list
+
+# Token from stdin
+echo "$TOKEN" | jamfpro-cli --url https://jamf.company.com \
+  --token-stdin \
+  computers list
+
+# Token from a file
+jamfpro-cli --url https://jamf.company.com \
+  --token-file /run/secrets/jamf-token \
+  computers list
+
+# Environment variables (no flags needed)
+export JAMF_URL=https://jamf.company.com
+export JAMF_CLIENT_ID=abc123
+export JAMF_CLIENT_SECRET=s3cret
+jamfpro-cli computers list
+```
+
+| Flag | Reads from | Process-safe? |
+|------|-----------|---------------|
+| `--token <value>` | CLI argument | No — visible in `ps` |
+| `--token-stdin` | stdin pipe | Yes |
+| `--token-file <path>` | File on disk | Yes |
+| `--client-secret <value>` | CLI argument | No — visible in `ps` |
+| `--client-secret-stdin` | stdin pipe | Yes |
+
+`--token-stdin` and `--client-secret-stdin` are mutually exclusive since both read from the same stdin stream.
+
 ## Security Notes
 
 - **No plaintext secrets in config** — bare values are rejected unless auto-stored to keychain
 - **Keychain failure is fatal** — the CLI won't silently fall back to plaintext storage
 - **Config file permissions** — created with `0600` (owner read/write only) in a `0700` directory
 - **Safe to share config output** — `config show` displays references like `keychain:jamfpro-cli/prod/client-secret`, not actual values
+- **Process table exposure** — secrets passed via `--token` or `--client-secret` flags are visible in `ps` output; use `--token-stdin`, `--client-secret-stdin`, or environment variables on shared systems
