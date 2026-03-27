@@ -7,7 +7,7 @@ Set the output format with `--output` / `-o` or configure a default in the confi
 Best for interactive use. Provides smart column selection, status indicators, and relative timestamps.
 
 ```
-$ jamfpro-cli comp list -o table
+$ jamf-cli pro comp list -o table
 RESULTS (4 total)
 
  ID   NAME              ISMANAGED   SERIALNUMBER   LASTCONTACTDATE
@@ -64,13 +64,13 @@ Pretty-printed with 2-space indentation. Ideal for scripting and piping to `jq`:
 
 ```bash
 # Get all computer names
-jamfpro-cli comp list -o json | jq '.[].name'
+jamf-cli pro comp list -o json | jq '.[].name'
 
 # Find computers with old OS versions
-jamfpro-cli comp list -o json | jq '.[] | select(.operatingSystemVersion < "15")'
+jamf-cli pro comp list -o json | jq '.[] | select(.operatingSystemVersion < "15")'
 
 # Count managed devices
-jamfpro-cli comp list -o json | jq '[.[] | select(.isManaged == true)] | length'
+jamf-cli pro comp list -o json | jq '[.[] | select(.isManaged == true)] | length'
 ```
 
 When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
@@ -81,10 +81,10 @@ Headers on the first row, spreadsheet-ready:
 
 ```bash
 # Export to file
-jamfpro-cli comp list -o csv --out-file fleet-report.csv
+jamf-cli pro comp list -o csv --out-file fleet-report.csv
 
 # Pipe to other tools
-jamfpro-cli comp list -o csv | column -t -s,
+jamf-cli pro comp list -o csv | column -t -s,
 ```
 
 ## YAML
@@ -92,7 +92,7 @@ jamfpro-cli comp list -o csv | column -t -s,
 2-space indented YAML output:
 
 ```bash
-jamfpro-cli comp list -o yaml
+jamf-cli pro comp list -o yaml
 ```
 
 ## Plain
@@ -101,14 +101,14 @@ Tab-separated values, no headers. Built for Unix pipelines:
 
 ```bash
 # Get just the IDs
-jamfpro-cli comp list -o plain | cut -f1
+jamf-cli pro comp list -o plain | cut -f1
 
 # Count managed devices
-jamfpro-cli comp list -o plain | awk -F'\t' '$5=="true"' | wc -l
+jamf-cli pro comp list -o plain | awk -F'\t' '$5=="true"' | wc -l
 
 # Feed IDs into another command
-jamfpro-cli comp list -o plain | cut -f1 | while read id; do
-  jamfpro-cli comp get "$id" -o json
+jamf-cli pro comp list -o plain | cut -f1 | while read id; do
+  jamf-cli pro comp get "$id" -o json
 done
 ```
 
@@ -117,7 +117,7 @@ done
 Use `--out-file` to write output directly to a file instead of stdout. Colors are automatically disabled.
 
 ```bash
-jamfpro-cli comp list -o csv --out-file inventory.csv
+jamf-cli pro comp list -o csv --out-file inventory.csv
 ```
 
 ## Field Extraction
@@ -126,18 +126,18 @@ Use `--field` to extract a single field from every object in the JSON response. 
 
 ```bash
 # Get just the IDs
-jamfpro-cli buildings list --field id
+jamf-cli pro buildings list --field id
 
 # Get just the names
-jamfpro-cli comp list --field name
+jamf-cli pro comp list --field name
 
 # Pipe IDs into another command
-jamfpro-cli scr list --field id | while read id; do
-  jamfpro-cli scr get "$id" -o yaml
+jamf-cli pro scr list --field id | while read id; do
+  jamf-cli pro scr get "$id" -o yaml
 done
 
 # Count buildings
-jamfpro-cli buildings list --field id | wc -l
+jamf-cli pro buildings list --field id | wc -l
 ```
 
 `--field` works with both array responses (`[{"id":1}, ...]`) and single objects (`{"id":1, "name":"HQ"}`). If the field doesn't exist on an object, that object is silently skipped. Non-JSON responses return an error.

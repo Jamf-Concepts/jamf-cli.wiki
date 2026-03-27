@@ -1,13 +1,13 @@
-# jamfpro-cli
+# jamf-cli
 
-`jamfpro-cli` is a command-line interface for the Jamf Pro Server API. It gives Jamf admins direct access to 130+ API endpoints from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It currently supports Jamf Pro, giving admins direct access to 130+ API endpoints from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
 The `overview` command gives you an instant snapshot of your entire Jamf Pro instance:
 
 ```bash
-$ jamfpro-cli overview
+$ jamf-cli pro overview
 ```
 
 One command shows instance health, inventory counts, enrollment status, alerts, and more.
@@ -16,20 +16,20 @@ A few more examples of what day-to-day usage looks like:
 
 ```bash
 # List all computers
-jamfpro-cli comp list
+jamf-cli pro comp list
 
 # Export your fleet to CSV
-jamfpro-cli comp list -o csv --out-file fleet.csv
+jamf-cli pro comp list -o csv --out-file fleet.csv
 
 # Get a specific computer by ID
-jamfpro-cli comp get 42
+jamf-cli pro comp get 42
 ```
 
 ## Getting Started
 
-New to jamfpro-cli? Start with the **[[Setup Guide]]** to go from zero to your first command.
+New to jamf-cli? Start with the **[[Setup Guide]]** to go from zero to your first command.
 
-For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamfpro-cli).
+For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
 ## Contents
 

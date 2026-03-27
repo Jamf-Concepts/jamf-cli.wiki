@@ -27,7 +27,7 @@ profiles:
     url: https://jamf-secure.company.com
     auth-method: oauth2
     client-id: def456
-    client-secret: keychain:jamfpro-cli/secure/client-secret  # resolved from macOS Keychain
+    client-secret: keychain:jamf-cli/secure/client-secret  # resolved from macOS Keychain
 ```
 
 ## Authentication Methods
@@ -39,14 +39,14 @@ Uses the OAuth2 client credentials flow (`POST /api/oauth/token`). Tokens are ca
 Required fields: `client-id`, `client-secret`
 
 ```bash
-jamfpro-cli config add-profile prod \
+jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
   --client-id abc123 \
   --client-secret "env:JAMF_CLIENT_SECRET"
 ```
 
-Use `config setup` to create credentials automatically from an admin account.
+Use `pro setup` to create credentials automatically from an admin account.
 
 ### `token` — Static Bearer Token
 
@@ -55,7 +55,7 @@ Uses a pre-existing bearer token directly. No refresh or caching — when the to
 Required fields: `token`
 
 ```bash
-jamfpro-cli config add-profile ci \
+jamf-cli config add-profile ci \
   --url https://jamf.company.com \
   --auth-method token \
   --token "env:JAMF_TOKEN"
@@ -66,7 +66,7 @@ jamfpro-cli config add-profile ci \
 ### List profiles
 
 ```bash
-jamfpro-cli config list
+jamf-cli config list
 ```
 
 ```
@@ -79,7 +79,7 @@ The `*` marks the active profile.
 ### List with health status
 
 ```bash
-jamfpro-cli config list --status
+jamf-cli config list --status
 ```
 
 ```
@@ -96,27 +96,27 @@ Health checks probe `/healthCheck.html` concurrently for all profiles. Status in
 ### Show resolved config
 
 ```bash
-jamfpro-cli config show
+jamf-cli config show
 ```
 
-Secret references (e.g., `keychain:jamfpro-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
+Secret references (e.g., `keychain:jamf-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
 
 ### Print config file path
 
 ```bash
-jamfpro-cli config path
+jamf-cli config path
 ```
 
 ### Set default profile
 
 ```bash
-jamfpro-cli config set-default staging
+jamf-cli config set-default staging
 ```
 
 ### Remove a profile
 
 ```bash
-jamfpro-cli config remove-profile dev
+jamf-cli config remove-profile dev
 ```
 
 Automatically cleans up any associated keychain items (see [[Secrets & Keychain]]).
@@ -124,8 +124,8 @@ Automatically cleans up any associated keychain items (see [[Secrets & Keychain]
 ### Validate
 
 ```bash
-jamfpro-cli config validate              # structure + secret resolution
-jamfpro-cli config validate --connectivity  # also test server reachability
+jamf-cli config validate              # structure + secret resolution
+jamf-cli config validate --connectivity  # also test server reachability
 ```
 
 ## Active Profile Resolution

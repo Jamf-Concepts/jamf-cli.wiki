@@ -1,4 +1,4 @@
-**jamfpro-cli Wiki**
+**jamf-cli Wiki**
 
 - [[Home]]
 - **Getting Started**

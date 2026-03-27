@@ -3,8 +3,8 @@
 ## Project Structure
 
 ```
-jamfpro-cli/
-├── cmd/jamfpro-cli/          # Main entry point
+jamf-cli/
+├── cmd/jamf-cli/          # Main entry point
 ├── internal/
 │   ├── auth/                 # Auth providers (OAuth2, Token)
 │   ├── client/               # HTTP client with retry logic
@@ -36,7 +36,7 @@ Two providers implement the `auth.Provider` interface:
 - **`OAuth2Provider`** — Client credentials flow (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
 - **`TokenProvider`** — Wraps a static bearer token. No refresh logic.
 
-Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). The `config setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
+Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
 
 ### HTTP Client (`internal/client/`)
 
@@ -182,7 +182,7 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 
 | Target | Description |
 |--------|-------------|
-| `make build` | Build binary to `bin/jamfpro-cli` |
+| `make build` | Build binary to `bin/jamf-cli` |
 | `make install` | Install to `$GOPATH/bin` |
 | `make test` | Run all tests with verbose output |
 | `make test-cover` | Run tests with coverage report |
@@ -228,4 +228,4 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 
 1. Add/update the OpenAPI spec in `specs/`
 2. Run `make generate`
-3. Verify the generated commands with `jamfpro-cli commands -o table --wide`
+3. Verify the generated commands with `jamf-cli commands -o table --wide`

@@ -3,7 +3,7 @@
 ## Command Structure
 
 ```
-jamfpro-cli <resource> <action> [flags]
+jamf-cli pro <resource> <action> [flags]
 ```
 
 Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`. Some have additional resource-specific actions.
@@ -23,9 +23,9 @@ Common commands have short aliases for convenience:
 | `config` | `cfg` |
 
 ```bash
-jamfpro-cli comp list          # same as: jamfpro-cli computers list
-jamfpro-cli md list -o table   # same as: jamfpro-cli mobile-devices list -o table
-jamfpro-cli scr list           # same as: jamfpro-cli scripts list
+jamf-cli pro comp list          # same as: jamf-cli pro computers list
+jamf-cli pro md list -o table   # same as: jamf-cli pro mobile-devices list -o table
+jamf-cli pro scr list           # same as: jamf-cli pro scripts list
 ```
 
 ## Overview
@@ -43,8 +43,8 @@ The `overview` command fetches data from 37 API endpoints in parallel and displa
 - **Self Service** -- Install settings, login requirements, notifications
 
 ```bash
-jamfpro-cli overview              # table format
-jamfpro-cli overview -o json      # JSON for scripting
+jamf-cli pro overview              # table format
+jamf-cli pro overview -o json      # JSON for scripting
 ```
 
 ## Command Discovery
@@ -53,13 +53,13 @@ The `commands` subcommand outputs the full command catalog in any format. No aut
 
 ```bash
 # Machine-readable catalog for scripts and AI agents
-jamfpro-cli commands -o json
+jamf-cli commands -o json
 
 # Human-readable table
-jamfpro-cli commands -o table
+jamf-cli commands -o table
 
 # Include aliases and flags columns
-jamfpro-cli commands -o table --wide
+jamf-cli commands -o table --wide
 ```
 
 Example JSON output:
@@ -92,13 +92,13 @@ When `--all` is set and `--page` is not manually specified, the CLI fetches all 
 
 ```bash
 # Get ALL computers (auto-paginates through every page)
-jamfpro-cli comp list --all -o json
+jamf-cli pro comp list --all -o json
 
 # Get first 50 results
-jamfpro-cli comp list --page-size 50
+jamf-cli pro comp list --page-size 50
 
 # Get page 2 with 25 results per page
-jamfpro-cli comp list --page 2 --page-size 25
+jamf-cli pro comp list --page 2 --page-size 25
 ```
 
 ## Field Extraction
@@ -107,15 +107,15 @@ The `--field` global flag extracts a single named field from each object in the 
 
 ```bash
 # List all building names (one per line)
-jamfpro-cli buildings list --field name
+jamf-cli pro buildings list --field name
 
 # Extract IDs for piping
-jamfpro-cli categories list --field id | while read id; do
-  jamfpro-cli categories get "$id" -o yaml
+jamf-cli pro categories list --field id | while read id; do
+  jamf-cli pro categories get "$id" -o yaml
 done
 
 # Works with Classic API too
-jamfpro-cli classic-policies list --field name
+jamf-cli pro classic-policies list --field name
 ```
 
 ## Scaffold Templates
@@ -124,12 +124,12 @@ Commands that accept a request body (`create`, `update`) support `--scaffold` to
 
 ```bash
 # Show the JSON template for creating a building
-jamfpro-cli buildings create --scaffold
+jamf-cli pro buildings create --scaffold
 
 # Pipe scaffold into an editor, fill in values, then create
-jamfpro-cli buildings create --scaffold > building.json
+jamf-cli pro buildings create --scaffold > building.json
 # ... edit building.json ...
-cat building.json | jamfpro-cli buildings create
+cat building.json | jamf-cli pro buildings create
 ```
 
 Example scaffold output:
@@ -151,7 +151,7 @@ Read-only fields (like `id`) are automatically excluded. Fields with example val
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
 
 ```bash
-$ echo '{"name":"Test Category","priority":1}' | jamfpro-cli cat create --dry-run
+$ echo '{"name":"Test Category","priority":1}' | jamf-cli pro cat create --dry-run
 [dry-run] POST /v1/categories
 [dry-run] Request body:
 {"name":"Test Category","priority":1}
@@ -180,16 +180,16 @@ When `--no-input` is set (e.g., in CI/CD), destructive operations **fail with an
 
 ```bash
 # Interactive: prompts for confirmation
-jamfpro-cli scr delete 42
+jamf-cli pro scr delete 42
 
 # Non-interactive: skips confirmation
-jamfpro-cli scr delete 42 --yes
+jamf-cli pro scr delete 42 --yes
 
 # CI/CD: --no-input without --yes = error
-jamfpro-cli scr delete 42 --no-input        # fails
+jamf-cli pro scr delete 42 --no-input        # fails
 
 # CI/CD: --no-input with --yes = runs
-jamfpro-cli scr delete 42 --no-input --yes   # works
+jamf-cli pro scr delete 42 --no-input --yes   # works
 ```
 
 ## Most-Used Commands
@@ -199,78 +199,78 @@ These are the commands Jamf admins reach for daily. Every command supports `-o j
 ### Computers (`comp`)
 
 ```bash
-jamfpro-cli comp list --all -o table          # List all computers
-jamfpro-cli comp list --sort name:asc         # Sorted by name
-jamfpro-cli comp get 42 -o json               # Get a single computer by ID
-jamfpro-cli comp list --field name             # Just the names
+jamf-cli pro comp list --all -o table          # List all computers
+jamf-cli pro comp list --sort name:asc         # Sorted by name
+jamf-cli pro comp get 42 -o json               # Get a single computer by ID
+jamf-cli pro comp list --field name             # Just the names
 ```
 
 ### Mobile Devices (`md`)
 
 ```bash
-jamfpro-cli md list --all -o table            # List all mobile devices
-jamfpro-cli md get 7                          # Get a single device by ID
+jamf-cli pro md list --all -o table            # List all mobile devices
+jamf-cli pro md get 7                          # Get a single device by ID
 ```
 
 ### Scripts (`scr`)
 
 ```bash
-jamfpro-cli scr list -o table                 # List scripts
-jamfpro-cli scr get 15 -o json                # Get a script by ID
-jamfpro-cli scr create --scaffold > s.json    # Generate template, edit, then create
-cat s.json | jamfpro-cli scr create
-jamfpro-cli scr delete 15 --yes               # Delete a script
+jamf-cli pro scr list -o table                 # List scripts
+jamf-cli pro scr get 15 -o json                # Get a script by ID
+jamf-cli pro scr create --scaffold > s.json    # Generate template, edit, then create
+cat s.json | jamf-cli pro scr create
+jamf-cli pro scr delete 15 --yes               # Delete a script
 ```
 
 ### Buildings (`bld`), Categories (`cat`), Departments (`dept`)
 
 ```bash
-jamfpro-cli bld list -o table                 # List buildings
-jamfpro-cli cat list --field name              # Category names only
-jamfpro-cli dept create --scaffold > d.json   # Scaffold a new department
-cat d.json | jamfpro-cli dept create
-jamfpro-cli bld get 3 -o yaml                 # Get a building in YAML
+jamf-cli pro bld list -o table                 # List buildings
+jamf-cli pro cat list --field name              # Category names only
+jamf-cli pro dept create --scaffold > d.json   # Scaffold a new department
+cat d.json | jamf-cli pro dept create
+jamf-cli pro bld get 3 -o yaml                 # Get a building in YAML
 ```
 
 ### Policies (Classic API)
 
 ```bash
-jamfpro-cli classic-policies list -o table           # List all policies
-jamfpro-cli classic-policies get 100                 # Get policy by ID
-jamfpro-cli classic-policies get-by-name "Deploy Chrome"  # Get by name
+jamf-cli pro classic-policies list -o table           # List all policies
+jamf-cli pro classic-policies get 100                 # Get policy by ID
+jamf-cli pro classic-policies get-by-name "Deploy Chrome"  # Get by name
 ```
 
 ### Configuration Profiles (Classic API)
 
 ```bash
-jamfpro-cli classic-macos-config-profiles list       # macOS config profiles
-jamfpro-cli classic-mobile-config-profiles list      # Mobile config profiles
-jamfpro-cli classic-macos-config-profiles get 22     # Get by ID
+jamf-cli pro classic-macos-config-profiles list       # macOS config profiles
+jamf-cli pro classic-mobile-config-profiles list      # Mobile config profiles
+jamf-cli pro classic-macos-config-profiles get 22     # Get by ID
 ```
 
 ### Packages (Classic API)
 
 ```bash
-jamfpro-cli classic-packages list -o table           # List all packages
-jamfpro-cli classic-packages get 50                  # Get package by ID
-jamfpro-cli classic-packages get-by-name "Firefox"   # Get by name
+jamf-cli pro classic-packages list -o table           # List all packages
+jamf-cli pro classic-packages get 50                  # Get package by ID
+jamf-cli pro classic-packages get-by-name "Firefox"   # Get by name
 ```
 
 ### Instance Overview
 
 ```bash
-jamfpro-cli overview                                 # Full instance dashboard
-jamfpro-cli overview -o json                         # Machine-readable summary
+jamf-cli pro overview                                 # Full instance dashboard
+jamf-cli pro overview -o json                         # Machine-readable summary
 ```
 
 ### Utility Commands
 
 ```bash
-jamfpro-cli config list --status              # List profiles with health check
-jamfpro-cli config show                       # Show resolved configuration
-jamfpro-cli config setup                      # Bootstrap OAuth2 credentials
-jamfpro-cli completion install                # Install shell completions
-jamfpro-cli version                           # Print version info
+jamf-cli config list --status              # List profiles with health check
+jamf-cli config show                       # Show resolved configuration
+jamf-cli pro setup                      # Bootstrap OAuth2 credentials
+jamf-cli completion install                # Install shell completions
+jamf-cli version                           # Print version info
 ```
 
 ## Classic API Commands
@@ -279,7 +279,7 @@ Resources that have no modern API equivalent are available via the Classic API (
 
 Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) plus `get-by-name` for name-based lookups where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
 
-Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, and administration. Run `jamfpro-cli commands -o table` to see the full list.
+Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, and administration. Run `jamf-cli commands -o table` to see the full list.
 
 ## Full Command List
 
@@ -287,22 +287,22 @@ The CLI has 130+ commands covering every Jamf Pro API resource. Rather than main
 
 ```bash
 # See all available commands in a table
-jamfpro-cli commands -o table
+jamf-cli commands -o table
 
 # Include aliases and flags
-jamfpro-cli commands -o table --wide
+jamf-cli commands -o table --wide
 
 # Machine-readable for scripting
-jamfpro-cli commands -o json
+jamf-cli commands -o json
 
 # Filter with standard tools
-jamfpro-cli commands -o json | jq '.[] | select(.command | startswith("classic-"))'
+jamf-cli commands -o json | jq '.[] | select(.command | startswith("classic-"))'
 ```
 
 For detailed usage of any command, append `--help`:
 
 ```bash
-jamfpro-cli computers --help           # See all computer actions
-jamfpro-cli comp list --help           # See flags for computer list
-jamfpro-cli classic-policies --help    # See all classic policy actions
+jamf-cli pro computers --help           # See all computer actions
+jamf-cli pro comp list --help           # See flags for computer list
+jamf-cli pro classic-policies --help    # See all classic policy actions
 ```

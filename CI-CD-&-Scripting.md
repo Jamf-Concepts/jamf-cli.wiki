@@ -1,13 +1,13 @@
 # CI/CD & Scripting
 
-Patterns for using jamfpro-cli in automated environments.
+Patterns for using jamf-cli in automated environments.
 
 ## Non-Interactive Mode
 
 Always use `--no-input` in CI/CD to prevent the CLI from waiting for user input. Commands that require input will fail with an error instead of hanging.
 
 ```bash
-jamfpro-cli comp list --no-input -o json
+jamf-cli pro comp list --no-input -o json
 ```
 
 > **Important:** When `--no-input` is set, destructive operations (delete, erase, lock, wipe, etc.) will fail with an error unless `--yes` is also passed. This prevents accidental data loss in automated environments.
@@ -18,10 +18,10 @@ Destructive commands — `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `
 
 ```bash
 # Will fail: --no-input blocks the confirmation prompt
-jamfpro-cli scr delete 42 --no-input
+jamf-cli pro scr delete 42 --no-input
 
 # Correct: --yes skips the confirmation
-jamfpro-cli scr delete 42 --no-input --yes
+jamf-cli pro scr delete 42 --no-input --yes
 ```
 
 ## Authentication in CI
@@ -35,7 +35,7 @@ export JAMF_URL="https://jamf.company.com"
 export JAMF_CLIENT_ID="your-client-id"
 export JAMF_CLIENT_SECRET="your-client-secret"
 
-jamfpro-cli comp list --no-input -o json
+jamf-cli pro comp list --no-input -o json
 ```
 
 ### Token from stdin
@@ -43,7 +43,7 @@ jamfpro-cli comp list --no-input -o json
 Pipe a token from a secret manager:
 
 ```bash
-vault read -field=token secret/jamf | jamfpro-cli comp list --token-stdin --no-input -o json
+vault read -field=token secret/jamf | jamf-cli pro comp list --token-stdin --no-input -o json
 ```
 
 ### Token from file
@@ -51,7 +51,7 @@ vault read -field=token secret/jamf | jamfpro-cli comp list --token-stdin --no-i
 Read a token from a mounted secret file:
 
 ```bash
-jamfpro-cli comp list --token-file /run/secrets/jamf-token --no-input -o json
+jamf-cli pro comp list --token-file /run/secrets/jamf-token --no-input -o json
 ```
 
 ### Config file with env references
@@ -75,14 +75,14 @@ profiles:
 **Binary download (recommended)** — no Go toolchain required, faster startup:
 
 ```yaml
-      - name: Install jamfpro-cli
+      - name: Install jamf-cli
         run: |
-          ASSET="jamfpro-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+          ASSET="jamf-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
               | jq -r '.tag_name' | sed 's/^v//'
           )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamfpro-cli /usr/local/bin/
+          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamf-cli /usr/local/bin/
 ```
 
 **From source** — requires Go, useful when you need a specific unreleased commit:
@@ -92,8 +92,8 @@ profiles:
         with:
           go-version: 'stable'
 
-      - name: Install jamfpro-cli
-        run: go install github.com/Jamf-Concepts/jamfpro-cli/cmd/jamfpro-cli@latest
+      - name: Install jamf-cli
+        run: go install github.com/Jamf-Concepts/jamf-cli/cmd/jamf-cli@latest
 ```
 
 ### Basic example
@@ -108,14 +108,14 @@ jobs:
   report:
     runs-on: ubuntu-latest
     steps:
-      - name: Install jamfpro-cli
+      - name: Install jamf-cli
         run: |
-          ASSET="jamfpro-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+          ASSET="jamf-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
               | jq -r '.tag_name' | sed 's/^v//'
           )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamfpro-cli /usr/local/bin/
+          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamf-cli /usr/local/bin/
 
       - name: Export inventory
         env:
@@ -123,8 +123,8 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
-          jamfpro-cli comp list --all --no-input -o csv --out-file computers.csv
-          jamfpro-cli md list --all --no-input -o csv --out-file mobile-devices.csv
+          jamf-cli pro comp list --all --no-input -o csv --out-file computers.csv
+          jamf-cli pro md list --all --no-input -o csv --out-file mobile-devices.csv
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -144,13 +144,13 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
-          jamfpro-cli comp list --no-input -o json > /dev/null
+          jamf-cli pro comp list --no-input -o json > /dev/null
           echo "Jamf Pro connection verified"
 ```
 
 ## Docker
 
-There is no published Docker image for jamfpro-cli. To use it in containers, download the binary in your Dockerfile.
+There is no published Docker image for jamf-cli. To use it in containers, download the binary in your Dockerfile.
 
 ### Dockerfile
 
@@ -159,21 +159,21 @@ FROM alpine:3 AS base
 RUN apk add --no-cache curl jq ca-certificates
 
 # Download the latest release binary
-RUN ASSET="jamfpro-cli_$(curl -sL https://api.github.com/repos/Jamf-Concepts/jamfpro-cli/releases/latest \
+RUN ASSET="jamf-cli_$(curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
       | jq -r '.tag_name' | sed 's/^v//')_linux_amd64.tar.gz" \
-    && curl -sL "https://github.com/Jamf-Concepts/jamfpro-cli/releases/latest/download/${ASSET}" | tar xz -C /usr/local/bin/ jamfpro-cli
+    && curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz -C /usr/local/bin/ jamf-cli
 
 # --- Minimal runtime image ---
 FROM alpine:3
 RUN apk add --no-cache ca-certificates
-COPY --from=base /usr/local/bin/jamfpro-cli /usr/local/bin/jamfpro-cli
-ENTRYPOINT ["jamfpro-cli"]
+COPY --from=base /usr/local/bin/jamf-cli /usr/local/bin/jamf-cli
+ENTRYPOINT ["jamf-cli"]
 ```
 
 Build it:
 
 ```bash
-docker build -t jamfpro-cli .
+docker build -t jamf-cli .
 ```
 
 ### Running with environment variables
@@ -183,7 +183,7 @@ docker run --rm \
   -e JAMF_URL=https://jamf.company.com \
   -e JAMF_CLIENT_ID=abc123 \
   -e JAMF_CLIENT_SECRET=secret \
-  jamfpro-cli comp list --no-input -o json
+  jamf-cli pro comp list --no-input -o json
 ```
 
 ### Running with a config file and mounted secrets
@@ -203,10 +203,10 @@ profiles:
 
 ```bash
 docker run --rm \
-  -v /path/to/config.yaml:/root/.config/jamfpro-cli/config.yaml:ro \
+  -v /path/to/config.yaml:/root/.config/jamf-cli/config.yaml:ro \
   -v /path/to/client-id:/run/secrets/jamf-client-id:ro \
   -v /path/to/client-secret:/run/secrets/jamf-client-secret:ro \
-  jamfpro-cli comp list --no-input -o json
+  jamf-cli pro comp list --no-input -o json
 ```
 
 In Kubernetes, mount the config as a ConfigMap and the secrets as a Secret volume at `/run/secrets/`.
@@ -216,7 +216,7 @@ In Kubernetes, mount the config as a ConfigMap and the secrets as a Secret volum
 For parsing output programmatically, combine these flags:
 
 ```bash
-jamfpro-cli comp list \
+jamf-cli pro comp list \
   --no-input \     # never prompt
   --no-color \     # no ANSI escape codes
   -o json          # structured output
@@ -228,15 +228,15 @@ jamfpro-cli comp list \
 - **`--field`**: Extract a single field without `jq`. Ideal for piping IDs into loops:
 
 ```bash
-# Simpler than: jamfpro-cli scr list -o json | jq -r '.[].id'
-jamfpro-cli scr list --field id --no-input
+# Simpler than: jamf-cli pro scr list -o json | jq -r '.[].id'
+jamf-cli pro scr list --field id --no-input
 ```
 
 ### Suppress progress output
 
 ```bash
 # Quiet mode: suppress spinner and non-error messages
-jamfpro-cli comp list -q -o json
+jamf-cli pro comp list -q -o json
 ```
 
 ## Script Template
@@ -251,7 +251,7 @@ set -euo pipefail
 : "${JAMF_CLIENT_SECRET:?JAMF_CLIENT_SECRET must be set}"
 
 # Fetch all computers
-computers=$(jamfpro-cli comp list --all --no-input --no-color -o json)
+computers=$(jamf-cli pro comp list --all --no-input --no-color -o json)
 
 # Process results
 count=$(echo "$computers" | jq length)

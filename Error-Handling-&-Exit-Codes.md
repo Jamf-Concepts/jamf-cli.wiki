@@ -66,10 +66,10 @@ Non-retryable errors (401, 403, 404, other 4xx) fail immediately without retryin
 #!/bin/bash
 
 # Check exit code directly
-jamfpro-cli comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null
+jamf-cli pro comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null
 case $? in
   0) echo "Success" ;;
-  3) echo "Auth failed — run: jamfpro-cli config validate" ;;
+  3) echo "Auth failed — run: jamf-cli config validate" ;;
   4) echo "Computer 42 not found" ;;
   5) echo "Permission denied — check API role privileges" ;;
   6) echo "Rate limited — wait and retry" ;;
@@ -77,13 +77,13 @@ case $? in
 esac
 
 # Guard clause pattern
-jamfpro-cli comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null || {
+jamf-cli pro comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null || {
   echo "Failed to fetch computer (exit code $?)"
   exit 1
 }
 
 # JSON error handling
-result=$(jamfpro-cli comp get 42 -o json --no-input 2>/dev/null)
+result=$(jamf-cli pro comp get 42 -o json --no-input 2>/dev/null)
 if [ $? -ne 0 ]; then
   echo "$result" | jq -r '.message'
   exit 1
@@ -96,9 +96,9 @@ Error messages include actionable suggestions where possible:
 
 | Error | Suggestion |
 |-------|-----------|
-| `authentication failed (HTTP 401)` | `Check your credentials with: jamfpro-cli config validate` |
+| `authentication failed (HTTP 401)` | `Check your credentials with: jamf-cli config validate` |
 | `permission denied (HTTP 403)` | `The authenticated account lacks the required API privileges.` |
 | `resource not found (HTTP 404)` | Shows the method and path that failed |
 | `rate limited (HTTP 429)` | `Wait a moment and try again.` |
 | `no token configured` | `Provide one via --token, JAMF_TOKEN env var, or a config profile` |
-| `server URL is required` | `Use --url, JAMF_URL env var, or jamfpro-cli config add-profile` |
+| `server URL is required` | `Use --url, JAMF_URL env var, or jamf-cli config add-profile` |

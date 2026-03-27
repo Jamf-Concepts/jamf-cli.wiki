@@ -5,7 +5,7 @@
 When you add a profile, secrets are stored in your system keychain automatically. You don't need to think about secret formats unless you're deploying to CI/CD or containers.
 
 ```bash
-jamfpro-cli config add-profile prod \
+jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
   --client-id abc123 \
@@ -19,8 +19,8 @@ profiles:
   prod:
     url: https://jamf.company.com
     auth-method: oauth2
-    client-id: keychain:jamfpro-cli/prod/client-id
-    client-secret: keychain:jamfpro-cli/prod/client-secret
+    client-id: keychain:jamf-cli/prod/client-id
+    client-secret: keychain:jamf-cli/prod/client-secret
 ```
 
 The actual values live in macOS Keychain (or Linux `secret-service`).
@@ -32,7 +32,7 @@ On headless systems without a keychain, use `env:` or `file:` prefixes when addi
 **CI/CD pipelines** — read from environment variables injected by your CI system:
 
 ```bash
-jamfpro-cli config add-profile prod \
+jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
   --client-id "env:JAMF_CLIENT_ID" \
@@ -42,7 +42,7 @@ jamfpro-cli config add-profile prod \
 **Docker / Kubernetes** — read from mounted secret files:
 
 ```bash
-jamfpro-cli config add-profile prod \
+jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
   --client-id "file:/run/secrets/jamf-client-id" \
@@ -55,7 +55,7 @@ When you use a prefix, the value is stored in config as-is — no keychain invol
 
 | Prefix | Syntax | Resolved at |
 |--------|--------|-------------|
-| `keychain:` | `keychain:jamfpro-cli/prod/client-secret` | Runtime — reads from system keychain |
+| `keychain:` | `keychain:jamf-cli/prod/client-secret` | Runtime — reads from system keychain |
 | `env:` | `env:JAMF_CLIENT_SECRET` | Runtime — reads from environment variable |
 | `file:` | `file:/run/secrets/jamf-token` | Runtime — reads and trims file contents |
 
@@ -63,10 +63,10 @@ All secrets are resolved at runtime, not at config load time. This means environ
 
 ### Keychain reference format
 
-The full format is `keychain:service/profile/field`. When the service is `jamfpro-cli` (the default), you can omit it:
+The full format is `keychain:service/profile/field`. When the service is `jamf-cli` (the default), you can omit it:
 
 ```
-keychain:jamfpro-cli/prod/client-secret   # explicit
+keychain:jamf-cli/prod/client-secret   # explicit
 keychain:prod/client-secret               # equivalent (default service)
 ```
 
@@ -77,8 +77,8 @@ keychain:prod/client-secret               # equivalent (default service)
 **Removing a profile:** Any `keychain:` references are detected and the corresponding keychain items are deleted automatically:
 
 ```
-$ jamfpro-cli config remove-profile prod
-Removed keychain item: jamfpro-cli/prod/client-secret
+$ jamf-cli config remove-profile prod
+Removed keychain item: jamf-cli/prod/client-secret
 Profile "prod" removed.
 ```
 
@@ -94,7 +94,7 @@ For quick one-off commands, you can pass credentials directly. But be aware that
 
 ```bash
 # Secret visible in process table
-jamfpro-cli --url https://jamf.company.com \
+jamf-cli --url https://jamf.company.com \
   --client-id abc123 \
   --client-secret "s3cret" \
   computers list
@@ -104,18 +104,18 @@ jamfpro-cli --url https://jamf.company.com \
 
 ```bash
 # Pipe secret via stdin — invisible to ps
-echo "$CLIENT_SECRET" | jamfpro-cli --url https://jamf.company.com \
+echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
   --client-id abc123 \
   --client-secret-stdin \
   computers list
 
 # Token from stdin
-echo "$TOKEN" | jamfpro-cli --url https://jamf.company.com \
+echo "$TOKEN" | jamf-cli --url https://jamf.company.com \
   --token-stdin \
   computers list
 
 # Token from a file
-jamfpro-cli --url https://jamf.company.com \
+jamf-cli --url https://jamf.company.com \
   --token-file /run/secrets/jamf-token \
   computers list
 
@@ -123,7 +123,7 @@ jamfpro-cli --url https://jamf.company.com \
 export JAMF_URL=https://jamf.company.com
 export JAMF_CLIENT_ID=abc123
 export JAMF_CLIENT_SECRET=s3cret
-jamfpro-cli computers list
+jamf-cli pro computers list
 ```
 
 | Flag | Reads from | Process-safe? |
@@ -141,5 +141,5 @@ jamfpro-cli computers list
 - **No plaintext secrets in config** — bare values are rejected unless auto-stored to keychain
 - **Keychain failure is fatal** — the CLI won't silently fall back to plaintext storage
 - **Config file permissions** — created with `0600` (owner read/write only) in a `0700` directory
-- **Safe to share config output** — `config show` displays references like `keychain:jamfpro-cli/prod/client-secret`, not actual values
+- **Safe to share config output** — `config show` displays references like `keychain:jamf-cli/prod/client-secret`, not actual values
 - **Process table exposure** — secrets passed via `--token` or `--client-secret` flags are visible in `ps` output; use `--token-stdin`, `--client-secret-stdin`, or environment variables on shared systems
