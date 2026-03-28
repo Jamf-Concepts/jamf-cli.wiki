@@ -141,9 +141,13 @@ Shared helpers for all Protect commands:
 - `printProtectExport()` — outputs JSON (default) or YAML based on output format
 - `confirmProtectDelete()` / `confirmProtectReplace()` — confirmation prompts with `--yes`, `--no-input`, and `--dry-run` support
 
-### YAML Import/Export
+### Export/Import and Name Resolution
 
-Analytics and unified logging filters support a community YAML schema compatible with the [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository. The `import` command reads YAML files and upserts resources (matched by name). The `export` command produces YAML output in the community schema. Conversion functions (`analyticYAMLToInput`, `analyticToYAML`, `ulfYAMLToInput`, `ulfToYAML`) handle the schema translation.
+All `export` commands produce files that use **names** for cross-resource references instead of IDs/UUIDs. This makes exported files human-readable, portable across tenants, and suitable for version control.
+
+When `apply` processes an exported file, it resolves names back to IDs/UUIDs via the Resolver before calling the SDK. For example, a plan export references its action config, exception sets, analytic sets, USB control set, and telemetry config all by name. Plans and analytic sets use custom export types (`planExport`, `analyticSetExport`) with dedicated conversion functions (`planExportToInput`, `analyticSetExportToInput`).
+
+Analytics and unified logging filters additionally support a community YAML schema compatible with the [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository. The `import` command reads YAML files and upserts resources (matched by name). The `export` command produces YAML output in the community schema. Conversion functions (`analyticYAMLToInput`, `analyticToYAML`, `ulfYAMLToInput`, `ulfToYAML`) handle the schema translation.
 
 ### File Structure Convention
 
