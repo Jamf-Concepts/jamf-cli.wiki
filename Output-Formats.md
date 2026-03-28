@@ -18,6 +18,19 @@ RESULTS (4 total)
  99   Mac mini Server   ● true      C02W3456       Sep 15, 2025 2:30 PM
 ```
 
+Protect commands produce the same table format:
+
+```
+$ jamf-cli protect plans list -o table
+RESULTS (3 total)
+
+ NAME             LOGLEVEL   AUTOUPDATE   ACTIONCONFIG      TELEMETRY
+───────────────────────────────────────────────────────────────────────
+ Default Plan     warn       ● true       Standard Alerts   Standard
+ Test Plan        info       ○ false      Verbose Alerts    Full
+ Minimal Plan     error      ● true       Standard Alerts   Minimal
+```
+
 ### Smart columns
 
 By default, the table shows a curated set of columns: `id`, `name`, status fields (`isManaged`, `enrolled`, etc.), `serialNumber`, and date columns. Use `--wide` / `-w` to show all columns.

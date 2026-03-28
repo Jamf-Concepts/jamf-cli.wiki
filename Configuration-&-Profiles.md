@@ -12,6 +12,7 @@ default-profile: prod
 default-output: table
 
 profiles:
+  # Jamf Pro profiles (product defaults to "pro" when omitted)
   prod:
     url: https://jamf.company.com
     auth-method: oauth2
@@ -28,11 +29,30 @@ profiles:
     auth-method: oauth2
     client-id: def456
     client-secret: keychain:jamf-cli/secure/client-secret  # resolved from macOS Keychain
+
+  # Jamf Protect profiles require product: protect
+  protect:
+    product: protect
+    url: https://tenant.protect.jamfcloud.com
+    auth-method: oauth2
+    client-id: ghi789
+    client-secret: keychain:jamf-cli/protect/client-secret
+
+  protect-staging:
+    product: protect
+    url: https://tenant-staging.protect.jamfcloud.com
+    auth-method: oauth2
+    client-id: env:PROTECT_STAGING_CID
+    client-secret: env:PROTECT_STAGING_SECRET
 ```
+
+> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. The CLI uses this field to select the correct auth flow and client.
 
 ## Authentication Methods
 
-### `oauth2` — Client Credentials (recommended)
+### Jamf Pro Authentication
+
+#### `oauth2` — Client Credentials (recommended)
 
 Uses the OAuth2 client credentials flow (`POST /api/oauth/token`). Tokens are cached in memory and proactively refreshed 10 seconds before expiry.
 
@@ -48,7 +68,7 @@ jamf-cli config add-profile prod \
 
 Use `pro setup` to create credentials automatically from an admin account.
 
-### `token` — Static Bearer Token
+#### `token` — Static Bearer Token
 
 Uses a pre-existing bearer token directly. No refresh or caching — when the token expires, commands will fail with exit code 3.
 
@@ -60,6 +80,31 @@ jamf-cli config add-profile ci \
   --auth-method token \
   --token "env:JAMF_TOKEN"
 ```
+
+### Jamf Protect Authentication
+
+Jamf Protect only supports OAuth2 client credentials. Create an API client in the Protect console (**Settings > API Clients**), then configure a profile:
+
+```bash
+jamf-cli protect setup \
+  --url https://tenant.protect.jamfcloud.com \
+  --client-id ghi789 \
+  --client-secret "$SECRET"
+```
+
+Or add a profile manually with the `product: protect` field in the config file:
+
+```yaml
+profiles:
+  protect:
+    product: protect
+    url: https://tenant.protect.jamfcloud.com
+    auth-method: oauth2
+    client-id: ghi789
+    client-secret: keychain:jamf-cli/protect/client-secret
+```
+
+The Protect SDK manages token lifecycle internally — tokens are obtained and refreshed automatically.
 
 ## Profile Management
 
@@ -172,14 +217,31 @@ Override profile settings for one-off use. Each has an environment variable fall
 
 ## Environment Variables
 
+### General
+
 | Variable | Description |
 |----------|-------------|
 | `JAMF_PROFILE` | Active profile name (overrides `default-profile`) |
-| `JAMF_URL` | Server URL (overrides profile URL) |
+| `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
+| `XDG_CONFIG_HOME` | Override XDG config directory |
+
+### Jamf Pro
+
+| Variable | Description |
+|----------|-------------|
+| `JAMF_URL` | Jamf Pro server URL (overrides profile URL) |
 | `JAMF_TOKEN` | Bearer token |
 | `JAMF_CLIENT_ID` | OAuth2 client ID |
 | `JAMF_CLIENT_SECRET` | OAuth2 client secret |
-| `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
-| `XDG_CONFIG_HOME` | Override XDG config directory |
+
+### Jamf Protect
+
+| Variable | Description |
+|----------|-------------|
+| `JAMFPROTECT_URL` | Jamf Protect URL (overrides profile URL) |
+| `JAMFPROTECT_CLIENT_ID` | OAuth2 client ID |
+| `JAMFPROTECT_CLIENT_SECRET` | OAuth2 client secret |
+
+> **Note:** Protect commands also fall back to `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` if the `JAMFPROTECT_*` equivalents are not set. The Protect-specific variables take priority.
 
 Flag values take priority over environment variables, which take priority over profile values.

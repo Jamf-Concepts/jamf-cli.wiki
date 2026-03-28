@@ -20,7 +20,7 @@ Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Conce
 go install github.com/Jamf-Concepts/jamf-cli/cmd/jamf-cli@latest
 ```
 
-## Quick Start
+## Jamf Pro Quick Start
 
 The setup wizard is the fastest path. It uses your Jamf Pro admin credentials to create a dedicated API integration with OAuth2 client credentials, then saves everything as a config profile. Your admin password is **not stored**.
 
@@ -42,7 +42,56 @@ jamf-cli pro computers list
 | `standard` (default) | Read, create, and update (no deletes) |
 | `full-admin` | All privileges |
 
-## Setup Details
+## Jamf Protect Quick Start
+
+Jamf Protect uses OAuth2 client credentials that you create in the Jamf Protect console. Navigate to **Settings > API Clients** in your Protect tenant to generate a client ID and secret before running this command.
+
+```bash
+jamf-cli protect setup --url https://tenant.protect.jamfcloud.com
+```
+
+You'll be prompted for the client ID and client secret (hidden input). Secrets are stored in the system keychain automatically. Once complete, run commands immediately:
+
+```bash
+jamf-cli protect overview
+jamf-cli protect plans list
+```
+
+### Setup flags
+
+| Flag | Description |
+|------|-------------|
+| `--url` | Jamf Protect URL (e.g., `https://tenant.protect.jamfcloud.com`) |
+| `--client-id` | OAuth2 client ID |
+| `--client-secret` | OAuth2 client secret (hidden input if omitted) |
+| `--profile-name` | Profile name (default: `protect`) |
+
+### Non-interactive setup
+
+```bash
+jamf-cli protect setup \
+  --url https://tenant.protect.jamfcloud.com \
+  --client-id "$PROTECT_CLIENT_ID" \
+  --client-secret "$PROTECT_CLIENT_SECRET" \
+  --profile-name protect-prod \
+  --no-input
+```
+
+### Environment variable authentication
+
+For quick ad-hoc use or CI pipelines, skip profiles entirely:
+
+```bash
+export JAMFPROTECT_URL="https://tenant.protect.jamfcloud.com"
+export JAMFPROTECT_CLIENT_ID="your-client-id"
+export JAMFPROTECT_CLIENT_SECRET="your-client-secret"
+
+jamf-cli protect plans list
+```
+
+> **Note:** Protect-specific env vars (`JAMFPROTECT_*`) take priority. The generic `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` are also checked as fallbacks.
+
+## Jamf Pro Setup Details
 
 ### Setup flags
 

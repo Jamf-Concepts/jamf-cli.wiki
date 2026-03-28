@@ -26,7 +26,7 @@ jamf-cli pro scr delete 42 --no-input --yes
 
 ## Authentication in CI
 
-### Environment variables
+### Environment variables (Jamf Pro)
 
 The simplest approach. Set these in your CI secrets:
 
@@ -37,6 +37,18 @@ export JAMF_CLIENT_SECRET="your-client-secret"
 
 jamf-cli pro comp list --no-input -o json
 ```
+
+### Environment variables (Jamf Protect)
+
+```bash
+export JAMFPROTECT_URL="https://tenant.protect.jamfcloud.com"
+export JAMFPROTECT_CLIENT_ID="your-client-id"
+export JAMFPROTECT_CLIENT_SECRET="your-client-secret"
+
+jamf-cli protect plans list --no-input -o json
+```
+
+> **Note:** The generic `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` variables are also checked as fallbacks for Protect commands.
 
 ### Token from stdin
 
@@ -148,6 +160,83 @@ jobs:
           echo "Jamf Pro connection verified"
 ```
 
+### Jamf Protect analytics sync
+
+Sync community analytics from a Git repository into your Protect tenant on every merge to main:
+
+```yaml
+name: Sync Protect Analytics
+on:
+  push:
+    branches: [main]
+    paths: ['analytics/**']
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install jamf-cli
+        run: |
+          ASSET="jamf-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//'
+          )_linux_amd64.tar.gz"
+          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamf-cli /usr/local/bin/
+
+      - name: Import analytics
+        env:
+          JAMFPROTECT_URL: ${{ secrets.JAMFPROTECT_URL }}
+          JAMFPROTECT_CLIENT_ID: ${{ secrets.JAMFPROTECT_CLIENT_ID }}
+          JAMFPROTECT_CLIENT_SECRET: ${{ secrets.JAMFPROTECT_CLIENT_SECRET }}
+        run: |
+          jamf-cli protect analytics import --dir analytics/ --no-input
+          echo "Analytics sync complete"
+```
+
+### Protect configuration backup
+
+```yaml
+name: Protect Config Backup
+on:
+  schedule:
+    - cron: '0 2 * * *'  # Daily 2 AM
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install jamf-cli
+        run: |
+          ASSET="jamf-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//'
+          )_linux_amd64.tar.gz"
+          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamf-cli /usr/local/bin/
+
+      - name: Export Protect configuration
+        env:
+          JAMFPROTECT_URL: ${{ secrets.JAMFPROTECT_URL }}
+          JAMFPROTECT_CLIENT_ID: ${{ secrets.JAMFPROTECT_CLIENT_ID }}
+          JAMFPROTECT_CLIENT_SECRET: ${{ secrets.JAMFPROTECT_CLIENT_SECRET }}
+        run: |
+          mkdir -p backup
+          jamf-cli protect plans list --no-input -o json > backup/plans.json
+          jamf-cli protect analytics list --no-input -o json > backup/analytics.json
+          jamf-cli protect as list --no-input -o json > backup/analytic-sets.json
+          jamf-cli protect es list --no-input -o json > backup/exception-sets.json
+          jamf-cli protect rscs list --no-input -o json > backup/usb-control-sets.json
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: protect-backup
+          path: backup/
+```
+
 ## Docker
 
 There is no published Docker image for jamf-cli. To use it in containers, download the binary in your Dockerfile.
@@ -179,11 +268,19 @@ docker build -t jamf-cli .
 ### Running with environment variables
 
 ```bash
+# Jamf Pro
 docker run --rm \
   -e JAMF_URL=https://jamf.company.com \
   -e JAMF_CLIENT_ID=abc123 \
   -e JAMF_CLIENT_SECRET=secret \
   jamf-cli pro comp list --no-input -o json
+
+# Jamf Protect
+docker run --rm \
+  -e JAMFPROTECT_URL=https://tenant.protect.jamfcloud.com \
+  -e JAMFPROTECT_CLIENT_ID=abc123 \
+  -e JAMFPROTECT_CLIENT_SECRET=secret \
+  jamf-cli protect plans list --no-input -o json
 ```
 
 ### Running with a config file and mounted secrets
@@ -239,7 +336,9 @@ jamf-cli pro scr list --field id --no-input
 jamf-cli pro comp list -q -o json
 ```
 
-## Script Template
+## Script Templates
+
+### Jamf Pro script template
 
 ```bash
 #!/bin/bash
@@ -266,4 +365,33 @@ if [ "$stale" -gt 100 ]; then
   echo "WARNING: Too many stale devices"
   exit 1
 fi
+```
+
+### Jamf Protect script template
+
+```bash
+#!/bin/bash
+set -euo pipefail
+
+# Ensure required env vars
+: "${JAMFPROTECT_URL:?JAMFPROTECT_URL must be set}"
+: "${JAMFPROTECT_CLIENT_ID:?JAMFPROTECT_CLIENT_ID must be set}"
+: "${JAMFPROTECT_CLIENT_SECRET:?JAMFPROTECT_CLIENT_SECRET must be set}"
+
+CLI="jamf-cli protect --no-input --no-color"
+
+# Fetch overview data
+plans=$($CLI plans list -o json)
+analytics=$($CLI analytics list -o json)
+computers=$($CLI comp list -o json)
+
+echo "Plans:     $(echo "$plans" | jq length)"
+echo "Analytics: $(echo "$analytics" | jq length)"
+echo "Computers: $(echo "$computers" | jq length)"
+
+# Export all plans for backup
+echo "$plans" | jq -r '.[].name' | while read name; do
+  $CLI plans export "$name" > "backup/${name}.json"
+  echo "Exported plan: $name"
+done
 ```

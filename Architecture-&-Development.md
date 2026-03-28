@@ -6,14 +6,19 @@
 jamf-cli/
 ├── cmd/jamf-cli/          # Main entry point
 ├── internal/
-│   ├── auth/                 # Auth providers (OAuth2, Token)
-│   ├── client/               # HTTP client with retry logic
+│   ├── auth/                 # Auth providers (OAuth2, Token) — Jamf Pro only
+│   ├── client/               # HTTP client with retry logic — Jamf Pro only
 │   ├── commands/             # Hand-written commands (config, setup, completion)
-│   │   └── generated/        # Auto-generated resource commands (DO NOT EDIT)
+│   │   ├── pro_*.go          # Hand-written Jamf Pro commands
+│   │   ├── protect_*.go      # Hand-written Jamf Protect commands
+│   │   └── pro/
+│   │       └── generated/    # Auto-generated Jamf Pro resource commands (DO NOT EDIT)
 │   ├── config/               # Config file loading, secret resolution
 │   ├── exitcode/             # Exit code constants and error types
 │   ├── keychain/             # macOS Keychain integration
 │   ├── output/               # Output formatters (table, JSON, CSV, YAML, plain)
+│   ├── protect/              # Protect helpers (Resolver, PrintOne, PrintList)
+│   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient)
 │   └── spinner/              # Terminal spinner animation
 ├── generator/                # Code generator (see generator/README.md)
 │   ├── parser/               # Modern API generator (OpenAPI → commands)
@@ -98,6 +103,73 @@ Table output includes color-coded status indicators (green for healthy states, r
 - `file:/path` → `os.ReadFile(path)` + trim whitespace
 - `keychain:ref` → keychain lookup via `ParseRef()`
 - anything else → rejected with error (plaintext literals are not allowed)
+
+## Jamf Protect Architecture
+
+Jamf Protect commands differ significantly from Jamf Pro commands. They are entirely hand-written (no code generation) and use the Jamf Protect Go SDK (`jamfprotect-go-sdk`) instead of raw HTTP calls.
+
+### SDK-Based Client
+
+Protect commands use `registry.ProtectClient`, an interface backed by the `jamfprotect.Client` from the SDK. The SDK handles GraphQL query construction, token lifecycle (OAuth2 client credentials), and response parsing internally. There is no use of `internal/auth/` or `internal/client/` for Protect operations.
+
+Auth resolution for Protect happens in `resolveProtectClient()` in `root.go`:
+
+1. CLI flags (`--url`, `--client-id`, `--client-secret`)
+2. Protect-specific env vars (`JAMFPROTECT_URL`, `JAMFPROTECT_CLIENT_ID`, `JAMFPROTECT_CLIENT_SECRET`)
+3. Config profile (when `product: protect` is set)
+4. Generic env vars (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`) as fallback
+
+### Resolver Pattern
+
+All Protect resources are referenced by name in the CLI. The `protect.NewResolver()` creates a `Resolver` that converts names to internal IDs/UUIDs by listing all resources of a type and matching by name. Each resource type has its own resolve method (e.g., `ResolvePlanID`, `ResolveAnalyticUUID`, `ResolveExceptionSetUUID`).
+
+### Flatten/Export Pattern
+
+Protect commands use two output patterns:
+
+- **`flattenX()`** functions convert SDK response types into clean `map[string]any` for table/CSV/plain output, reducing nested objects to names or counts
+- **`xToInput()`** functions convert SDK response types to input types, stripping server-generated fields (IDs, timestamps). Used by `export` commands to produce round-trippable output
+
+The `printProtectResult()` helper dispatches between these: table/CSV/plain formats use the flattened map, while JSON/YAML output uses the full SDK struct.
+
+### Helper Functions (`protect_helpers.go`)
+
+Shared helpers for all Protect commands:
+
+- `readProtectInput()` — reads JSON/YAML from `--from-file` or stdin
+- `unmarshalProtectInput()` — tries JSON first, then YAML
+- `printProtectExport()` — outputs JSON (default) or YAML based on output format
+- `confirmProtectDelete()` / `confirmProtectReplace()` — confirmation prompts with `--yes`, `--no-input`, and `--dry-run` support
+
+### YAML Import/Export
+
+Analytics and unified logging filters support a community YAML schema compatible with the [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository. The `import` command reads YAML files and upserts resources (matched by name). The `export` command produces YAML output in the community schema. Conversion functions (`analyticYAMLToInput`, `analyticToYAML`, `ulfYAMLToInput`, `ulfToYAML`) handle the schema translation.
+
+### File Structure Convention
+
+All Protect command files follow the `protect_` prefix convention:
+
+| File | Purpose |
+|------|---------|
+| `protect.go` | Bridge: wires all Protect commands under `protect` namespace |
+| `protect_plans.go` | Plans commands (list, get, apply, delete, export, config-profile) |
+| `protect_analytics.go` | Analytics commands (list, get, apply, delete, import, export) |
+| `protect_analytic_sets.go` | Analytic sets (list, get, apply, delete, add/remove-analytic, export) |
+| `protect_exception_sets.go` | Exception sets (list, get, apply, delete, add/remove-exception, export) |
+| `protect_rscs.go` | Removable storage control sets (list, get, apply, delete, add/remove-rule, export) |
+| `protect_action_configs.go` | Action configs (list, get, apply, delete, export) |
+| `protect_telemetry.go` | Telemetry configs (list, get, apply, delete, export) |
+| `protect_prevent_lists.go` | Custom prevent lists (list, get, apply, delete, export) |
+| `protect_ulf.go` | Unified logging filters (list, get, apply, delete, import, export) |
+| `protect_computers.go` | Computers (list, get) |
+| `protect_roles.go` | Roles (list, get, apply, delete, export) |
+| `protect_users.go` | Users (list, get, apply, delete, export) |
+| `protect_groups.go` | Groups (list, get, apply, delete, export) |
+| `protect_api_clients.go` | API clients (list, get, apply, delete, export) |
+| `protect_org.go` | Data forwarding, data retention, downloads, config freeze, connections |
+| `protect_overview.go` | Protect instance overview (parallel API calls) |
+| `protect_setup.go` | Interactive setup wizard |
+| `protect_helpers.go` | Shared helper functions |
 
 ## Code Generation
 
@@ -217,12 +289,19 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 2. Review: `git diff --stat -- internal/commands/generated/`
 3. Run: `make test`
 
-### Adding a new hand-written command
+### Adding a new Jamf Pro hand-written command
 
-1. Create a new file in `internal/commands/`
-2. Wire it into the root command in `root.go`
-3. Add to the appropriate group in `groups.go`
-4. Optionally add a short alias in `aliases.go`
+1. Create a new file in `internal/commands/` with `pro_` prefix
+2. Wire it into the pro command in `pro.go`
+3. Add to the appropriate group in `groups.go` (`proGroupMap`)
+4. Optionally add a short alias in `aliases.go` (`commandAliases`)
+
+### Adding a new Jamf Protect command
+
+1. Create a new file in `internal/commands/` with `protect_` prefix
+2. Wire it into the protect command in `protect.go`
+3. Add to the appropriate group in `groups.go` (`protectGroupMap`)
+4. Optionally add a short alias in `aliases.go` (`protectAliases`)
 
 ### Adding API resource coverage
 

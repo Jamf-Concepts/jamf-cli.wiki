@@ -205,3 +205,163 @@ echo "Computers: $count"
 ```
 
 See [[CI/CD & Scripting]] for pipeline-specific patterns.
+
+## 8. Jamf Protect Instance Overview
+
+```bash
+# Full instance dashboard: endpoint counts, security config, data forwarding, roles
+jamf-cli protect overview
+
+# Machine-readable overview for alerting pipelines
+jamf-cli protect overview -o json
+```
+
+## 9. Import Analytics from Community Repository
+
+The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. Import them directly with the CLI.
+
+```bash
+# Clone the community repository
+git clone https://github.com/jamf/jamfprotect.git
+
+# Import all analytics from the community repo
+jamf-cli protect analytics import --dir jamfprotect/analytics/
+
+# Import a single analytic file
+jamf-cli protect analytics import --file jamfprotect/analytics/suspicious-login.yaml
+
+# Verify what was imported
+jamf-cli protect analytics list -o table
+```
+
+The `import` command is idempotent: existing analytics (matched by name) are updated, and new ones are created.
+
+## 10. Export/Import Round-Trip
+
+Back up a configuration, migrate between tenants, or version-control your Protect settings.
+
+```bash
+# Export a plan to JSON
+jamf-cli protect plans export "Default Plan" > plan.json
+
+# Export to YAML
+jamf-cli protect plans export "Default Plan" -o yaml > plan.yaml
+
+# Import into another tenant
+jamf-cli protect plans apply --from-file plan.json --yes -p protect-staging
+
+# Round-trip an analytic set
+jamf-cli protect as export "Threat Detection" \
+  | jamf-cli protect as apply --yes -p protect-staging
+
+# Export all analytics one by one
+jamf-cli protect analytics list -o json | jq -r '.[].name' | while read name; do
+  jamf-cli protect analytics export "$name" > "analytics/${name}.yaml"
+done
+```
+
+## 11. Download Installer Package
+
+Download the Jamf Protect agent installer and related artifacts for deployment through Jamf Pro or another MDM.
+
+```bash
+# Check available downloads
+jamf-cli protect downloads summary
+
+# Download the installer package
+jamf-cli protect downloads installer
+
+# Download to a specific path
+jamf-cli protect downloads installer -O /tmp/JamfProtect.pkg
+
+# Download the uninstaller
+jamf-cli protect downloads uninstaller
+
+# Download all configuration profiles
+jamf-cli protect downloads pppc-profile
+jamf-cli protect downloads tamper-prevention-profile
+
+# Download certificates
+jamf-cli protect downloads root-ca
+jamf-cli protect downloads csr
+```
+
+## 12. Download Configuration Profiles
+
+Download plan-specific configuration profiles for MDM deployment.
+
+```bash
+# Download the mobileconfig for a plan
+jamf-cli protect plans config-profile "Default Plan"
+
+# Download a signed profile
+jamf-cli protect plans config-profile "Default Plan" --sign
+
+# Exclude specific payloads
+jamf-cli protect plans config-profile "Default Plan" --no-pppc --no-system-extension
+
+# Save to a specific path for MDM upload
+jamf-cli protect plans config-profile "Default Plan" -O /path/to/deploy.mobileconfig
+```
+
+## 13. Manage USB Control Rules
+
+Build and update removable storage control policies from the command line.
+
+```bash
+# Create a new USB control set
+echo '{"Name":"Corporate USB Policy","DefaultMountAction":"Prevented"}' \
+  | jamf-cli protect rscs apply
+
+# Add a vendor exception (allow SanDisk read-only)
+jamf-cli protect rscs add-rule "Corporate USB Policy" \
+  --type vendor \
+  --mount-action ReadOnly \
+  --vendors "SanDisk"
+
+# Add an encryption rule (allow encrypted volumes full access)
+jamf-cli protect rscs add-rule "Corporate USB Policy" \
+  --type encryption \
+  --mount-action ReadWrite
+
+# Review the current state
+jamf-cli protect rscs get "Corporate USB Policy" -o json
+
+# Remove the vendor rule
+jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
+
+# Export the full set for version control
+jamf-cli protect rscs export "Corporate USB Policy" > usb-policy.json
+```
+
+## 14. Manage Exception Sets
+
+Create and modify exception sets to reduce false positives without editing analytics.
+
+```bash
+# Create an exception set for development tools
+echo '{"Name":"Developer Tools","Description":"Exceptions for dev workflows"}' \
+  | jamf-cli protect es apply
+
+# Add a path exception
+jamf-cli protect es add-exception "Developer Tools" \
+  --type Path \
+  --value "/usr/local/bin/my-tool" \
+  --ignore-activity IGNORE_ACTIVITIES
+
+# Add another exception
+jamf-cli protect es add-exception "Developer Tools" \
+  --type Path \
+  --value "/opt/homebrew/bin/brew"
+
+# Review the exception set
+jamf-cli protect es get "Developer Tools" -o json
+
+# Remove an exception
+jamf-cli protect es remove-exception "Developer Tools" \
+  --type Path \
+  --value "/opt/homebrew/bin/brew"
+
+# Export for backup
+jamf-cli protect es export "Developer Tools" > dev-exceptions.json
+```

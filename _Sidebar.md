@@ -14,3 +14,9 @@
   - [[Error Handling & Exit Codes]]
   - [[CI/CD & Scripting]]
   - [[Architecture & Development]]
+
+---
+
+**Products**
+- Jamf Pro — `jamf-cli pro`
+- Jamf Protect — `jamf-cli protect`
