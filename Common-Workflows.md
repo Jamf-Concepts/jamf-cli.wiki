@@ -243,30 +243,39 @@ Created analytic "OpenClawSkillsInstallClawhub"
 
 > **Note:** The `import` command is idempotent — existing analytics (matched by name) are updated, new ones are created. Re-running the same import is safe.
 
-### Create an analytic set
+### Create an analytic set with the imported analytics
+
+Analytic sets reference analytics by name, so you can create the set in one step:
 
 ```bash
-# Create a set to group the OpenClaw detections
+# Create a set referencing the OpenClaw analytics by name
 echo '{
-  "Name": "OpenClaw Detections",
-  "Description": "Community analytics for detecting OpenClaw agentic AI activity",
-  "Types": ["Report"],
-  "Analytics": []
+  "name": "OpenClaw Detections",
+  "description": "Community analytics for detecting OpenClaw agentic AI activity",
+  "types": ["Report"],
+  "analytics": [
+    "OpenClawDirectoryCreated",
+    "OpenClawGatewayPersistence",
+    "OpenClawInstallation",
+    "OpenClawOnboard",
+    "OpenClawSkillsInstallClawhub"
+  ]
 }' | jamf-cli protect analytic-sets apply
 ```
 
-### Add the analytics to the set
+Alternatively, build the set incrementally:
 
 ```bash
-# Add each OpenClaw analytic to the set
-for name in \
-  OpenClawDirectoryCreated \
-  OpenClawGatewayPersistence \
-  OpenClawInstallation \
-  OpenClawOnboard \
-  OpenClawSkillsInstallClawhub; do
-  jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic "$name"
-done
+# Create an empty set first
+echo '{"name":"OpenClaw Detections","description":"OpenClaw agentic AI detections","types":["Report"],"analytics":[]}' \
+  | jamf-cli protect analytic-sets apply
+
+# Add analytics one at a time
+jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawDirectoryCreated
+jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawGatewayPersistence
+jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawInstallation
+jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawOnboard
+jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawSkillsInstallClawhub
 ```
 
 > **Note:** Adding an analytic that already exists in the set is a no-op — safe to run repeatedly.
@@ -288,18 +297,36 @@ RESULTS (1 total)
 
 ### Add the set to a plan
 
-To activate the detections, assign the analytic set to a plan. Export the plan, add the set reference, and apply:
+Plans reference all components by name, so you can export, edit, and re-apply:
 
 ```bash
-# Export the current plan
+# Export the current plan — all references are human-readable names
 jamf-cli protect plans export "Production Plan" > plan.json
-
-# Edit plan.json to add the OpenClaw set UUID to the AnalyticSets array
-# (use the UUID from the analytic-sets get output)
-
-# Apply the updated plan
-jamf-cli protect plans apply --from-file plan.json --yes
 ```
+
+The exported JSON uses names for all references:
+
+```json
+{
+  "name": "Production Plan",
+  "analyticSets": [
+    {"name": "Core Detections", "type": "Report"}
+  ],
+  "exceptionSets": ["Baseline Exceptions"],
+  "actionConfig": "Standard",
+  ...
+}
+```
+
+Add the OpenClaw set to the `analyticSets` array:
+
+```bash
+# Add the OpenClaw set using jq
+jq '.analyticSets += [{"name": "OpenClaw Detections", "type": "Report"}]' plan.json \
+  | jamf-cli protect plans apply --yes
+```
+
+The CLI resolves all names to IDs automatically when applying.
 
 ### Import other community analytics
 
@@ -321,27 +348,33 @@ jamf-cli protect analytics import \
 
 ## 10. Export/Import Round-Trip
 
-Back up a configuration, migrate between tenants, or version-control your Protect settings.
+Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files use **names** for all references (not IDs/UUIDs), making them portable across tenants and human-readable for review.
 
 ```bash
-# Export a plan to JSON
-jamf-cli protect plans export "Default Plan" > plan.json
+# Export a plan to JSON — all references are names
+jamf-cli protect plans export "Production Plan" > plan.json
 
 # Export to YAML
-jamf-cli protect plans export "Default Plan" -o yaml > plan.yaml
+jamf-cli protect plans export "Production Plan" -o yaml > plan.yaml
 
-# Import into another tenant
+# Import into another tenant (names are resolved to IDs automatically)
 jamf-cli protect plans apply --from-file plan.json --yes -p protect-staging
 
-# Round-trip an analytic set
+# Round-trip an analytic set — analytics referenced by name
 jamf-cli protect as export "Threat Detection" \
   | jamf-cli protect as apply --yes -p protect-staging
 
-# Export all analytics one by one
+# Export all analytics as individual YAML files
+mkdir -p analytics
 jamf-cli protect analytics list -o json | jq -r '.[].name' | while read name; do
-  jamf-cli protect analytics export "$name" > "analytics/${name}.yaml"
+  jamf-cli protect analytics export "$name" -o yaml > "analytics/${name}.yaml"
 done
+
+# Import them all into another tenant
+jamf-cli protect analytics import --dir analytics/ -p protect-staging
 ```
+
+> **Note:** Plans, analytic sets, and all other resources can be exported from one tenant and applied to another as long as the referenced resources (action configs, exception sets, analytics, etc.) exist by the same name in the target tenant.
 
 ## 11. Download Installer Package
 
