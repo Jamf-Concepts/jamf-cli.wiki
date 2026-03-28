@@ -216,25 +216,108 @@ jamf-cli protect overview
 jamf-cli protect overview -o json
 ```
 
-## 9. Import Analytics from Community Repository
+## 9. Import Community Analytics and Build a Detection Set
 
-The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. Import them directly with the CLI.
+The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. This walkthrough imports the [OpenClaw agentic AI detections](https://github.com/jamf/jamfprotect/tree/main/custom_analytic_detections/agentic_detections), creates an analytic set for them, and wires them together.
+
+### Import the analytics
 
 ```bash
 # Clone the community repository
-git clone https://github.com/jamf/jamfprotect.git
+git clone --depth 1 https://github.com/jamf/jamfprotect.git
 
-# Import all analytics from the community repo
-jamf-cli protect analytics import --dir jamfprotect/analytics/
-
-# Import a single analytic file
-jamf-cli protect analytics import --file jamfprotect/analytics/suspicious-login.yaml
-
-# Verify what was imported
-jamf-cli protect analytics list -o table
+# Import the OpenClaw agentic detections
+jamf-cli protect analytics import \
+  --dir jamfprotect/custom_analytic_detections/agentic_detections/
 ```
 
-The `import` command is idempotent: existing analytics (matched by name) are updated, and new ones are created.
+Output:
+
+```
+Created analytic "OpenClawDirectoryCreated"
+Created analytic "OpenClawGatewayPersistence"
+Created analytic "OpenClawInstallation"
+Created analytic "OpenClawOnboard"
+Created analytic "OpenClawSkillsInstallClawhub"
+```
+
+> **Note:** The `import` command is idempotent — existing analytics (matched by name) are updated, new ones are created. Re-running the same import is safe.
+
+### Create an analytic set
+
+```bash
+# Create a set to group the OpenClaw detections
+echo '{
+  "Name": "OpenClaw Detections",
+  "Description": "Community analytics for detecting OpenClaw agentic AI activity",
+  "Types": ["Report"],
+  "Analytics": []
+}' | jamf-cli protect analytic-sets apply
+```
+
+### Add the analytics to the set
+
+```bash
+# Add each OpenClaw analytic to the set
+for name in \
+  OpenClawDirectoryCreated \
+  OpenClawGatewayPersistence \
+  OpenClawInstallation \
+  OpenClawOnboard \
+  OpenClawSkillsInstallClawhub; do
+  jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic "$name"
+done
+```
+
+> **Note:** Adding an analytic that already exists in the set is a no-op — safe to run repeatedly.
+
+### Verify
+
+```bash
+# Check the set
+jamf-cli protect analytic-sets get "OpenClaw Detections" -o table
+```
+
+```
+RESULTS (1 total)
+
+ NAME                  ANALYTICSCOUNT   DESCRIPTION                                                      MANAGED   TYPES
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ OpenClaw Detections   5                Community analytics for detecting OpenClaw agentic AI activity   false     Report
+```
+
+### Add the set to a plan
+
+To activate the detections, assign the analytic set to a plan. Export the plan, add the set reference, and apply:
+
+```bash
+# Export the current plan
+jamf-cli protect plans export "Production Plan" > plan.json
+
+# Edit plan.json to add the OpenClaw set UUID to the AnalyticSets array
+# (use the UUID from the analytic-sets get output)
+
+# Apply the updated plan
+jamf-cli protect plans apply --from-file plan.json --yes
+```
+
+### Import other community analytics
+
+The same pattern works for any directory in the community repo:
+
+```bash
+# Import all custom analytics
+jamf-cli protect analytics import \
+  --dir jamfprotect/custom_analytic_detections/
+
+# Import smartcard-related detections only
+jamf-cli protect analytics import \
+  --dir jamfprotect/custom_analytic_detections/smartcard_config_activity/
+
+# Import a single analytic
+jamf-cli protect analytics import \
+  --file jamfprotect/custom_analytic_detections/webapp_created.yaml
+```
 
 ## 10. Export/Import Round-Trip
 
