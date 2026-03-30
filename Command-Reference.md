@@ -256,6 +256,75 @@ jamf-cli pro classic-packages get 50                  # Get package by ID
 jamf-cli pro classic-packages get-by-name "Firefox"   # Get by name
 ```
 
+### Scope Management
+
+The `scope` command lets you view and modify scope on Classic API resources without touching XML directly. It supports policies, macOS/mobile configuration profiles, restricted software, Mac apps, and mobile apps.
+
+```bash
+# View the current scope of a policy
+jamf-cli pro scope get policy "Deploy Chrome"
+
+# View scope in table format (sections, types, names)
+jamf-cli pro scope get policy "Deploy Chrome" -o table
+
+# View scope as YAML
+jamf-cli pro scope get macos-config-profile "Wi-Fi Settings" -o yaml
+```
+
+#### Adding to scope
+
+```bash
+# Add a computer group to a policy's targets (default section)
+jamf-cli pro scope add policy "Deploy Chrome" --computer-group "All Managed Clients"
+
+# Add a building to profile exclusions
+jamf-cli pro scope add macos-config-profile "Wi-Fi" --section exclusion --building "London"
+
+# Add a network segment to policy limitations
+jamf-cli pro scope add policy "Deploy Chrome" --section limitation --network-segment "Guest"
+
+# Add a user group to policy limitations
+jamf-cli pro scope add policy "Deploy Chrome" --section limitation --user-group "Staff"
+```
+
+#### Removing from scope
+
+```bash
+# Remove a computer group from a policy's targets
+jamf-cli pro scope remove policy "Deploy Chrome" --computer-group "Test Group"
+
+# Remove a building from exclusions
+jamf-cli pro scope remove policy "Deploy Chrome" --section exclusion --building "London"
+```
+
+#### Supported resource types
+
+| Resource type | CLI name |
+|---------------|----------|
+| Policy | `policy` |
+| macOS Configuration Profile | `macos-config-profile` |
+| Mobile Device Configuration Profile | `mobile-config-profile` |
+| Restricted Software | `restricted-software` |
+| Mac App | `mac-app` |
+| Mobile Device App | `mobile-app` |
+
+#### Scope sections and flags
+
+Each scope item belongs to a **section** (`target`, `limitation`, or `exclusion`) and is identified by a type flag:
+
+| Flag | Target | Limitation | Exclusion |
+|------|--------|------------|-----------|
+| `--computer-group` | Yes | Yes | Yes |
+| `--mobile-device-group` | Yes | No | Yes |
+| `--building` | Yes | No | Yes |
+| `--department` | Yes | No | Yes |
+| `--network-segment` | No | Yes | Yes |
+| `--user-group` | No | Yes | Yes |
+
+> **Note:** Restricted software does not support limitations, and its exclusions are limited to `--computer-group`, `--building`, and `--department`.
+
+Operations are idempotent: adding an item that already exists is a no-op, and removing an item that isn't present is a no-op. Both print a message to stderr and return success.
+
 ### Instance Overview
 
 ```bash

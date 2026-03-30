@@ -99,7 +99,72 @@ jamf-cli pro classic-policies list -o json | jq '.[] | select(.name | test("patc
 jamf-cli pro classic-policies get --name "Install Chrome"
 ```
 
-## 5. Bulk Operations
+## 5. Scope Management
+
+View and modify scope on policies, configuration profiles, and other Classic API resources — without editing raw XML.
+
+```bash
+# Check what's in scope for a policy
+jamf-cli pro scope get policy "Deploy Chrome" -o table
+```
+
+```
+RESULTS (4 total)
+
+ SECTION      TYPE             NAME
+───────────────────────────────────────────
+ target       all_computers    true
+ target       computer_group   All Managed Clients
+ limitation   network_segment  Corporate
+ exclusion    computer_group   Test Machines
+```
+
+### Add items to scope
+
+```bash
+# Add a computer group to targets
+jamf-cli pro scope add policy "Deploy Chrome" --computer-group "Marketing Macs"
+
+# Add a building to exclusions
+jamf-cli pro scope add policy "Deploy Chrome" --section exclusion --building "London"
+
+# Add a user group to limitations
+jamf-cli pro scope add policy "Deploy Chrome" --section limitation --user-group "Staff"
+
+# Scope a macOS config profile
+jamf-cli pro scope add macos-config-profile "Wi-Fi Settings" --computer-group "All Managed Clients"
+jamf-cli pro scope add macos-config-profile "Wi-Fi Settings" --section exclusion --department "IT"
+```
+
+### Remove items from scope
+
+```bash
+# Remove a test group from targets
+jamf-cli pro scope remove policy "Deploy Chrome" --computer-group "Test Group"
+
+# Remove a building from exclusions
+jamf-cli pro scope remove policy "Deploy Chrome" --section exclusion --building "London"
+```
+
+### Scope in scripts
+
+```bash
+# Add the same exclusion to multiple policies
+for policy in "Deploy Chrome" "Deploy Firefox" "Deploy Slack"; do
+  jamf-cli pro scope add policy "$policy" \
+    --section exclusion --computer-group "Test Machines"
+done
+
+# Audit scope across policies — export as JSON for processing
+for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
+  echo "=== $policy ==="
+  jamf-cli pro scope get policy "$policy" -o json
+done
+```
+
+> **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op — safe to run in loops.
+
+## 6. Bulk Operations
 
 **Always preview with `--dry-run` before executing destructive operations.**
 
@@ -133,7 +198,7 @@ cat building.json | jamf-cli pro buildings create
 jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings create
 ```
 
-## 6. Multi-Environment
+## 7. Multi-Environment
 
 ```bash
 # Compare device counts across environments
@@ -158,7 +223,7 @@ diff <(jamf-cli pro scr list -p prod --field name | sort) \
      <(jamf-cli pro scr list -p staging --field name | sort)
 ```
 
-## 7. Scripting Patterns
+## 8. Scripting Patterns
 
 Recommended flags for unattended scripts: `--no-input --no-color -o json`
 
@@ -206,7 +271,7 @@ echo "Computers: $count"
 
 See [[CI/CD & Scripting]] for pipeline-specific patterns.
 
-## 8. Jamf Protect Instance Overview
+## 9. Jamf Protect Instance Overview
 
 ```bash
 # Full instance dashboard: endpoint counts, security config, data forwarding, roles
@@ -216,7 +281,7 @@ jamf-cli protect overview
 jamf-cli protect overview -o json
 ```
 
-## 9. Import Community Analytics and Build a Detection Set
+## 10. Import Community Analytics and Build a Detection Set
 
 The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. This walkthrough imports the [OpenClaw agentic AI detections](https://github.com/jamf/jamfprotect/tree/main/custom_analytic_detections/agentic_detections), creates an analytic set for them, and wires them together.
 
@@ -346,7 +411,7 @@ jamf-cli protect analytics import \
   --file jamfprotect/custom_analytic_detections/webapp_created.yaml
 ```
 
-## 10. Export/Import Round-Trip
+## 11. Export/Import Round-Trip
 
 Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files use **names** for all references (not IDs/UUIDs), making them portable across tenants and human-readable for review.
 
@@ -376,7 +441,7 @@ jamf-cli protect analytics import --dir analytics/ -p protect-staging
 
 > **Note:** Plans, analytic sets, and all other resources can be exported from one tenant and applied to another as long as the referenced resources (action configs, exception sets, analytics, etc.) exist by the same name in the target tenant.
 
-## 11. Download Installer Package
+## 12. Download Installer Package
 
 Download the Jamf Protect agent installer and related artifacts for deployment through Jamf Pro or another MDM.
 
@@ -402,7 +467,7 @@ jamf-cli protect downloads root-ca
 jamf-cli protect downloads csr
 ```
 
-## 12. Download Configuration Profiles
+## 13. Download Configuration Profiles
 
 Download plan-specific configuration profiles for MDM deployment.
 
@@ -420,7 +485,7 @@ jamf-cli protect plans config-profile "Default Plan" --no-pppc --no-system-exten
 jamf-cli protect plans config-profile "Default Plan" -O /path/to/deploy.mobileconfig
 ```
 
-## 13. Manage USB Control Rules
+## 14. Manage USB Control Rules
 
 Build and update removable storage control policies from the command line.
 
@@ -450,7 +515,7 @@ jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
 jamf-cli protect rscs export "Corporate USB Policy" > usb-policy.json
 ```
 
-## 14. Manage Exception Sets
+## 15. Manage Exception Sets
 
 Create and modify exception sets to reduce false positives without editing analytics.
 
