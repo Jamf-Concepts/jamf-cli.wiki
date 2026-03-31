@@ -101,11 +101,11 @@ jamf-cli pro classic-policies get --name "Install Chrome"
 
 ## 5. Scope Management
 
-View and modify scope on policies, configuration profiles, and other Classic API resources — without editing raw XML.
+View and modify scope on policies, configuration profiles, and other Classic API resources — without editing raw XML. Scope is a subcommand on each resource that supports it.
 
 ```bash
 # Check what's in scope for a policy
-jamf-cli pro scope get policy "Deploy Chrome" -o table
+jamf-cli pro classic-policies scope get "Deploy Chrome" -o table
 ```
 
 ```
@@ -123,27 +123,27 @@ RESULTS (4 total)
 
 ```bash
 # Add a computer group to targets
-jamf-cli pro scope add policy "Deploy Chrome" --computer-group "Marketing Macs"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --computer-group "Marketing Macs"
 
 # Add a building to exclusions
-jamf-cli pro scope add policy "Deploy Chrome" --section exclusion --building "London"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section exclusion --building "London"
 
 # Add a user group to limitations
-jamf-cli pro scope add policy "Deploy Chrome" --section limitation --user-group "Staff"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --user-group "Staff"
 
 # Scope a macOS config profile
-jamf-cli pro scope add macos-config-profile "Wi-Fi Settings" --computer-group "All Managed Clients"
-jamf-cli pro scope add macos-config-profile "Wi-Fi Settings" --section exclusion --department "IT"
+jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --computer-group "All Managed Clients"
+jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --section exclusion --department "IT"
 ```
 
 ### Remove items from scope
 
 ```bash
 # Remove a test group from targets
-jamf-cli pro scope remove policy "Deploy Chrome" --computer-group "Test Group"
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --computer-group "Test Group"
 
 # Remove a building from exclusions
-jamf-cli pro scope remove policy "Deploy Chrome" --section exclusion --building "London"
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion --building "London"
 ```
 
 ### Scope in scripts
@@ -151,14 +151,14 @@ jamf-cli pro scope remove policy "Deploy Chrome" --section exclusion --building 
 ```bash
 # Add the same exclusion to multiple policies
 for policy in "Deploy Chrome" "Deploy Firefox" "Deploy Slack"; do
-  jamf-cli pro scope add policy "$policy" \
+  jamf-cli pro classic-policies scope add "$policy" \
     --section exclusion --computer-group "Test Machines"
 done
 
 # Audit scope across policies — export as JSON for processing
 for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
   echo "=== $policy ==="
-  jamf-cli pro scope get policy "$policy" -o json
+  jamf-cli pro classic-policies scope get "$policy" -o json
 done
 ```
 

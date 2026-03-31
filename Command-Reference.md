@@ -258,55 +258,46 @@ jamf-cli pro classic-packages get-by-name "Firefox"   # Get by name
 
 ### Scope Management
 
-The `scope` command lets you view and modify scope on Classic API resources without touching XML directly. It supports policies, macOS/mobile configuration profiles, restricted software, Mac apps, and mobile apps.
+Classic API resources that support scope have a `scope` subcommand with `get`, `add`, and `remove` operations. This lets you view and modify scope without touching XML directly.
+
+Scope is available on: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-restricted-software`, `classic-mac-apps`, `classic-mobile-apps`.
 
 ```bash
 # View the current scope of a policy
-jamf-cli pro scope get policy "Deploy Chrome"
+jamf-cli pro classic-policies scope get "Deploy Chrome"
 
 # View scope in table format (sections, types, names)
-jamf-cli pro scope get policy "Deploy Chrome" -o table
+jamf-cli pro classic-policies scope get "Deploy Chrome" -o table
 
 # View scope as YAML
-jamf-cli pro scope get macos-config-profile "Wi-Fi Settings" -o yaml
+jamf-cli pro classic-macos-config-profiles scope get "Wi-Fi Settings" -o yaml
 ```
 
 #### Adding to scope
 
 ```bash
 # Add a computer group to a policy's targets (default section)
-jamf-cli pro scope add policy "Deploy Chrome" --computer-group "All Managed Clients"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --computer-group "All Managed Clients"
 
 # Add a building to profile exclusions
-jamf-cli pro scope add macos-config-profile "Wi-Fi" --section exclusion --building "London"
+jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi" --section exclusion --building "London"
 
 # Add a network segment to policy limitations
-jamf-cli pro scope add policy "Deploy Chrome" --section limitation --network-segment "Guest"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --network-segment "Guest"
 
 # Add a user group to policy limitations
-jamf-cli pro scope add policy "Deploy Chrome" --section limitation --user-group "Staff"
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --user-group "Staff"
 ```
 
 #### Removing from scope
 
 ```bash
 # Remove a computer group from a policy's targets
-jamf-cli pro scope remove policy "Deploy Chrome" --computer-group "Test Group"
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --computer-group "Test Group"
 
 # Remove a building from exclusions
-jamf-cli pro scope remove policy "Deploy Chrome" --section exclusion --building "London"
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion --building "London"
 ```
-
-#### Supported resource types
-
-| Resource type | CLI name |
-|---------------|----------|
-| Policy | `policy` |
-| macOS Configuration Profile | `macos-config-profile` |
-| Mobile Device Configuration Profile | `mobile-config-profile` |
-| Restricted Software | `restricted-software` |
-| Mac App | `mac-app` |
-| Mobile Device App | `mobile-app` |
 
 #### Scope sections and flags
 
