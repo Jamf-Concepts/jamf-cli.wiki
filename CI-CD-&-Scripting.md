@@ -160,6 +160,53 @@ jobs:
           echo "Jamf Pro connection verified"
 ```
 
+### Jamf Pro config-as-code with apply
+
+Sync Jamf Pro resources from a Git repository. The `apply` command is idempotent — it creates resources that don't exist and replaces ones that do, making it safe to run on every merge.
+
+```yaml
+name: Sync Jamf Pro Config
+on:
+  push:
+    branches: [main]
+    paths: ['jamf-pro/**']
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install jamf-cli
+        run: |
+          ASSET="jamf-cli_$(
+            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
+              | jq -r '.tag_name' | sed 's/^v//'
+          )_linux_amd64.tar.gz"
+          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
+          sudo mv jamf-cli /usr/local/bin/
+
+      - name: Apply buildings
+        env:
+          JAMF_URL: ${{ secrets.JAMF_URL }}
+          JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
+          JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
+        run: |
+          for f in jamf-pro/buildings/*.json; do
+            jamf-cli pro buildings apply --from-file "$f" --yes --no-input
+          done
+
+      - name: Apply categories
+        env:
+          JAMF_URL: ${{ secrets.JAMF_URL }}
+          JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
+          JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
+        run: |
+          for f in jamf-pro/categories/*.json; do
+            jamf-cli pro categories apply --from-file "$f" --yes --no-input
+          done
+```
+
 ### Jamf Protect analytics sync
 
 Sync community analytics from a Git repository into your Protect tenant on every merge to main:

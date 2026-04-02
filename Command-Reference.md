@@ -6,7 +6,7 @@
 jamf-cli pro <resource> <action> [flags]
 ```
 
-Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`. Some have additional resource-specific actions.
+Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
 
 ## Aliases
 
@@ -146,6 +146,65 @@ Example scaffold output:
 
 Read-only fields (like `id`) are automatically excluded. Fields with example values in the API spec use those examples; others use type-appropriate defaults (`""` for strings, `0` for numbers, `false` for booleans, `[]` for arrays, `{}` for objects).
 
+## Apply (Upsert)
+
+Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly.
+
+```bash
+# Create or update a building by name (from stdin)
+echo '{"name":"HQ","streetAddress1":"1 Apple Park Way"}' | jamf-cli pro buildings apply
+
+# From a file
+jamf-cli pro buildings apply --from-file building.json
+
+# Skip replacement confirmation
+jamf-cli pro buildings apply --from-file building.json --yes
+
+# Preview what would happen
+jamf-cli pro buildings apply --from-file building.json --dry-run
+# → [dry-run] Would create building "HQ"
+# → [dry-run] Would replace building "HQ" (id: 42)
+```
+
+### Classic API apply
+
+Classic API resources accept XML input. The name is extracted from the XML body automatically — both top-level `<name>` and nested `<general><name>` structures are supported.
+
+```bash
+# Apply a policy from XML
+cat policy.xml | jamf-cli pro classic-policies apply --yes
+
+# Apply a printer from a file
+jamf-cli pro classic-printers apply --from-file printer.xml
+```
+
+### Apply flags
+
+| Flag | Description |
+|------|-------------|
+| `--from-file` | Path to input file (JSON for modern API, XML for classic API) |
+| `--yes` | Skip replacement confirmation (still prompts for collision resolution) |
+| `-n`, `--dry-run` | Resolve existence and preview, but don't create or replace |
+
+### Collision detection
+
+When multiple resources share the same name, `apply` detects the collision:
+
+- **Interactive mode** — prompts you to pick which resource (by ID) to replace
+- **`--no-input` mode** — fails with an error listing all matching IDs
+
+The `--yes` flag only skips the replacement confirmation, not collision resolution. Collisions always require explicit choice.
+
+### Round-trip: get → modify → apply
+
+```bash
+# Export, modify, and re-apply
+jamf-cli pro buildings get-by-name "HQ" -o json | jq '.city = "Cupertino"' | jamf-cli pro buildings apply --yes
+
+# Clone a resource with a new name
+jamf-cli pro departments get-by-name "Engineering" -o json | jq '.name = "Engineering - EMEA"' | jamf-cli pro departments apply
+```
+
 ## Dry-Run Mode
 
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
@@ -230,6 +289,10 @@ jamf-cli pro cat list --field name              # Category names only
 jamf-cli pro dept create --scaffold > d.json   # Scaffold a new department
 cat d.json | jamf-cli pro dept create
 jamf-cli pro bld get 3 -o yaml                 # Get a building in YAML
+
+# Apply (upsert) — create or replace by name
+echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro bld apply --yes
+echo '{"name":"Security","priority":1}' | jamf-cli pro cat apply --yes
 ```
 
 ### Policies (Classic API)
@@ -238,6 +301,9 @@ jamf-cli pro bld get 3 -o yaml                 # Get a building in YAML
 jamf-cli pro classic-policies list -o table           # List all policies
 jamf-cli pro classic-policies get 100                 # Get policy by ID
 jamf-cli pro classic-policies get-by-name "Deploy Chrome"  # Get by name
+
+# Apply (upsert) — create or replace by name
+cat policy.xml | jamf-cli pro classic-policies apply --yes
 ```
 
 ### Configuration Profiles (Classic API)
@@ -337,13 +403,13 @@ jamf-cli version                           # Print version info
 
 Resources that have no modern API equivalent are available via the Classic API (`/JSSResource/`). All classic commands use the `classic-` prefix.
 
-Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) plus `get-by-name` for name-based lookups where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
+Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`), `get-by-name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
 
 Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, and administration. Run `jamf-cli commands -o table` to see the full list.
 
 ## Jamf Protect Commands
 
-Jamf Protect commands live under the `protect` namespace. All Protect resources are referenced **by name** (not by ID). The `apply` action is an idempotent upsert — it creates the resource if it does not exist or updates it if it does. The `export` action produces clean JSON or YAML output suitable for round-tripping back through `apply`.
+Jamf Protect commands live under the `protect` namespace. All Protect resources are referenced **by name** (not by ID). Like Jamf Pro, Protect resources use `apply` as an idempotent upsert — it creates the resource if it does not exist or updates it if it does. The `export` action produces clean JSON or YAML output suitable for round-tripping back through `apply`.
 
 ```
 jamf-cli protect <resource> <action> [flags]

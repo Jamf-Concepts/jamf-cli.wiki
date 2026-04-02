@@ -164,21 +164,55 @@ done
 
 > **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op — safe to run in loops.
 
-## 6. Bulk Operations
+## 6. Apply (Upsert) — Create or Replace by Name
+
+The `apply` command is a name-based upsert. It creates the resource if it doesn't exist, or replaces it if it does (with confirmation). This is the recommended way to manage resources as code.
+
+```bash
+# Apply a building — creates if new, replaces if existing
+echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
+
+# Apply from a file
+jamf-cli pro buildings apply --from-file building.json --yes
+
+# Dry-run to see what would happen
+jamf-cli pro buildings apply --from-file building.json --dry-run
+# → [dry-run] Would create building "HQ"
+# → [dry-run] Would replace building "HQ" (id: 42)
+
+# Classic API — same pattern with XML
+cat policy.xml | jamf-cli pro classic-policies apply --yes
+
+# Round-trip: export, modify, re-apply
+jamf-cli pro buildings get-by-name "HQ" -o json \
+  | jq '.city = "San Francisco"' \
+  | jamf-cli pro buildings apply --yes
+```
+
+### Ensure categories exist (idempotent)
+
+```bash
+# Safe to run repeatedly — creates only if missing, replaces if present
+for name in "Security" "Productivity" "Development" "Utilities"; do
+  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro cat apply --yes
+done
+```
+
+### Sync resources across environments
+
+```bash
+# Export from prod, apply to staging
+for name in $(jamf-cli pro buildings list -p prod --field name --no-input); do
+  jamf-cli pro buildings get-by-name "$name" -p prod -o json \
+    | jamf-cli pro buildings apply -p staging --yes
+done
+```
+
+## 7. Bulk Operations
 
 **Always preview with `--dry-run` before executing destructive operations.**
 
 ```bash
-# Create categories from a list — dry-run first
-for name in "Security" "Productivity" "Development" "Utilities"; do
-  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro cat create --dry-run
-done
-
-# Execute for real after verifying
-for name in "Security" "Productivity" "Development" "Utilities"; do
-  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro cat create
-done
-
 # Delete scripts by ID — always dry-run first
 jamf-cli pro scr list --field id | while read id; do
   jamf-cli pro scr delete "$id" --dry-run
@@ -192,13 +226,13 @@ done
 # Scaffold a building JSON template, edit it, then create
 jamf-cli pro buildings create --scaffold > building.json
 # ... edit building.json ...
-cat building.json | jamf-cli pro buildings create
+cat building.json | jamf-cli pro buildings apply --yes
 
-# Clone a resource: get, modify, re-create
-jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings create
+# Clone a resource: get, modify, apply with a new name
+jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings apply
 ```
 
-## 7. Multi-Environment
+## 8. Multi-Environment
 
 ```bash
 # Compare device counts across environments
@@ -223,7 +257,7 @@ diff <(jamf-cli pro scr list -p prod --field name | sort) \
      <(jamf-cli pro scr list -p staging --field name | sort)
 ```
 
-## 8. Scripting Patterns
+## 9. Scripting Patterns
 
 Recommended flags for unattended scripts: `--no-input --no-color -o json`
 
@@ -271,7 +305,7 @@ echo "Computers: $count"
 
 See [[CI/CD & Scripting]] for pipeline-specific patterns.
 
-## 9. Jamf Protect Instance Overview
+## 10. Jamf Protect Instance Overview
 
 ```bash
 # Full instance dashboard: endpoint counts, security config, data forwarding, roles
@@ -281,7 +315,7 @@ jamf-cli protect overview
 jamf-cli protect overview -o json
 ```
 
-## 10. Import Community Analytics and Build a Detection Set
+## 11. Import Community Analytics and Build a Detection Set
 
 The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. This walkthrough imports the [OpenClaw agentic AI detections](https://github.com/jamf/jamfprotect/tree/main/custom_analytic_detections/agentic_detections), creates an analytic set for them, and wires them together.
 
@@ -411,7 +445,7 @@ jamf-cli protect analytics import \
   --file jamfprotect/custom_analytic_detections/webapp_created.yaml
 ```
 
-## 11. Export/Import Round-Trip
+## 12. Export/Import Round-Trip
 
 Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files use **names** for all references (not IDs/UUIDs), making them portable across tenants and human-readable for review.
 
@@ -441,7 +475,7 @@ jamf-cli protect analytics import --dir analytics/ -p protect-staging
 
 > **Note:** Plans, analytic sets, and all other resources can be exported from one tenant and applied to another as long as the referenced resources (action configs, exception sets, analytics, etc.) exist by the same name in the target tenant.
 
-## 12. Download Installer Package
+## 13. Download Installer Package
 
 Download the Jamf Protect agent installer and related artifacts for deployment through Jamf Pro or another MDM.
 
@@ -467,7 +501,7 @@ jamf-cli protect downloads root-ca
 jamf-cli protect downloads csr
 ```
 
-## 13. Download Configuration Profiles
+## 14. Download Configuration Profiles
 
 Download plan-specific configuration profiles for MDM deployment.
 
@@ -485,7 +519,7 @@ jamf-cli protect plans config-profile "Default Plan" --no-pppc --no-system-exten
 jamf-cli protect plans config-profile "Default Plan" -O /path/to/deploy.mobileconfig
 ```
 
-## 14. Manage USB Control Rules
+## 15. Manage USB Control Rules
 
 Build and update removable storage control policies from the command line.
 
@@ -515,7 +549,7 @@ jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
 jamf-cli protect rscs export "Corporate USB Policy" > usb-policy.json
 ```
 
-## 15. Manage Exception Sets
+## 16. Manage Exception Sets
 
 Create and modify exception sets to reduce false positives without editing analytics.
 
