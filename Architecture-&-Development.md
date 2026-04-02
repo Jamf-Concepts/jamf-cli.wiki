@@ -114,10 +114,9 @@ Protect commands use `registry.ProtectClient`, an interface backed by the `jamfp
 
 Auth resolution for Protect happens in `resolveProtectClient()` in `root.go`:
 
-1. CLI flags (`--url`, `--client-id`, `--client-secret`)
-2. Protect-specific env vars (`JAMFPROTECT_URL`, `JAMFPROTECT_CLIENT_ID`, `JAMFPROTECT_CLIENT_SECRET`)
-3. Config profile (when `product: protect` is set)
-4. Generic env vars (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`) as fallback
+1. Protect-specific env vars (`JAMFPROTECT_URL`, `JAMFPROTECT_CLIENT_ID`, `JAMFPROTECT_CLIENT_SECRET`)
+2. Config profile (when `product: protect` is set)
+3. Generic env vars (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`) as fallback
 
 ### Resolver Pattern
 

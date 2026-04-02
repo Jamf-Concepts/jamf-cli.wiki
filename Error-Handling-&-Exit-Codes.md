@@ -100,5 +100,5 @@ Error messages include actionable suggestions where possible:
 | `permission denied (HTTP 403)` | `The authenticated account lacks the required API privileges.` |
 | `resource not found (HTTP 404)` | Shows the method and path that failed |
 | `rate limited (HTTP 429)` | `Wait a moment and try again.` |
-| `no token configured` | `Provide one via --token, JAMF_TOKEN env var, or a config profile` |
+| `no token configured` | `Provide one via JAMF_TOKEN env var or a config profile` |
 | `server URL is required` | `Use --url, JAMF_URL env var, or jamf-cli config add-profile` |

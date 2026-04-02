@@ -2,14 +2,14 @@
 
 ## The Short Version
 
-When you add a profile, secrets are stored in your system keychain automatically. You don't need to think about secret formats unless you're deploying to CI/CD or containers.
+When you add a profile interactively, secrets are stored in your system keychain automatically. Omit `--client-secret` (or `--token`) to be prompted with hidden input — this keeps secrets out of shell history and process listings.
 
 ```bash
 jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2 \
-  --client-id abc123 \
-  --client-secret "s3cret"
+  --client-id abc123
+# You'll be prompted: Client Secret: ********
 ```
 
 The config file stores a reference, not the secret:
@@ -88,50 +88,40 @@ Profile "prod" removed.
 
 ## One-Off Commands Without a Profile
 
-For quick one-off commands, you can pass credentials directly. But be aware that **flags are visible in process listings** (`ps aux`) to any user on the system.
-
-**Avoid this on shared machines or CI runners:**
+For quick one-off commands without a saved profile, use environment variables:
 
 ```bash
-# Secret visible in process table
-jamf-cli --url https://jamf.company.com \
-  --client-id abc123 \
-  --client-secret "s3cret" \
-  computers list
-```
-
-**Use stdin or environment variables instead:**
-
-```bash
-# Pipe secret via stdin — invisible to ps
-echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
-  --client-id abc123 \
-  --client-secret-stdin \
-  computers list
-
-# Token from stdin
-echo "$TOKEN" | jamf-cli --url https://jamf.company.com \
-  --token-stdin \
-  computers list
-
-# Token from a file
-jamf-cli --url https://jamf.company.com \
-  --token-file /run/secrets/jamf-token \
-  computers list
-
-# Environment variables (no flags needed)
 export JAMF_URL=https://jamf.company.com
 export JAMF_CLIENT_ID=abc123
 export JAMF_CLIENT_SECRET=s3cret
 jamf-cli pro computers list
 ```
 
-| Flag | Reads from | Process-safe? |
-|------|-----------|---------------|
-| `--token <value>` | CLI argument | No — visible in `ps` |
+For automation pipelines, you can also pipe secrets via stdin:
+
+```bash
+# Token from stdin — invisible to ps
+echo "$TOKEN" | jamf-cli --url https://jamf.company.com \
+  --token-stdin \
+  pro computers list
+
+# Token from a file
+jamf-cli --url https://jamf.company.com \
+  --token-file /run/secrets/jamf-token \
+  pro computers list
+
+# Client secret from stdin
+echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
+  --client-secret-stdin \
+  pro computers list
+```
+
+| Method | Reads from | Process-safe? |
+|--------|-----------|---------------|
+| `JAMF_TOKEN` env var | Environment | Yes |
+| `JAMF_CLIENT_SECRET` env var | Environment | Yes |
 | `--token-stdin` | stdin pipe | Yes |
 | `--token-file <path>` | File on disk | Yes |
-| `--client-secret <value>` | CLI argument | No — visible in `ps` |
 | `--client-secret-stdin` | stdin pipe | Yes |
 
 `--token-stdin` and `--client-secret-stdin` are mutually exclusive since both read from the same stdin stream.
@@ -142,4 +132,4 @@ jamf-cli pro computers list
 - **Keychain failure is fatal** — the CLI won't silently fall back to plaintext storage
 - **Config file permissions** — created with `0600` (owner read/write only) in a `0700` directory
 - **Safe to share config output** — `config show` displays references like `keychain:jamf-cli/prod/client-secret`, not actual values
-- **Process table exposure** — secrets passed via `--token` or `--client-secret` flags are visible in `ps` output; use `--token-stdin`, `--client-secret-stdin`, or environment variables on shared systems
+- **No secret flags** — the CLI does not accept `--token` or `--client-secret` as flags to prevent accidental exposure in process listings and shell history; use environment variables, config profiles, or stdin alternatives instead

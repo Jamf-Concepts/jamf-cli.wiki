@@ -86,10 +86,9 @@ jamf-cli config add-profile ci \
 Jamf Protect only supports OAuth2 client credentials. Create an API client in the Protect console (**Settings > API Clients**), then configure a profile:
 
 ```bash
+# Interactive: omit --client-secret to be prompted with hidden input
 jamf-cli protect setup \
-  --url https://tenant.protect.jamfcloud.com \
-  --client-id ghi789 \
-  --client-secret "$SECRET"
+  --url https://tenant.protect.jamfcloud.com
 ```
 
 Or add a profile manually with the `product: protect` field in the config file:
@@ -204,16 +203,17 @@ These flags are available on every command.
 
 ### Connection flags
 
-Override profile settings for one-off use. Each has an environment variable fallback.
+Override profile settings for one-off use.
 
-| Flag | Env Variable | Description |
-|------|-------------|-------------|
-| `--url` | `JAMF_URL` | Jamf Pro server URL |
-| `--token` | `JAMF_TOKEN` | API bearer token |
-| `--token-file` | | Path to file containing API token |
-| `--token-stdin` | | Read API token from stdin |
-| `--client-id` | `JAMF_CLIENT_ID` | OAuth2 client ID |
-| `--client-secret` | `JAMF_CLIENT_SECRET` | OAuth2 client secret |
+| Flag | Description |
+|------|-------------|
+| `--url` | Jamf server URL (or `JAMF_URL` env var) |
+| `--token-file` | Path to file containing API token |
+| `--token-stdin` | Read API token from stdin |
+| `--client-secret-stdin` | Read OAuth2 client secret from stdin |
+| `--tenant-id` | Jamf Pro tenant ID for platform gateway auth (or `JAMF_TENANT_ID` env var) |
+
+Credentials are provided via environment variables (see below) or config profiles — not as flags, to prevent exposure in process listings and shell history.
 
 ## Environment Variables
 
@@ -244,4 +244,4 @@ Override profile settings for one-off use. Each has an environment variable fall
 
 > **Note:** Protect commands also fall back to `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` if the `JAMFPROTECT_*` equivalents are not set. The Protect-specific variables take priority.
 
-Flag values take priority over environment variables, which take priority over profile values.
+Environment variables take priority over profile values.

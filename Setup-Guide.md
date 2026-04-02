@@ -62,17 +62,21 @@ jamf-cli protect plans list
 | Flag | Description |
 |------|-------------|
 | `--url` | Jamf Protect URL (e.g., `https://tenant.protect.jamfcloud.com`) |
-| `--client-id` | OAuth2 client ID |
-| `--client-secret` | OAuth2 client secret (hidden input if omitted) |
+| `--client-id` | OAuth2 client ID (prompted interactively if omitted) |
+| `--client-secret` | OAuth2 client secret (prompted with hidden input if omitted) |
 | `--profile-name` | Profile name (default: `protect`) |
+
+> **Tip:** Omit `--client-secret` to be prompted with hidden input — this avoids exposing the secret in shell history and process listings.
 
 ### Non-interactive setup
 
 ```bash
+export JAMFPROTECT_CLIENT_SECRET="your-client-secret"
+
 jamf-cli protect setup \
   --url https://tenant.protect.jamfcloud.com \
   --client-id "$PROTECT_CLIENT_ID" \
-  --client-secret "$PROTECT_CLIENT_SECRET" \
+  --client-secret "$JAMFPROTECT_CLIENT_SECRET" \
   --profile-name protect-prod \
   --no-input
 ```
@@ -152,9 +156,11 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 |------|-------------|
 | `--url` | Jamf Pro server URL (required) |
 | `--auth-method` | `token` or `oauth2` (default: `token`) |
-| `--token` | API bearer token |
-| `--client-id` | OAuth2 client ID |
-| `--client-secret` | OAuth2 client secret |
+| `--token` | API bearer token (prompted with hidden input if omitted) |
+| `--client-id` | OAuth2 client ID (prompted interactively if omitted) |
+| `--client-secret` | OAuth2 client secret (prompted with hidden input if omitted) |
+
+> **Tip:** Omit `--token` and `--client-secret` to be prompted with hidden input. Use `env:` or `file:` prefixes for CI/CD (e.g., `--client-secret "env:JAMF_CLIENT_SECRET"`) — these are stored as references, not resolved at profile creation time.
 
 ## Validate Your Configuration
 
