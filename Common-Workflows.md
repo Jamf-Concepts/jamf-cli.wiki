@@ -198,6 +198,22 @@ for name in "Security" "Productivity" "Development" "Utilities"; do
 done
 ```
 
+### Delete by name
+
+Use `delete-by-name` to remove resources without looking up IDs first:
+
+```bash
+# Delete a building by name
+jamf-cli pro buildings delete-by-name "Old Office" --yes
+
+# Classic API
+jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
+
+# Dry-run first
+jamf-cli pro classic-printers delete-by-name "Broken Printer" --dry-run
+# → [dry-run] Would delete printer "Broken Printer" (id: 7)
+```
+
 ### Sync resources across environments
 
 ```bash
@@ -222,6 +238,9 @@ done
 jamf-cli pro scr list --field id | while read id; do
   jamf-cli pro scr delete "$id" --yes
 done
+
+# Or delete by name — no ID lookup needed
+jamf-cli pro scr delete-by-name "Old Script" --yes
 
 # Scaffold a building JSON template, edit it, then create
 jamf-cli pro buildings create --scaffold > building.json

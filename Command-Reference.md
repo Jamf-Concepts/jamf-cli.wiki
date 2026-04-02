@@ -205,6 +205,35 @@ jamf-cli pro buildings get-by-name "HQ" -o json | jq '.city = "Cupertino"' | jam
 jamf-cli pro departments get-by-name "Engineering" -o json | jq '.name = "Engineering - EMEA"' | jamf-cli pro departments apply
 ```
 
+## Delete by Name
+
+Resources that support `delete` and name-based lookup have a `delete-by-name` command. It resolves the name to an ID (with collision detection), confirms the deletion, then deletes by ID.
+
+```bash
+# Delete a building by name (with confirmation)
+jamf-cli pro buildings delete-by-name "Old Office"
+
+# Delete without confirmation
+jamf-cli pro buildings delete-by-name "Old Office" --yes
+
+# Preview without deleting
+jamf-cli pro buildings delete-by-name "Old Office" --dry-run
+# → [dry-run] Would delete building "Old Office" (id: 42)
+
+# Classic API
+jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
+jamf-cli pro classic-printers delete-by-name "Old Printer" --yes
+```
+
+### Delete-by-name flags
+
+| Flag | Description |
+|------|-------------|
+| `--yes` | Skip confirmation prompt |
+| `-n`, `--dry-run` | Resolve name and preview, but don't delete |
+
+Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
+
 ## Dry-Run Mode
 
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
@@ -293,6 +322,10 @@ jamf-cli pro bld get 3 -o yaml                 # Get a building in YAML
 # Apply (upsert) — create or replace by name
 echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro bld apply --yes
 echo '{"name":"Security","priority":1}' | jamf-cli pro cat apply --yes
+
+# Delete by name
+jamf-cli pro bld delete-by-name "Old Office" --yes
+jamf-cli pro cat delete-by-name "Unused Category" --yes
 ```
 
 ### Policies (Classic API)
@@ -304,6 +337,9 @@ jamf-cli pro classic-policies get-by-name "Deploy Chrome"  # Get by name
 
 # Apply (upsert) — create or replace by name
 cat policy.xml | jamf-cli pro classic-policies apply --yes
+
+# Delete by name
+jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
 ```
 
 ### Configuration Profiles (Classic API)
