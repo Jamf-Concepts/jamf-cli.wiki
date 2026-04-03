@@ -425,12 +425,21 @@ jamf-cli pro overview                                 # Full instance dashboard
 jamf-cli pro overview -o json                         # Machine-readable summary
 ```
 
+### Multi-Instance Commands
+
+```bash
+jamf-cli multi pro overview                                  # Interactive profile selection
+jamf-cli multi --filter 'pro-*' -- pro comp list -o table    # Glob filter
+jamf-cli multi --profiles a,b,c -- pro overview              # Explicit list
+jamf-cli multi --from-file instances.txt -- pro comp list    # From file (names or URLs)
+```
+
 ### Utility Commands
 
 ```bash
 jamf-cli config list --status              # List profiles with health check
 jamf-cli config show                       # Show resolved configuration
-jamf-cli pro setup                      # Bootstrap OAuth2 credentials
+jamf-cli pro setup                         # Bootstrap OAuth2 credentials
 jamf-cli completion install                # Install shell completions
 jamf-cli version                           # Print version info
 ```

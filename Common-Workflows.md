@@ -251,9 +251,41 @@ cat building.json | jamf-cli pro buildings apply --yes
 jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings apply
 ```
 
-## 8. Multi-Environment
+## 8. Multi-Instance Operations
+
+The `multi` command runs any command against multiple profiles in one shot. Profiles can be selected by glob pattern, explicit list, file, or interactively.
 
 ```bash
+# Interactive profile selection (prompts with numbered list)
+jamf-cli multi pro overview
+
+# Run against all pro- profiles (glob pattern)
+jamf-cli multi --filter 'pro-*' -- pro comp list -o table
+
+# Explicit profile list
+jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
+
+# From a file (profile names or instance URLs — same file used for setup)
+jamf-cli multi --from-file instances.txt -- pro buildings apply --from-file building.json --yes
+
+# Apply a policy change across all MSP instances
+jamf-cli multi --filter 'pro-*' -- pro buildings apply --from-file hq.json --yes
+
+# Check version across all instances
+jamf-cli multi --filter 'pro-*' -- pro jamf-pro-versions list
+```
+
+The interactive picker supports numbers (`1 3 5`), ranges (`1-5`), `all`, and glob patterns (`pro-*`).
+
+Profiles are automatically filtered by product type — running a `pro` command only targets Pro profiles, and `protect` only targets Protect profiles.
+
+### Single-profile commands
+
+```bash
+# Run any command against a specific profile
+jamf-cli pro overview -p prod
+jamf-cli pro overview -p staging
+
 # Compare device counts across environments
 for env in prod staging dev; do
   count=$(jamf-cli pro comp list -p "$env" -o json --no-input 2>/dev/null | jq length)
@@ -262,10 +294,6 @@ done
 
 # Health check all environments
 jamf-cli config list --status
-
-# Run any command against a specific profile
-jamf-cli pro overview -p prod
-jamf-cli pro overview -p staging
 
 # Side-by-side category comparison
 diff <(jamf-cli pro cat list -p prod --field name | sort) \
