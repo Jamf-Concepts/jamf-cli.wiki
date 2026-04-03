@@ -50,14 +50,6 @@ jamf-cli protect plans list --no-input -o json
 
 > **Note:** The generic `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` variables are also checked as fallbacks for Protect commands.
 
-### Token from stdin
-
-Pipe a token from a secret manager:
-
-```bash
-vault read -field=token secret/jamf | jamf-cli pro comp list --token-stdin --no-input -o json
-```
-
 ### Token from file
 
 Read a token from a mounted secret file:

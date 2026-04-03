@@ -2,14 +2,14 @@
 
 ## The Short Version
 
-When you add a profile interactively, secrets are stored in your system keychain automatically. Omit `--client-secret` (or `--token`) to be prompted with hidden input — this keeps secrets out of shell history and process listings.
+When you add a profile interactively, secrets are stored in your system keychain automatically. You'll be prompted for credentials with hidden input — this keeps secrets out of shell history and process listings.
 
 ```bash
 jamf-cli config add-profile prod \
   --url https://jamf.company.com \
-  --auth-method oauth2 \
-  --client-id abc123
-# You'll be prompted: Client Secret: ********
+  --auth-method oauth2
+# You'll be prompted: Client ID: abc123
+#                     Client Secret: ********
 ```
 
 The config file stores a reference, not the secret:
@@ -27,26 +27,35 @@ The actual values live in macOS Keychain (or Linux `secret-service`).
 
 ## Using Secrets in CI/CD and Containers
 
-On headless systems without a keychain, use `env:` or `file:` prefixes when adding profiles:
+On headless systems without a keychain, there are two approaches:
 
-**CI/CD pipelines** — read from environment variables injected by your CI system:
+**Environment variables** — the simplest path for CI/CD. No config file needed:
 
 ```bash
-jamf-cli config add-profile prod \
-  --url https://jamf.company.com \
-  --auth-method oauth2 \
-  --client-id "env:JAMF_CLIENT_ID" \
-  --client-secret "env:JAMF_CLIENT_SECRET"
+export JAMF_URL="https://jamf.company.com"
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+
+jamf-cli pro computers list --no-input
 ```
 
-**Docker / Kubernetes** — read from mounted secret files:
+**Config file with secret references** — for persistent profiles on headless systems, write the config file directly with `env:` or `file:` prefixed values:
 
-```bash
-jamf-cli config add-profile prod \
-  --url https://jamf.company.com \
-  --auth-method oauth2 \
-  --client-id "file:/run/secrets/jamf-client-id" \
-  --client-secret "file:/run/secrets/jamf-client-secret"
+```yaml
+# CI/CD: reference environment variables
+profiles:
+  ci:
+    url: https://jamf.company.com
+    auth-method: oauth2
+    client-id: env:JAMF_CLIENT_ID
+    client-secret: env:JAMF_CLIENT_SECRET
+
+# Docker/Kubernetes: reference mounted secret files
+  container:
+    url: https://jamf.company.com
+    auth-method: oauth2
+    client-id: file:/run/secrets/jamf-client-id
+    client-secret: file:/run/secrets/jamf-client-secret
 ```
 
 When you use a prefix, the value is stored in config as-is — no keychain involved.
@@ -97,22 +106,11 @@ export JAMF_CLIENT_SECRET=s3cret
 jamf-cli pro computers list
 ```
 
-For automation pipelines, you can also pipe secrets via stdin:
+You can also read a token from a file:
 
 ```bash
-# Token from stdin — invisible to ps
-echo "$TOKEN" | jamf-cli --url https://jamf.company.com \
-  --token-stdin \
-  pro computers list
-
-# Token from a file
 jamf-cli --url https://jamf.company.com \
   --token-file /run/secrets/jamf-token \
-  pro computers list
-
-# Client secret from stdin
-echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
-  --client-secret-stdin \
   pro computers list
 ```
 
@@ -120,11 +118,7 @@ echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
 |--------|-----------|---------------|
 | `JAMF_TOKEN` env var | Environment | Yes |
 | `JAMF_CLIENT_SECRET` env var | Environment | Yes |
-| `--token-stdin` | stdin pipe | Yes |
 | `--token-file <path>` | File on disk | Yes |
-| `--client-secret-stdin` | stdin pipe | Yes |
-
-`--token-stdin` and `--client-secret-stdin` are mutually exclusive since both read from the same stdin stream.
 
 ## Security Notes
 
@@ -132,4 +126,4 @@ echo "$CLIENT_SECRET" | jamf-cli --url https://jamf.company.com \
 - **Keychain failure is fatal** — the CLI won't silently fall back to plaintext storage
 - **Config file permissions** — created with `0600` (owner read/write only) in a `0700` directory
 - **Safe to share config output** — `config show` displays references like `keychain:jamf-cli/prod/client-secret`, not actual values
-- **No secret flags** — the CLI does not accept `--token` or `--client-secret` as flags to prevent accidental exposure in process listings and shell history; use environment variables, config profiles, or stdin alternatives instead
+- **No credential flags or stdin** — the CLI does not accept credentials as flags or via stdin pipes, preventing accidental exposure in process listings and shell history. Use environment variables, config profiles, `--token-file`, or interactive prompts instead

@@ -62,24 +62,11 @@ jamf-cli protect plans list
 | Flag | Description |
 |------|-------------|
 | `--url` | Jamf Protect URL (e.g., `https://tenant.protect.jamfcloud.com`) |
-| `--client-id` | OAuth2 client ID (prompted interactively if omitted) |
-| `--client-secret` | OAuth2 client secret (prompted with hidden input if omitted) |
 | `--profile-name` | Profile name (default: `protect`) |
 
-> **Tip:** Omit `--client-secret` to be prompted with hidden input — this avoids exposing the secret in shell history and process listings.
+Credentials (client ID and client secret) are always collected via interactive prompts with hidden input. This prevents accidental exposure in shell history and process listings.
 
-### Non-interactive setup
-
-```bash
-export JAMFPROTECT_CLIENT_SECRET="your-client-secret"
-
-jamf-cli protect setup \
-  --url https://tenant.protect.jamfcloud.com \
-  --client-id "$PROTECT_CLIENT_ID" \
-  --client-secret "$JAMFPROTECT_CLIENT_SECRET" \
-  --profile-name protect-prod \
-  --no-input
-```
+> **Note:** `protect setup` requires interactive input and cannot be fully automated. For CI/CD environments, use environment variables directly (see below) or create a config profile with `env:` / `file:` secret references.
 
 ### Environment variable authentication
 
@@ -105,27 +92,15 @@ All flags are optional — anything omitted will be prompted interactively.
 |------|-------------|
 | `--url` | Jamf Pro server URL |
 | `--from-file` | File containing one Jamf Pro URL per line (for multi-instance setup) |
-| `--username` | Admin username |
-| `--password` | Admin password (hidden input if omitted) |
 | `--scope` | `read-only`, `standard`, or `full-admin` |
 | `--profile-name` | Profile name (default: `default`; ignored with `--from-file`) |
 | `--rotate-credentials` | Regenerate client credentials for existing integrations |
 
 `--url` and `--from-file` are mutually exclusive.
 
-### Non-interactive setup
+Admin credentials (username and password) are always collected via interactive prompts with hidden input for the password. This prevents accidental exposure in shell history and process listings.
 
-For automation or CI pipelines, pass all flags and add `--no-input`:
-
-```bash
-jamf-cli pro setup \
-  --url https://jamf.company.com \
-  --username admin \
-  --password "$ADMIN_PASSWORD" \
-  --scope standard \
-  --profile-name prod \
-  --no-input
-```
+> **Note:** `pro setup` requires interactive input and cannot be fully automated. For CI/CD environments, use environment variables directly or create a config profile with `env:` / `file:` secret references (see [[Configuration & Profiles]]).
 
 Secrets are stored in the system keychain automatically. On systems without keychain access, use `config add-profile` with `env:` or `file:` references instead.
 
@@ -143,12 +118,10 @@ school3.jamfcloud.com
 ```bash
 jamf-cli pro setup \
   --from-file instances.txt \
-  --username admin \
-  --password "$ADMIN_PASSWORD" \
   --scope standard
 ```
 
-Profiles are auto-named `pro-<subdomain>` (e.g., `pro-school1`, `pro-school2`). Credentials and scope are collected once and reused across all instances. If an instance fails, setup continues with the remaining instances and reports a summary at the end.
+You'll be prompted once for admin credentials, which are reused across all instances. Profiles are auto-named `pro-<subdomain>` (e.g., `pro-school1`, `pro-school2`). If an instance fails, setup continues with the remaining instances and reports a summary at the end.
 
 After setup, switch between instances with `--profile`:
 
@@ -189,9 +162,8 @@ If you already have API credentials (or prefer not to use the wizard), add a pro
 ```bash
 jamf-cli config add-profile prod \
   --url https://jamf.company.com \
-  --auth-method oauth2 \
-  --client-id abc123 \
-  --client-secret "env:JAMF_CLIENT_SECRET"
+  --auth-method oauth2
+# You'll be prompted for client ID and client secret (hidden input)
 ```
 
 See [[Configuration & Profiles]] for full details on auth methods and profile management.
@@ -202,11 +174,10 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 |------|-------------|
 | `--url` | Jamf Pro server URL (required) |
 | `--auth-method` | `token` or `oauth2` (default: `token`) |
-| `--token` | API bearer token (prompted with hidden input if omitted) |
-| `--client-id` | OAuth2 client ID (prompted interactively if omitted) |
-| `--client-secret` | OAuth2 client secret (prompted with hidden input if omitted) |
 
-> **Tip:** Omit `--token` and `--client-secret` to be prompted with hidden input. Use `env:` or `file:` prefixes for CI/CD (e.g., `--client-secret "env:JAMF_CLIENT_SECRET"`) — these are stored as references, not resolved at profile creation time.
+Credentials (token, client ID, client secret) are collected via interactive prompts with hidden input. This prevents accidental exposure in shell history and process listings.
+
+For CI/CD environments where interactive input is not available, use `env:` or `file:` secret references directly in the config file (see [[Secrets & Keychain]]).
 
 ## Validate Your Configuration
 

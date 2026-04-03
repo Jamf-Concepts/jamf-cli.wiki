@@ -61,10 +61,11 @@ Required fields: `client-id`, `client-secret`
 ```bash
 jamf-cli config add-profile prod \
   --url https://jamf.company.com \
-  --auth-method oauth2 \
-  --client-id abc123 \
-  --client-secret "env:JAMF_CLIENT_SECRET"
+  --auth-method oauth2
+# You'll be prompted for client ID and client secret (hidden input)
 ```
+
+For headless/CI environments, write the config file directly with `env:` or `file:` secret references (see [[Secrets & Keychain]]).
 
 Use `pro setup` to create credentials automatically from an admin account.
 
@@ -77,18 +78,20 @@ Required fields: `token`
 ```bash
 jamf-cli config add-profile ci \
   --url https://jamf.company.com \
-  --auth-method token \
-  --token "env:JAMF_TOKEN"
+  --auth-method token
+# You'll be prompted for the bearer token (hidden input)
 ```
+
+For headless/CI environments, write the config file directly with `env:` or `file:` secret references (see [[Secrets & Keychain]]).
 
 ### Jamf Protect Authentication
 
 Jamf Protect only supports OAuth2 client credentials. Create an API client in the Protect console (**Settings > API Clients**), then configure a profile:
 
 ```bash
-# Interactive: omit --client-secret to be prompted with hidden input
 jamf-cli protect setup \
   --url https://tenant.protect.jamfcloud.com
+# You'll be prompted for client ID and client secret (hidden input)
 ```
 
 Or add a profile manually with the `product: protect` field in the config file:
@@ -209,8 +212,6 @@ Override profile settings for one-off use.
 |------|-------------|
 | `--url` | Jamf server URL (or `JAMF_URL` env var) |
 | `--token-file` | Path to file containing API token |
-| `--token-stdin` | Read API token from stdin |
-| `--client-secret-stdin` | Read OAuth2 client secret from stdin |
 | `--tenant-id` | Jamf Pro tenant ID for platform gateway auth (or `JAMF_TENANT_ID` env var) |
 
 Credentials are provided via environment variables (see below) or config profiles — not as flags, to prevent exposure in process listings and shell history.
