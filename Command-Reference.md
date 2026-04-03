@@ -425,6 +425,96 @@ jamf-cli pro overview                                 # Full instance dashboard
 jamf-cli pro overview -o json                         # Machine-readable summary
 ```
 
+### Device Actions
+
+Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file — and include safety gates for destructive operations.
+
+#### Computer actions
+
+```bash
+# Send a blank push to trigger check-in
+jamf-cli pro comp blank-push --serial C02X1234
+
+# Redeploy the Jamf management framework
+jamf-cli pro comp redeploy-framework --serial C02X1234
+
+# Force a Declarative Device Management sync
+jamf-cli pro comp ddm-sync --serial C02X1234
+
+# Renew the MDM profile
+jamf-cli pro comp renew-mdm --serial C02X1234
+
+# Remove the MDM profile (destructive)
+jamf-cli pro comp remove-mdm --serial C02X1234 --yes
+
+# Erase a computer (destructive)
+jamf-cli pro comp erase --serial C02X1234 --yes
+
+# Erase with a Find My PIN (from a JSON body file)
+jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-body.json
+
+# Print the JSON template for erase body
+jamf-cli pro comp erase --scaffold
+```
+
+#### Mobile device actions
+
+```bash
+# Erase a mobile device (destructive)
+jamf-cli pro md erase --serial F4K3SER1AL --yes
+
+# Unmanage a mobile device (destructive)
+jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+```
+
+#### Targeting flags
+
+Exactly one targeting flag is required. They are mutually exclusive.
+
+| Flag | Description |
+|------|-------------|
+| `--serial` | Target a single device by serial number |
+| `--name` | Target a single device by name |
+| `--id` | Target a single device by Jamf Pro ID |
+| `--group` | Target all members of a smart or static group |
+| `--from-file` | Target multiple devices from a file (one serial or ID per line; blank lines and `#` comments ignored) |
+
+#### Bulk targeting
+
+`--group` and `--from-file` enable bulk mode. All resolved devices are listed before execution.
+
+```bash
+# Blank push to all members of a group
+jamf-cli pro comp blank-push --group "All Macs" --yes
+
+# Redeploy framework from a file of serials
+jamf-cli pro comp redeploy-framework --from-file devices.txt --yes
+```
+
+#### Safety gates for destructive bulk operations
+
+Destructive actions (`erase`, `remove-mdm`, `unmanage`) in bulk mode require both `--yes` and `--confirm-destructive`:
+
+```bash
+# This will be blocked — --confirm-destructive is required for bulk erase
+jamf-cli pro comp erase --group "Decommissioned" --yes
+# ERROR: --confirm-destructive is required for bulk destructive operations
+
+# This works
+jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
+
+# Unmanage retired iPads
+jamf-cli pro md unmanage --group "Retired iPads" --yes --confirm-destructive
+```
+
+#### Dry-run
+
+```bash
+# Preview what would happen without executing
+jamf-cli pro comp erase --serial C02X1234 --dry-run
+# → [dry-run] Would erase computer "Neil's MacBook" (serial: C02X1234, id: 42)
+```
+
 ### Multi-Instance Commands
 
 ```bash

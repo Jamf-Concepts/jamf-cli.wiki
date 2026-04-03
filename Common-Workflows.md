@@ -251,7 +251,88 @@ cat building.json | jamf-cli pro buildings apply --yes
 jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings apply
 ```
 
-## 8. Multi-Instance Operations
+## 8. Device Actions
+
+Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
+
+### Single device
+
+```bash
+# Send a blank push to trigger check-in
+jamf-cli pro comp blank-push --serial C02X1234
+
+# Redeploy the Jamf management framework
+jamf-cli pro comp redeploy-framework --name "Neil's MacBook"
+
+# Force a DDM sync
+jamf-cli pro comp ddm-sync --id 42
+
+# Renew MDM profile
+jamf-cli pro comp renew-mdm --serial C02X1234
+
+# Erase a computer (requires --yes)
+jamf-cli pro comp erase --serial C02X1234 --yes
+
+# Unmanage a mobile device (requires --yes)
+jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+```
+
+### Bulk targeting with groups
+
+```bash
+# Blank push to all members of a group
+jamf-cli pro comp blank-push --group "All Macs" --yes
+
+# DDM sync for a group
+jamf-cli pro comp ddm-sync --group "Declarative Devices" --yes
+```
+
+### Bulk targeting from a file
+
+Create a file with one serial number or Jamf Pro ID per line (blank lines and `#` comments are ignored):
+
+```
+# devices.txt
+C02X1234
+C02Y5678
+C02Z9012
+```
+
+```bash
+# Redeploy framework on all listed devices
+jamf-cli pro comp redeploy-framework --from-file devices.txt --yes
+```
+
+### Destructive bulk operations
+
+Destructive actions (`erase`, `remove-mdm`, `unmanage`) in bulk mode require both `--yes` and `--confirm-destructive` to prevent accidents:
+
+```bash
+# Preview first
+jamf-cli pro comp erase --group "Decommissioned" --dry-run
+
+# Execute — both flags required
+jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
+
+# Unmanage retired mobile devices
+jamf-cli pro md unmanage --group "Retired iPads" --yes --confirm-destructive
+```
+
+### Custom erase body
+
+For erase commands that need additional options (e.g., Find My PIN), use `--body-file` or `--scaffold`:
+
+```bash
+# Print the JSON template
+jamf-cli pro comp erase --scaffold
+
+# Erase with a custom body
+jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-opts.json
+```
+
+> **Note:** `--body-file` is not compatible with bulk targeting (`--group` or `--from-file`).
+
+## 9. Multi-Instance Operations
 
 The `multi` command runs any command against multiple profiles in one shot. Profiles can be selected by glob pattern, explicit list, file, or interactively.
 
@@ -304,7 +385,7 @@ diff <(jamf-cli pro scr list -p prod --field name | sort) \
      <(jamf-cli pro scr list -p staging --field name | sort)
 ```
 
-## 9. Scripting Patterns
+## 10. Scripting Patterns
 
 Recommended flags for unattended scripts: `--no-input --no-color -o json`
 
@@ -352,7 +433,7 @@ echo "Computers: $count"
 
 See [[CI/CD & Scripting]] for pipeline-specific patterns.
 
-## 10. Jamf Protect Instance Overview
+## 11. Jamf Protect Instance Overview
 
 ```bash
 # Full instance dashboard: endpoint counts, security config, data forwarding, roles
@@ -362,7 +443,7 @@ jamf-cli protect overview
 jamf-cli protect overview -o json
 ```
 
-## 11. Import Community Analytics and Build a Detection Set
+## 12. Import Community Analytics and Build a Detection Set
 
 The [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository provides community-maintained analytics in YAML format. This walkthrough imports the [OpenClaw agentic AI detections](https://github.com/jamf/jamfprotect/tree/main/custom_analytic_detections/agentic_detections), creates an analytic set for them, and wires them together.
 
@@ -492,7 +573,7 @@ jamf-cli protect analytics import \
   --file jamfprotect/custom_analytic_detections/webapp_created.yaml
 ```
 
-## 12. Export/Import Round-Trip
+## 13. Export/Import Round-Trip
 
 Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files use **names** for all references (not IDs/UUIDs), making them portable across tenants and human-readable for review.
 
@@ -522,7 +603,7 @@ jamf-cli protect analytics import --dir analytics/ -p protect-staging
 
 > **Note:** Plans, analytic sets, and all other resources can be exported from one tenant and applied to another as long as the referenced resources (action configs, exception sets, analytics, etc.) exist by the same name in the target tenant.
 
-## 13. Download Installer Package
+## 14. Download Installer Package
 
 Download the Jamf Protect agent installer and related artifacts for deployment through Jamf Pro or another MDM.
 
@@ -548,7 +629,7 @@ jamf-cli protect downloads root-ca
 jamf-cli protect downloads csr
 ```
 
-## 14. Download Configuration Profiles
+## 15. Download Configuration Profiles
 
 Download plan-specific configuration profiles for MDM deployment.
 
@@ -566,7 +647,7 @@ jamf-cli protect plans config-profile "Default Plan" --no-pppc --no-system-exten
 jamf-cli protect plans config-profile "Default Plan" -O /path/to/deploy.mobileconfig
 ```
 
-## 15. Manage USB Control Rules
+## 16. Manage USB Control Rules
 
 Build and update removable storage control policies from the command line.
 
@@ -596,7 +677,7 @@ jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
 jamf-cli protect rscs export "Corporate USB Policy" > usb-policy.json
 ```
 
-## 16. Manage Exception Sets
+## 17. Manage Exception Sets
 
 Create and modify exception sets to reduce false positives without editing analytics.
 
