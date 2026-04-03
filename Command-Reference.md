@@ -20,6 +20,8 @@ Common commands have short aliases for convenience:
 | `buildings` | `bld` |
 | `categories` | `cat` |
 | `departments` | `dept` |
+| `device` | `dev` |
+| `policy-execute` | `pe` |
 | `config` | `cfg` |
 
 ```bash
@@ -425,6 +427,55 @@ jamf-cli pro overview                                 # Full instance dashboard
 jamf-cli pro overview -o json                         # Machine-readable summary
 ```
 
+### Device Deep-Dive
+
+`pro device` shows a comprehensive, aggregated view of a single device — identity, hardware, OS, security posture, user info, MDM command history, and policy execution logs.
+
+The device can be identified by Jamf Pro ID, serial number, or name. Resolution cascades: ID → serial → name.
+
+```bash
+jamf-cli pro device C02X1234                          # By serial number
+jamf-cli pro device 42                                # By Jamf ID
+jamf-cli pro device "Neil's MacBook"                  # By name
+jamf-cli pro dev C02X1234 -o json                     # JSON output (alias: dev)
+```
+
+MDM and policy history are fetched in parallel. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
+
+### Security Report
+
+`pro report security` generates a fleet security posture report covering FileVault encryption, Gatekeeper, SIP, firewall status, and OS version distribution.
+
+```bash
+jamf-cli pro report security                          # Table output with flagged devices
+jamf-cli pro report security -o json                  # JSON for scripting
+```
+
+Output sections:
+- **Security Summary** — encryption rate, gatekeeper/SIP/firewall compliance percentages
+- **Flagged Devices** — devices with security gaps (missing FileVault, firewall off, etc.)
+- **OS Version Distribution** — count and percentage per OS version
+
+### Policy Execute
+
+`pro policy-execute` triggers a Jamf Pro policy on one or more target devices. The policy can be specified by display name or Jamf ID. Default behavior is dry-run.
+
+```bash
+# Dry-run preview (default)
+jamf-cli pro policy-execute "Update Inventory" --target C02X1234
+
+# Execute on a single device
+jamf-cli pro policy-execute "Update Inventory" --target C02X1234 --yes
+
+# Execute on multiple devices
+jamf-cli pro pe "Deploy Config" --target C02X1234 --target C02X5678 --yes
+
+# Execute on a computer group
+jamf-cli pro pe "Update Inventory" --group "All Macs" --yes
+```
+
+`--target` and `--group` are mutually exclusive. Targets accept device names, serial numbers, or Jamf IDs.
+
 ### Device Actions
 
 Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file — and include safety gates for destructive operations.
@@ -455,6 +506,13 @@ jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-body.json
 
 # Print the JSON template for erase body
 jamf-cli pro comp erase --scaffold
+
+# Lock a computer (Classic API, destructive)
+jamf-cli pro comp lock --serial C02X1234 --yes --confirm-destructive
+
+# Enable/disable Remote Desktop (Classic API)
+jamf-cli pro comp enable-remote-desktop --serial C02X1234 --yes
+jamf-cli pro comp disable-remote-desktop --serial C02X1234 --yes
 ```
 
 #### Mobile device actions
@@ -465,6 +523,15 @@ jamf-cli pro md erase --serial F4K3SER1AL --yes
 
 # Unmanage a mobile device (destructive)
 jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+
+# Restart a mobile device (Classic API)
+jamf-cli pro md restart --serial F4K3SER1AL --yes
+
+# Shut down a mobile device (Classic API)
+jamf-cli pro md shutdown --serial F4K3SER1AL --yes
+
+# Request an inventory update (Classic API)
+jamf-cli pro md update-inventory --serial F4K3SER1AL --yes
 ```
 
 #### Targeting flags

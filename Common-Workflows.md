@@ -255,7 +255,7 @@ jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
 
-### Single device
+### Single device (Modern API)
 
 ```bash
 # Send a blank push to trigger check-in
@@ -275,6 +275,24 @@ jamf-cli pro comp erase --serial C02X1234 --yes
 
 # Unmanage a mobile device (requires --yes)
 jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+```
+
+### Classic API MDM commands
+
+Some operations are only available via the Classic API:
+
+```bash
+# Lock a computer (destructive — requires --confirm-destructive)
+jamf-cli pro comp lock --serial C02X1234 --yes --confirm-destructive
+
+# Enable/disable Remote Desktop
+jamf-cli pro comp enable-remote-desktop --serial C02X1234 --yes
+jamf-cli pro comp disable-remote-desktop --serial C02X1234 --yes
+
+# Mobile device: restart, shutdown, update inventory
+jamf-cli pro md restart --serial F4K3SER1AL --yes
+jamf-cli pro md shutdown --serial F4K3SER1AL --yes
+jamf-cli pro md update-inventory --serial F4K3SER1AL --yes
 ```
 
 ### Bulk targeting with groups
@@ -331,6 +349,40 @@ jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-opts.json
 ```
 
 > **Note:** `--body-file` is not compatible with bulk targeting (`--group` or `--from-file`).
+
+### Device deep-dive
+
+```bash
+# By serial number, Jamf ID, or name
+jamf-cli pro device C02X1234
+jamf-cli pro dev 42
+jamf-cli pro dev "Neil's MacBook" -o json
+```
+
+Shows identity, hardware, OS, security posture (FileVault, SIP, Gatekeeper, firewall), user info, MDM command history, and policy execution logs. Data is fetched in parallel; partial failures appear as stderr warnings.
+
+### Security report
+
+```bash
+# Fleet security posture
+jamf-cli pro report security -o table
+
+# Machine-readable for alerting
+jamf-cli pro report security -o json
+```
+
+### Policy execution
+
+```bash
+# Dry-run preview (default — no changes)
+jamf-cli pro policy-execute "Update Inventory" --target C02X1234
+
+# Execute on a device
+jamf-cli pro pe "Update Inventory" --target C02X1234 --yes
+
+# Execute on a group
+jamf-cli pro pe "Deploy Config" --group "All Macs" --yes
+```
 
 ## 9. Multi-Instance Operations
 
