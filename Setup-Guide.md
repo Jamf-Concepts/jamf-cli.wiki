@@ -104,10 +104,13 @@ All flags are optional — anything omitted will be prompted interactively.
 | Flag | Description |
 |------|-------------|
 | `--url` | Jamf Pro server URL |
+| `--from-file` | File containing one Jamf Pro URL per line (for multi-instance setup) |
 | `--username` | Admin username |
 | `--password` | Admin password (hidden input if omitted) |
 | `--scope` | `read-only`, `standard`, or `full-admin` |
-| `--profile-name` | Profile name (default: `default`) |
+| `--profile-name` | Profile name (default: `default`; ignored with `--from-file`) |
+
+`--url` and `--from-file` are mutually exclusive.
 
 ### Non-interactive setup
 
@@ -125,16 +128,52 @@ jamf-cli pro setup \
 
 Secrets are stored in the system keychain automatically. On systems without keychain access, use `config add-profile` with `env:` or `file:` references instead.
 
+### Multi-instance setup (MSPs)
+
+For environments managing many Jamf Pro instances with shared admin credentials, use `--from-file` with a file containing one URL per line:
+
+```
+# instances.txt
+school1.jamfcloud.com
+school2.jamfcloud.com
+school3.jamfcloud.com
+```
+
+```bash
+jamf-cli pro setup \
+  --from-file instances.txt \
+  --username admin \
+  --password "$ADMIN_PASSWORD" \
+  --scope standard
+```
+
+Profiles are auto-named `pro-<subdomain>` (e.g., `pro-school1`, `pro-school2`). Credentials and scope are collected once and reused across all instances. If an instance fails, setup continues with the remaining instances and reports a summary at the end.
+
+After setup, switch between instances with `--profile`:
+
+```bash
+jamf-cli -p pro-school1 pro overview
+jamf-cli -p pro-school2 pro comp list
+```
+
+### Idempotent setup
+
+`pro setup` is safe to re-run. It checks whether the API role and integration already exist on the instance and updates them in place rather than creating duplicates. Re-running setup also rotates the client credentials (the old credentials are invalidated).
+
+### Team usage
+
+API integrations are named `jamf-cli [<username>]`, so multiple team members can run setup against the same instance without colliding. The API role (`jamf-cli-<scope>`) is shared.
+
 ### What the wizard does
 
 Behind the scenes, `pro setup` performs these steps with the temporary bearer token from your admin credentials:
 
 1. Fetches available API privileges from the Jamf Pro instance
-2. Creates an API role named `jamf-cli-<scope>` with the selected privilege set
-3. Creates an API integration named `jamf-cli` linked to that role
+2. Creates (or updates) an API role named `jamf-cli-<scope>` with the selected privilege set
+3. Creates (or updates) an API integration named `jamf-cli [<username>]` linked to that role
 4. Generates OAuth2 client credentials (client ID + secret)
 5. Stores the client secret in the system keychain (see [[Secrets & Keychain]])
-6. Saves the profile to the config file and sets it as the default
+6. Saves the profile to the config file and sets it as the default (single instance) or auto-names it (multi-instance)
 
 ## Manual Profile Configuration
 
