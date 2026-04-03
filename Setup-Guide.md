@@ -109,6 +109,7 @@ All flags are optional — anything omitted will be prompted interactively.
 | `--password` | Admin password (hidden input if omitted) |
 | `--scope` | `read-only`, `standard`, or `full-admin` |
 | `--profile-name` | Profile name (default: `default`; ignored with `--from-file`) |
+| `--rotate-credentials` | Regenerate client credentials for existing integrations |
 
 `--url` and `--from-file` are mutually exclusive.
 
@@ -158,7 +159,13 @@ jamf-cli -p pro-school2 pro comp list
 
 ### Idempotent setup
 
-`pro setup` is safe to re-run. It checks whether the API role and integration already exist on the instance and updates them in place rather than creating duplicates. Re-running setup also rotates the client credentials (the old credentials are invalidated).
+`pro setup` is safe to re-run. It checks whether the API role and integration already exist on the instance and updates them in place rather than creating duplicates. Existing client credentials are preserved by default so that other processes (CI pipelines, scripts, MJT) using the same integration are not disrupted.
+
+To explicitly regenerate credentials (invalidating the old ones), pass `--rotate-credentials`:
+
+```bash
+jamf-cli pro setup --url https://jamf.company.com --rotate-credentials
+```
 
 ### Team usage
 
@@ -171,7 +178,7 @@ Behind the scenes, `pro setup` performs these steps with the temporary bearer to
 1. Fetches available API privileges from the Jamf Pro instance
 2. Creates (or updates) an API role named `jamf-cli-<scope>` with the selected privilege set
 3. Creates (or updates) an API integration named `jamf-cli [<username>]` linked to that role
-4. Generates OAuth2 client credentials (client ID + secret)
+4. Generates OAuth2 client credentials (client ID + secret) — skipped for existing integrations unless `--rotate-credentials` is passed
 5. Stores the client secret in the system keychain (see [[Secrets & Keychain]])
 6. Saves the profile to the config file and sets it as the default (single instance) or auto-names it (multi-instance)
 
