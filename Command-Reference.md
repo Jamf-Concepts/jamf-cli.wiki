@@ -20,6 +20,11 @@ Common commands have short aliases for convenience:
 | `buildings` | `bld` |
 | `categories` | `cat` |
 | `departments` | `dept` |
+| `group-tools` | `gt` |
+| `api-roles` | `ar` |
+| `api-integrations` | `ai` |
+| `jamf-protects` | `jamf-protect` |
+| `jamf-connects` | `jamf-connect` |
 | `device` | `dev` |
 | `policy-execute` | `pe` |
 | `config` | `cfg` |
@@ -442,19 +447,72 @@ jamf-cli pro dev C02X1234 -o json                     # JSON output (alias: dev)
 
 MDM and policy history are fetched in parallel. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
 
-### Security Report
+### Reports
 
-`pro report security` generates a fleet security posture report covering FileVault encryption, Gatekeeper, SIP, firewall status, and OS version distribution.
+`pro report` has subcommands that aggregate Jamf Pro data into operational summaries. All report commands default to table output.
+
+| Subcommand | Description |
+|------------|-------------|
+| `security` | Fleet security posture: FileVault, Gatekeeper, SIP, firewall, OS distribution |
+| `patch-status` | Patch compliance percentages per title; `--scan-failures` for per-policy failure detail |
+| `device-compliance` | Devices with stale check-ins or outdated OS versions |
+| `inventory-summary` | Hardware model and OS version breakdown |
+| `software-installs` | Installed software version distribution |
+| `ea-results` | Extension attribute results across devices |
+| `policy-status` | Policy execution health: config findings, failure rates, per-device failure counts |
+| `profile-status` | Configuration profile deployment health |
+| `app-status` | Managed app deployment health |
+| `update-status` | Managed software update deployment status, flagging devices in error states |
 
 ```bash
-jamf-cli pro report security                          # Table output with flagged devices
-jamf-cli pro report security -o json                  # JSON for scripting
+# Security posture
+jamf-cli pro report security
+jamf-cli pro report security -o json
+
+# Patch compliance
+jamf-cli pro report patch-status
+jamf-cli pro report patch-status --scan-failures   # include per-policy failure detail
+
+# Policy health (config issues + failure rates)
+jamf-cli pro report policy-status
+
+# Managed software update status
+jamf-cli pro report update-status
+
+# Profile and app deployment health
+jamf-cli pro report profile-status
+jamf-cli pro report app-status
+
+# Fleet compliance and inventory
+jamf-cli pro report device-compliance
+jamf-cli pro report inventory-summary
+jamf-cli pro report software-installs
+jamf-cli pro report ea-results
 ```
 
-Output sections:
-- **Security Summary** — encryption rate, gatekeeper/SIP/firewall compliance percentages
+#### `security` output sections
+
+- **Security Summary** — encryption rate, Gatekeeper/SIP/firewall compliance percentages
 - **Flagged Devices** — devices with security gaps (missing FileVault, firewall off, etc.)
 - **OS Version Distribution** — count and percentage per OS version
+
+#### `patch-status` flags
+
+| Flag | Description |
+|------|-------------|
+| `--scan-failures` | Also fetch patch policy failure counts and device-level failure detail |
+
+#### Report aggregation in `multi` mode
+
+When running report commands via `multi`, output from all instances is **automatically aggregated**: summaries are combined and detail rows from each instance are merged into a single table with a profile column added. Use `--sequential` to see per-instance output instead.
+
+```bash
+# Aggregate patch compliance across all MSP instances
+jamf-cli multi --filter 'pro-*' -- pro report patch-status
+
+# See each instance's output separately
+jamf-cli multi --filter 'pro-*' --sequential -- pro report security
+```
 
 ### Policy Execute
 
@@ -589,7 +647,11 @@ jamf-cli multi pro overview                                  # Interactive profi
 jamf-cli multi --filter 'pro-*' -- pro comp list -o table    # Glob filter
 jamf-cli multi --profiles a,b,c -- pro overview              # Explicit list
 jamf-cli multi --from-file instances.txt -- pro comp list    # From file (names or URLs)
+jamf-cli multi --filter 'pro-*' -- pro report patch-status   # Aggregated report across instances
+jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance output (no aggregation)
 ```
+
+Report commands (`pro report *`) are automatically aggregated when run via `multi`: summaries are combined and detail rows from all instances are merged with a profile column. Use `--sequential` to disable aggregation and see each instance's output in sequence.
 
 ### Utility Commands
 

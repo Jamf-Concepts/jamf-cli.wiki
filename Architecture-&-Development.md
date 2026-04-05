@@ -36,12 +36,13 @@ jamf-cli/
 
 ### Auth Providers (`internal/auth/`)
 
-Two providers implement the `auth.Provider` interface:
+Three providers implement the `auth.Provider` interface:
 
-- **`OAuth2Provider`** — Client credentials flow (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
+- **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
+- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. Used when `--tenant-id` is set.
 - **`TokenProvider`** — Wraps a static bearer token. No refresh logic.
 
-Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
+Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (Platform OAuth2 > OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
 
 ### HTTP Client (`internal/client/`)
 
@@ -85,7 +86,7 @@ The `exitcode.Error` type wraps errors with a specific exit code. The `CodeFrom(
 
 Uses `go-keyring` for cross-platform keychain access. The `Store` interface has `Get`, `Set`, `Delete` methods. Reference format: `keychain:service/profile/field`.
 
-### Overview Command (`internal/commands/overview.go`)
+### Overview Command (`internal/commands/pro_overview.go`)
 
 The `overview` command fetches data from 37 API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
 
@@ -176,16 +177,16 @@ All Protect command files follow the `protect_` prefix convention:
 
 ## Code Generation
 
-Commands for Jamf Pro API resources are auto-generated from OpenAPI specs (modern API) and a YAML manifest (classic API). **Never edit files in `internal/commands/generated/`** — they are overwritten by `make generate`.
+Commands for Jamf Pro API resources are auto-generated from OpenAPI specs (modern API) and a YAML manifest (classic API). **Never edit files in `internal/commands/pro/generated/`** — they are overwritten by `make generate`.
 
 ### Generator pipeline
 
 ```
-specs/*.yaml ──────────────► generator/parser/   ──► internal/commands/generated/*.go
+specs/*.yaml ──────────────► generator/parser/   ──► internal/commands/pro/generated/*.go
                                ParseSpec()            + registry.go
                                Generator.Generate()
 
-specs/classic/resources.yaml ► generator/classic/ ──► internal/commands/generated/classic_*.go
+specs/classic/resources.yaml ► generator/classic/ ──► internal/commands/pro/generated/classic_*.go
                                ParseManifest()        + classic_registry.go
                                Generator.Generate()
 
@@ -266,6 +267,7 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 | `make generate` | Generate CLI commands from OpenAPI specs + Classic manifest (includes `go fmt`) |
 | `make verify-generated` | Regenerate from scratch and verify no diff — same check CI runs |
 | `make sync-specs` | Sync specs from Jamf Pro Server and regenerate |
+| `make site` | Build binary, generate `commands.json`, and serve the GitHub Pages site locally at `:8080` |
 | `make release` | Release with goreleaser |
 | `make release-snapshot` | Test release build (no publish) |
 | `make clean` | Remove build artifacts |
@@ -289,7 +291,7 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 ### Syncing specs for a new Jamf Pro version
 
 1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server`
-2. Review: `git diff --stat -- internal/commands/generated/`
+2. Review: `git diff --stat -- internal/commands/pro/generated/`
 3. Run: `make test`
 
 ### Adding a new Jamf Pro hand-written command

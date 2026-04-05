@@ -412,6 +412,27 @@ The interactive picker supports numbers (`1 3 5`), ranges (`1-5`), `all`, and gl
 
 Profiles are automatically filtered by product type — running a `pro` command only targets Pro profiles, and `protect` only targets Protect profiles.
 
+### Aggregated reports across instances
+
+Report commands (`pro report *`) are automatically aggregated when run via `multi`. Summaries from all instances are combined and detail rows are merged into a single table with a profile column added. This makes it easy to get a fleet-wide view across an entire MSP customer base.
+
+```bash
+# Aggregate patch compliance across all managed instances
+jamf-cli multi --filter 'pro-*' -- pro report patch-status
+
+# Fleet-wide security posture
+jamf-cli multi --filter 'pro-*' -- pro report security
+
+# Policy health across all instances
+jamf-cli multi --filter 'pro-*' -- pro report policy-status
+```
+
+Use `--sequential` to disable aggregation and see each instance's output separately:
+
+```bash
+jamf-cli multi --filter 'pro-*' --sequential -- pro report patch-status
+```
+
 ### Single-profile commands
 
 ```bash
