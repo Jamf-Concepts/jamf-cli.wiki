@@ -8,6 +8,8 @@ jamf-cli pro <resource> <action> [flags]
 
 Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
 
+**Singleton resources** (settings-style objects with a single instance — no `{id}` in the API path) only expose `get` and `update`. Examples: `cache`, `client-check-in`, `self-service-settings`, `jamf-protect`, `reenrollment`. These resources do not have `list`, `apply`, or `delete-by-name`.
+
 ## Aliases
 
 Common commands have short aliases for convenience:
@@ -23,7 +25,6 @@ Common commands have short aliases for convenience:
 | `group-tools` | `gt` |
 | `api-roles` | `ar` |
 | `api-integrations` | `ai` |
-| `jamf-protects` | `jamf-protect` |
 | `jamf-connects` | `jamf-connect` |
 | `device` | `dev` |
 | `policy-execute` | `pe` |
@@ -155,7 +156,7 @@ Read-only fields (like `id`) are automatically excluded. Fields with example val
 
 ## Apply (Upsert)
 
-Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly.
+Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly. Singleton resources do not have `apply` — there is only ever one instance, so upsert by name makes no sense.
 
 ```bash
 # Create or update a building by name (from stdin)

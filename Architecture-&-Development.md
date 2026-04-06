@@ -212,6 +212,10 @@ The generated commands include:
 - `--scaffold` flag on create/update commands (generates JSON template from schema, skipping read-only fields, using example values where available)
 - `Example:` help text for each operation showing common usage patterns (e.g., `--field`, `--scaffold`, `-o yaml`, `jq` piping)
 
+**Singleton detection:** Resources with no `{id}` in any path and a non-paginated GET + PUT on the same path are detected as singletons (settings-style objects). Singletons get a `get` command instead of `list`, use a singular CLI name (no plural suffix), and skip `apply`/`delete-by-name`. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`.
+
+**Multi-family specs:** Some spec files contain multiple independent CRUD families under the same parent path (e.g. `SelfServiceBranding.yaml` has both `/v1/self-service/branding/macos` and `/v1/self-service/branding/ios`, each with their own `/{id}` paths). The generator splits these into one resource per family: `self-service-branding-macos` and `self-service-branding-ios`.
+
 ### Where to make changes
 
 | I want to... | Edit this file |
@@ -219,6 +223,8 @@ The generated commands include:
 | Change behavior of all modern API commands | `generator/parser/generator.go` (`resourceTemplate`) |
 | Change behavior of all classic API commands | `generator/classic/generator.go` (`classicResourceTemplate`) |
 | Change how OpenAPI specs are parsed | `generator/parser/parser.go` |
+| Change singleton detection logic | `generator/parser/parser.go` → `detectSingleton()` |
+| Change multi-family spec splitting | `generator/parser/parser.go` → `splitByPathFamilies()` |
 | Change how classic YAML manifest is parsed | `generator/classic/parser.go` |
 | Add a new resource to the classic API | `specs/classic/resources.yaml` |
 
@@ -242,7 +248,7 @@ Specs are sourced from the `jamf/jss` repository. They are scattered across subd
 The Classic API (`/JSSResource/`) uses a separate manifest-driven generator since there are no OpenAPI specs for these endpoints.
 
 ```
-specs/classic/resources.yaml → generator/classic/ → internal/commands/generated/classic_*.go
+specs/classic/resources.yaml → generator/classic/ → internal/commands/pro/generated/classic_*.go
 ```
 
 The manifest (`specs/classic/resources.yaml`) defines each resource with:
