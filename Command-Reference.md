@@ -37,14 +37,14 @@ jamf-cli pro scr list           # same as: jamf-cli pro scripts list
 
 ## Overview
 
-The `overview` command fetches data from 37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
+The `overview` command fetches data from 34 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
 
 - **Instance Info** -- Server URL, version, health status, SLASA, CSA scopes, active alerts
 - **Inventory Summary** -- Managed/unmanaged computer and mobile device counts
 - **Jamf Pro Features** -- VPP, DEP, cloud deployments, patch management, SSO, SMTP
 - **Enrollment** -- Enrollment settings, DEP instances/tokens/sync, prestages
 - **Client Check-In** -- Frequency, hooks, startup script, local config profiles
-- **Security & MDM** -- LAPS, MDM auto-renewal, certificate expiry, pending/failed commands
+- **Security & MDM** -- LAPS, MDM auto-renewal, certificate expiry
 - **Organization** -- Sites, buildings, departments, categories, groups
 - **Configuration & Deployment** -- Policies, config profiles, packages, scripts, eBooks, patch titles, webhooks
 - **Self Service** -- Install settings, login requirements, notifications
@@ -462,7 +462,7 @@ MDM and policy history are fetched in parallel. Partial failures (e.g., missing 
 | `policy-status` | Policy execution health: config findings, failure rates, per-device failure counts |
 | `profile-status` | Configuration profile deployment health |
 | `app-status` | Managed app deployment health |
-| `update-status` | Managed software update deployment status, flagging devices in error states |
+| `update-status` | Managed software update deployment status and plan state summary; `--scan-failures` for per-device failure detail |
 
 ```bash
 # Security posture
@@ -476,8 +476,14 @@ jamf-cli pro report patch-status --scan-failures   # include per-policy failure 
 # Policy health (config issues + failure rates)
 jamf-cli pro report policy-status
 
-# Managed software update status
+# Managed software update status (fast — summary tables only)
 jamf-cli pro report update-status
+
+# Include per-device failure details (API-expensive)
+jamf-cli pro report update-status --scan-failures
+
+# Cap enrichment to 50 devices/plans (random sample)
+jamf-cli pro report update-status --scan-failures --limit 50
 
 # Profile and app deployment health
 jamf-cli pro report profile-status
@@ -501,6 +507,15 @@ jamf-cli pro report ea-results
 | Flag | Description |
 |------|-------------|
 | `--scan-failures` | Also fetch patch policy failure counts and device-level failure detail |
+
+#### `update-status` flags
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--scan-failures` | false | Enrich error devices and failed plans with inventory details and plan events (API-expensive: fetches full computer and mobile inventory, plus one events call per failed plan) |
+| `--limit` | smart | Max failures to enrich per table. `-1` (default): `max(10%, 100)`; `0`: all; `N`: explicit cap (random sample) |
+
+Without `--scan-failures`, `update-status` returns summary tables only and prints a stderr hint if failures exist.
 
 #### Report aggregation in `multi` mode
 

@@ -38,8 +38,8 @@ jamf-cli pro computers list
 
 | Scope | What it allows |
 |-------|----------------|
-| `read-only` | Read access to all resources |
-| `standard` (default) | Read, create, and update (no deletes) |
+| `read-only` | Read and view access to all resources |
+| `standard` (default) | All operations except delete, flush, dismiss, and remote wipe/lock commands |
 | `full-admin` | All privileges |
 
 ## Jamf Protect Quick Start
