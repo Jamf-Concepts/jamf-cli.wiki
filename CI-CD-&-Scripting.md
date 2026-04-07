@@ -347,6 +347,26 @@ docker run --rm \
 
 In Kubernetes, mount the config as a ConfigMap and the secrets as a Secret volume at `/run/secrets/`.
 
+## JAMF_CLI_ARGS
+
+Set `JAMF_CLI_ARGS` to prepend default flags to every invocation without modifying individual scripts:
+
+```bash
+# Always use quiet, non-interactive mode
+export JAMF_CLI_ARGS='--quiet --no-input'
+
+# Always use a specific profile
+export JAMF_CLI_ARGS='--profile prod'
+
+# Profile names with spaces work — shell quoting is supported
+export JAMF_CLI_ARGS='--profile "My CI Profile"'
+
+# Combine flags
+export JAMF_CLI_ARGS='--no-input --no-color -o json'
+```
+
+`JAMF_CLI_ARGS` is parsed with full shell-quoting support, so values containing spaces are handled correctly. The flags are prepended before any command-line arguments, so per-invocation flags always take precedence.
+
 ## Reliable Machine Output
 
 For parsing output programmatically, combine these flags:

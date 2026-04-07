@@ -170,6 +170,7 @@ All Protect command files follow the `protect_` prefix convention:
 | `protect_users.go` | Users (list, get, apply, delete, export) |
 | `protect_groups.go` | Groups (list, get, apply, delete, export) |
 | `protect_api_clients.go` | API clients (list, get, apply, delete, export) |
+| `protect_auth.go` | Auth utilities (`auth token` — prints a valid access token) |
 | `protect_org.go` | Data forwarding, data retention, downloads, config freeze, connections |
 | `protect_overview.go` | Protect instance overview (parallel API calls) |
 | `protect_setup.go` | Interactive setup wizard |

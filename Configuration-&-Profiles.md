@@ -223,6 +223,7 @@ Credentials are provided via environment variables (see below) or config profile
 | Variable | Description |
 |----------|-------------|
 | `JAMF_PROFILE` | Active profile name (overrides `default-profile`) |
+| `JAMF_CLI_ARGS` | Prepend default flags to every invocation (e.g., `--quiet --no-input`). Supports shell quoting for values with spaces (e.g., `--profile "My CI Profile"`). |
 | `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 

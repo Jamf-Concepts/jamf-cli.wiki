@@ -277,9 +277,7 @@ jamf-cli pro comp erase --serial C02X1234 --yes
 jamf-cli pro md unmanage --serial F4K3SER1AL --yes
 ```
 
-### Classic API MDM commands
-
-Some operations are only available via the Classic API:
+### Additional computer MDM commands
 
 ```bash
 # Lock a computer (destructive — requires --confirm-destructive)
@@ -289,10 +287,35 @@ jamf-cli pro comp lock --serial C02X1234 --yes --confirm-destructive
 jamf-cli pro comp enable-remote-desktop --serial C02X1234 --yes
 jamf-cli pro comp disable-remote-desktop --serial C02X1234 --yes
 
-# Mobile device: restart, shutdown, update inventory
+# Restart or shut down a computer
+jamf-cli pro comp restart --serial C02X1234 --yes
+jamf-cli pro comp shutdown --serial C02X1234 --yes
+
+# Set Recovery Lock (Apple Silicon / T2)
+jamf-cli pro comp set-recovery-lock --serial C02X1234 --yes
+```
+
+### Mobile device MDM commands
+
+```bash
+# Restart, shutdown, update inventory
 jamf-cli pro md restart --serial F4K3SER1AL --yes
 jamf-cli pro md shutdown --serial F4K3SER1AL --yes
-jamf-cli pro md update-inventory --serial F4K3SER1AL --yes
+jamf-cli pro md update-inventory --serial F4K3SER1AL --yes   # Classic API — no modern equivalent
+
+# Lock a device (destructive — requires --confirm-destructive)
+jamf-cli pro md lock --serial F4K3SER1AL --yes --confirm-destructive
+
+# Clear passcode
+jamf-cli pro md clear-passcode --serial F4K3SER1AL --yes
+
+# Enable/disable Lost Mode
+jamf-cli pro md enable-lost-mode --serial F4K3SER1AL --yes
+jamf-cli pro md disable-lost-mode --serial F4K3SER1AL --yes
+jamf-cli pro md play-lost-mode-sound --serial F4K3SER1AL --yes
+
+# Clear restrictions password
+jamf-cli pro md clear-restrictions-password --serial F4K3SER1AL --yes
 ```
 
 ### Bulk targeting with groups

@@ -26,6 +26,7 @@ Common commands have short aliases for convenience:
 | `api-roles` | `ar` |
 | `api-integrations` | `ai` |
 | `jamf-connects` | `jamf-connect` |
+| `jamf-protect` | `jp` |
 | `device` | `dev` |
 | `policy-execute` | `pe` |
 | `config` | `cfg` |
@@ -581,12 +582,21 @@ jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-body.json
 # Print the JSON template for erase body
 jamf-cli pro comp erase --scaffold
 
-# Lock a computer (Classic API, destructive)
+# Lock a computer (destructive)
 jamf-cli pro comp lock --serial C02X1234 --yes --confirm-destructive
 
-# Enable/disable Remote Desktop (Classic API)
+# Enable/disable Remote Desktop
 jamf-cli pro comp enable-remote-desktop --serial C02X1234 --yes
 jamf-cli pro comp disable-remote-desktop --serial C02X1234 --yes
+
+# Restart a computer
+jamf-cli pro comp restart --serial C02X1234 --yes
+
+# Shut down a computer
+jamf-cli pro comp shutdown --serial C02X1234 --yes
+
+# Set or clear the Recovery Lock password (Apple Silicon / T2)
+jamf-cli pro comp set-recovery-lock --serial C02X1234 --yes
 ```
 
 #### Mobile device actions
@@ -598,14 +608,30 @@ jamf-cli pro md erase --serial F4K3SER1AL --yes
 # Unmanage a mobile device (destructive)
 jamf-cli pro md unmanage --serial F4K3SER1AL --yes
 
-# Restart a mobile device (Classic API)
+# Restart a mobile device
 jamf-cli pro md restart --serial F4K3SER1AL --yes
 
-# Shut down a mobile device (Classic API)
+# Shut down a mobile device
 jamf-cli pro md shutdown --serial F4K3SER1AL --yes
 
-# Request an inventory update (Classic API)
+# Request an inventory update (Classic API — no modern equivalent)
 jamf-cli pro md update-inventory --serial F4K3SER1AL --yes
+
+# Lock a mobile device (destructive)
+jamf-cli pro md lock --serial F4K3SER1AL --yes --confirm-destructive
+
+# Clear the passcode
+jamf-cli pro md clear-passcode --serial F4K3SER1AL --yes
+
+# Enable/disable Lost Mode
+jamf-cli pro md enable-lost-mode --serial F4K3SER1AL --yes
+jamf-cli pro md disable-lost-mode --serial F4K3SER1AL --yes
+
+# Play the Lost Mode sound
+jamf-cli pro md play-lost-mode-sound --serial F4K3SER1AL --yes
+
+# Clear the restrictions password
+jamf-cli pro md clear-restrictions-password --serial F4K3SER1AL --yes
 ```
 
 #### Targeting flags
@@ -668,6 +694,162 @@ jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance outp
 ```
 
 Report commands (`pro report *`) are automatically aggregated when run via `multi`: summaries are combined and detail rows from all instances are merged with a profile column. Use `--sequential` to disable aggregation and see each instance's output in sequence.
+
+### Backup
+
+`pro backup` exports all configuration objects from a Jamf Pro instance to a local directory. Each object is saved as an individual YAML or JSON file. Server-generated fields (IDs, timestamps) are stripped by default for clean version-control diffs. Partial failures are tolerated — failed objects are recorded in `_failures.yaml` and the backup continues.
+
+```bash
+# Export all resources to a directory
+jamf-cli pro backup --output ./jamf-backup
+
+# Export as JSON instead of YAML
+jamf-cli pro backup --output ./jamf-backup --format json
+
+# Export a subset of resources
+jamf-cli pro backup --output ./jamf-backup --resources policies,scripts
+
+# Retain server-generated IDs in output
+jamf-cli pro backup --output ./jamf-backup --include-ids
+
+# Control concurrency (default: 10)
+jamf-cli pro backup --output ./jamf-backup --concurrency 5
+```
+
+#### Backup flags
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--output` | (required) | Destination directory |
+| `--format` | `yaml` | Output format: `yaml` or `json` |
+| `--resources` | (all) | Comma-separated resource filter (e.g., `policies,scripts`) |
+| `--include-ids` | false | Retain server-generated IDs in output |
+| `--concurrency` | `10` | Max parallel API requests |
+
+### Diff
+
+`diff` compares configuration objects between two sources. Each source can be a config profile name (live instance) or a local backup directory.
+
+```bash
+# Compare two live instances
+jamf-cli diff --source staging --target production
+
+# Compare a backup to a live instance
+jamf-cli diff --source ./backup-2026-01 --target production
+
+# Compare two backup directories
+jamf-cli diff --source ./old-backup --target ./new-backup
+
+# Filter to specific resource types
+jamf-cli diff --source staging --target production --resources policies,scripts
+```
+
+Output shows `added`, `removed`, and `modified` resources. Modified entries include the field name, old value, and new value.
+
+> **Note:** `diff` does not require auth when both sources are local backup directories. When either source is a profile name, auth resolves normally.
+
+#### Diff flags
+
+| Flag | Description |
+|------|-------------|
+| `--source` | Source: config profile name or backup directory path (required) |
+| `--target` | Target: config profile name or backup directory path (required) |
+| `--resources` | Comma-separated resource filter (e.g., `policies,scripts`) |
+
+### Bulk
+
+`pro bulk` performs bulk mutations across policies, computer groups, and MDM commands. Default behavior is dry-run — no changes are made unless `--yes` is provided.
+
+#### Enable/disable policies
+
+```bash
+# Preview which policies match the filter
+jamf-cli pro bulk enable-policies --category Security
+
+# Enable matching policies
+jamf-cli pro bulk enable-policies --category Security --yes
+
+# Disable policies matching a name pattern
+jamf-cli pro bulk disable-policies --name "Legacy*" --yes
+
+# Filter by scope group
+jamf-cli pro bulk disable-policies --scope-group "Test Machines" --yes
+```
+
+#### Add/remove from groups
+
+```bash
+# Add a list of computers to a group (dry-run)
+jamf-cli pro bulk add-to-group --group "All Macs" --from-file serials.txt
+
+# Execute
+jamf-cli pro bulk add-to-group --group "All Macs" --from-file serials.txt --yes
+
+# Remove from a group
+jamf-cli pro bulk remove-from-group --group "Test Macs" --from-file serials.txt --yes
+```
+
+#### Send MDM command to a group
+
+```bash
+# Preview — no changes
+jamf-cli pro bulk send-command --command BlankPush --group "All Macs"
+
+# Execute
+jamf-cli pro bulk send-command --command BlankPush --group "All Macs" --yes
+
+# Destructive command (requires --confirm-destructive)
+jamf-cli pro bulk send-command --command EraseDevice --group "Decommissioned" --yes --confirm-destructive
+```
+
+### Upload Commands
+
+Files can be uploaded directly to Jamf Pro using the `upload` subcommand on the relevant resource.
+
+#### Package upload
+
+```bash
+# Upload a package file
+jamf-cli pro packages upload --file /path/to/app.pkg
+
+# Upload with a custom display name
+jamf-cli pro packages upload --file /path/to/app.pkg --name "My App 1.2"
+
+# Upload to a specific category
+jamf-cli pro packages upload --file /path/to/app.pkg --category-id 5
+
+# Replace existing package with the same name (skip confirmation)
+jamf-cli pro packages upload --file /path/to/app.pkg --yes
+```
+
+#### Script upload
+
+```bash
+# Upload a script file
+jamf-cli pro scripts upload --file /path/to/myscript.sh
+
+# Upload with a custom name and execution priority
+jamf-cli pro scripts upload --file /path/to/myscript.sh --name "Deploy Agent" --priority BEFORE
+
+# Replace existing script with the same name
+jamf-cli pro scripts upload --file /path/to/myscript.sh --yes
+```
+
+#### Configuration profile upload
+
+```bash
+# Upload a macOS configuration profile (.mobileconfig)
+jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig
+
+# Upload a mobile device configuration profile
+jamf-cli pro classic-mobile-config-profiles upload --file /path/to/profile.mobileconfig
+
+# Upload with a custom name (defaults to filename without extension)
+jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig --name "Wi-Fi Settings"
+
+# Replace existing profile with the same name
+jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig --yes
+```
 
 ### Utility Commands
 
@@ -1198,6 +1380,15 @@ Identity provider connections are read-only.
 # List all identity provider connections
 jamf-cli protect connections list
 ```
+
+### Auth Utilities
+
+```bash
+# Print a valid Jamf Protect access token (auto-refreshes if expired)
+jamf-cli protect auth token
+```
+
+Useful for debugging API calls with `curl` or feeding a token into another tool without managing the OAuth2 flow yourself.
 
 ### The `apply` Pattern
 
