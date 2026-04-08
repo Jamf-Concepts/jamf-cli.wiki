@@ -337,6 +337,33 @@ jamf-cli pro bld delete-by-name "Old Office" --yes
 jamf-cli pro cat delete-by-name "Unused Category" --yes
 ```
 
+### Classic API Output Formats
+
+Classic API commands (`classic-*`) return raw XML by default — the native wire format. Use `-o` to convert:
+
+| Format | Description |
+|--------|-------------|
+| (none) / `-o xml` | Pretty-printed XML (default for Classic API) |
+| `-o raw` | Exact bytes from the API — no processing |
+| `-o json` | XML converted to JSON |
+| `-o table` | Tabular view of selected fields |
+
+```bash
+# Default: pretty-printed XML
+jamf-cli pro classic-policies get 100
+
+# Force JSON output
+jamf-cli pro classic-policies get 100 -o json
+
+# Raw bytes — useful for piping to another tool
+jamf-cli pro classic-policies get 100 -o raw > policy.xml
+
+# Table view of the list
+jamf-cli pro classic-policies list -o table
+```
+
+> **Note:** Modern API commands (`computers`, `scripts`, `buildings`, etc.) always return JSON by default. The XML formats apply only to Classic API commands.
+
 ### Policies (Classic API)
 
 ```bash
@@ -365,6 +392,34 @@ jamf-cli pro classic-macos-config-profiles get 22     # Get by ID
 jamf-cli pro classic-packages list -o table           # List all packages
 jamf-cli pro classic-packages get 50                  # Get package by ID
 jamf-cli pro classic-packages get-by-name "Firefox"   # Get by name
+```
+
+### Accounts (Classic API)
+
+List and manage Jamf Pro local accounts and groups via the Classic API.
+
+```bash
+# List all local user accounts
+jamf-cli pro classic-account-users list
+
+# Get a specific user account by ID
+jamf-cli pro classic-account-users get 10
+
+# List all local groups
+jamf-cli pro classic-account-groups list
+
+# Get a specific group by ID
+jamf-cli pro classic-account-groups get 5
+```
+
+### Patch Reports (Classic API)
+
+```bash
+# List patch reports
+jamf-cli pro classic-patch-reports list
+
+# Get a specific patch report by ID
+jamf-cli pro classic-patch-reports get 3
 ```
 
 ### Scope Management
@@ -597,6 +652,18 @@ jamf-cli pro comp shutdown --serial C02X1234 --yes
 
 # Set or clear the Recovery Lock password (Apple Silicon / T2)
 jamf-cli pro comp set-recovery-lock --serial C02X1234 --yes
+
+# Flush failed MDM commands (safe default — does not affect pending commands)
+jamf-cli pro comp flush-commands --serial C02X1234 --yes
+
+# Flush both pending and failed commands
+jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+
+# Flush failed commands from all members of a group
+jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+
+# Preview without executing
+jamf-cli pro comp flush-commands --serial C02X1234 --dry-run
 ```
 
 #### Mobile device actions
@@ -632,6 +699,18 @@ jamf-cli pro md play-lost-mode-sound --serial F4K3SER1AL --yes
 
 # Clear the restrictions password
 jamf-cli pro md clear-restrictions-password --serial F4K3SER1AL --yes
+
+# Flush failed MDM commands (safe default — does not affect pending commands)
+jamf-cli pro md flush-commands --serial F4GH5678 --yes
+
+# Flush both pending and failed commands
+jamf-cli pro md flush-commands --serial F4GH5678 --status both --yes
+
+# Flush failed commands from all members of a group
+jamf-cli pro md flush-commands --group "Problem iPads" --yes
+
+# Preview without executing
+jamf-cli pro md flush-commands --serial F4GH5678 --dry-run
 ```
 
 #### Targeting flags
@@ -680,6 +759,43 @@ jamf-cli pro md unmanage --group "Retired iPads" --yes --confirm-destructive
 # Preview what would happen without executing
 jamf-cli pro comp erase --serial C02X1234 --dry-run
 # → [dry-run] Would erase computer "Neil's MacBook" (serial: C02X1234, id: 42)
+```
+
+#### Flush MDM Command Queue
+
+`flush-commands` removes pending and/or failed MDM commands from a device's queue. Available on both `computers` and `mobile-devices`.
+
+| Flag | Description |
+|------|-------------|
+| `--status` | Commands to flush: `failed` (default), `pending`, or `both` |
+| `--yes` | Skip confirmation prompt (required when `--no-input` is set) |
+| `-n`, `--dry-run` | Preview without executing |
+
+Targeting accepts `--serial`, `--name`, `--id`, or `--group`. `--from-file` is not supported — flush targets one device or one group per call.
+
+`--status failed` (the default) is the safe option: it removes stuck commands without discarding commands that have not yet been attempted. Only use `pending` or `both` when you intend to clear the entire queue.
+
+Group flush requires `--yes` — no interactive prompt is offered because the blast radius is too high.
+
+```bash
+# Flush failed commands from a computer (safe default)
+jamf-cli pro comp flush-commands --serial C02X1234 --yes
+
+# Flush both pending and failed from one computer
+jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+
+# Flush failed commands from all members of a group
+jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+
+# Same pattern for mobile devices
+jamf-cli pro md flush-commands --serial F4GH5678 --yes
+jamf-cli pro md flush-commands --group "Problem iPads" --yes
+```
+
+In CI/CD (`--no-input`), `--yes` is always required:
+
+```bash
+jamf-cli pro comp flush-commands --serial C02X1234 --no-input --yes
 ```
 
 ### Multi-Instance Commands

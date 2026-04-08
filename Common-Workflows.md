@@ -318,6 +318,35 @@ jamf-cli pro md play-lost-mode-sound --serial F4K3SER1AL --yes
 jamf-cli pro md clear-restrictions-password --serial F4K3SER1AL --yes
 ```
 
+### Flush MDM command queue
+
+When devices have stuck or failed MDM commands, `flush-commands` clears them without a device wipe.
+
+```bash
+# Flush failed commands from a computer (safe default)
+jamf-cli pro comp flush-commands --serial C02X1234 --yes
+
+# Flush failed commands from a mobile device
+jamf-cli pro md flush-commands --serial F4GH5678 --yes
+
+# Flush both pending and failed (clears entire queue — use with care)
+jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+
+# Flush failed commands from an entire group (one API call)
+jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+jamf-cli pro md flush-commands --group "Problem iPads" --yes
+
+# Dry-run to preview what would be flushed
+jamf-cli pro comp flush-commands --serial C02X1234 --dry-run
+```
+
+The `--status` flag controls which commands are removed:
+- `failed` (default) — removes only failed commands, leaves pending commands untouched
+- `pending` — removes pending commands that have not yet been delivered
+- `both` — clears the entire queue
+
+> **Tip:** Use `failed` in routine maintenance. Only use `pending` or `both` when you explicitly want to cancel queued-but-not-yet-delivered commands.
+
 ### Bulk targeting with groups
 
 ```bash

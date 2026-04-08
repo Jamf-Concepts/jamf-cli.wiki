@@ -54,7 +54,7 @@ profiles:
 
 #### `oauth2` — Client Credentials (recommended)
 
-Uses the OAuth2 client credentials flow (`POST /api/oauth/token`). Tokens are cached in memory and proactively refreshed 10 seconds before expiry.
+Uses the OAuth2 client credentials flow (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until they expire. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are also persisted so repeated CLI calls land on the same load balancer node. Both caches are cleared automatically when you run `pro setup --rotate-credentials`.
 
 Required fields: `client-id`, `client-secret`
 
