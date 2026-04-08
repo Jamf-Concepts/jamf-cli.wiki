@@ -76,18 +76,28 @@ profiles:
 
 ### Installation
 
-**Binary download (recommended)** — no Go toolchain required, faster startup:
+**`setup-jamf-cli` action (recommended)** — one-line install, handles platform detection, checksum verification, and PATH setup automatically:
 
 ```yaml
-      - name: Install jamf-cli
-        run: |
-          ASSET="jamf-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
-              | jq -r '.tag_name' | sed 's/^v//'
-          )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamf-cli /usr/local/bin/
+- uses: Jamf-Concepts/setup-jamf-cli@v1
 ```
+
+Available inputs:
+
+| Input | Description | Default |
+|-------|-------------|---------|
+| `version` | Version to install (`1.5.0`, `v1.5.0`, or `latest`) | `latest` |
+| `token` | GitHub token used to resolve the latest version | `${{ github.token }}` |
+| `no-color` | Set `NO_COLOR=1` for all subsequent steps | `false` |
+| `extra-args` | Default flags prepended via `JAMF_CLI_ARGS` (e.g. `--quiet --no-input`) | `''` |
+
+Available outputs:
+
+| Output | Description |
+|--------|-------------|
+| `version` | Installed version without `v` prefix |
+
+Supports `ubuntu-latest` and `macos-latest`. Windows runners are not supported.
 
 **From source** — requires Go, useful when you need a specific unreleased commit:
 
@@ -112,14 +122,10 @@ jobs:
   report:
     runs-on: ubuntu-latest
     steps:
-      - name: Install jamf-cli
-        run: |
-          ASSET="jamf-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
-              | jq -r '.tag_name' | sed 's/^v//'
-          )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamf-cli /usr/local/bin/
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          no-color: 'true'
+          extra-args: '--quiet --no-input'
 
       - name: Export inventory
         env:
@@ -127,8 +133,8 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
-          jamf-cli pro comp list --all --no-input -o csv --out-file computers.csv
-          jamf-cli pro md list --all --no-input -o csv --out-file mobile-devices.csv
+          jamf-cli pro comp list --all -o csv --out-file computers.csv
+          jamf-cli pro md list --all -o csv --out-file mobile-devices.csv
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -139,9 +145,13 @@ jobs:
             mobile-devices.csv
 ```
 
+> **Note:** When `extra-args: '--quiet --no-input'` is set, those flags are prepended to every `jamf-cli` call in subsequent steps via `JAMF_CLI_ARGS` — you don't need to repeat them on each command.
+
 ### Health check on deploy
 
 ```yaml
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+
       - name: Verify Jamf Pro health
         env:
           JAMF_URL: ${{ secrets.JAMF_URL }}
@@ -169,14 +179,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install jamf-cli
-        run: |
-          ASSET="jamf-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
-              | jq -r '.tag_name' | sed 's/^v//'
-          )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamf-cli /usr/local/bin/
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          no-color: 'true'
+          extra-args: '--quiet --no-input'
 
       - name: Apply buildings
         env:
@@ -185,7 +191,7 @@ jobs:
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
           for f in jamf-pro/buildings/*.json; do
-            jamf-cli pro buildings apply --from-file "$f" --yes --no-input
+            jamf-cli pro buildings apply --from-file "$f" --yes
           done
 
       - name: Apply categories
@@ -195,7 +201,7 @@ jobs:
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
           for f in jamf-pro/categories/*.json; do
-            jamf-cli pro categories apply --from-file "$f" --yes --no-input
+            jamf-cli pro categories apply --from-file "$f" --yes
           done
 ```
 
@@ -216,14 +222,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install jamf-cli
-        run: |
-          ASSET="jamf-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
-              | jq -r '.tag_name' | sed 's/^v//'
-          )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamf-cli /usr/local/bin/
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          no-color: 'true'
 
       - name: Import analytics
         env:
@@ -247,14 +248,10 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Install jamf-cli
-        run: |
-          ASSET="jamf-cli_$(
-            curl -sL https://api.github.com/repos/Jamf-Concepts/jamf-cli/releases/latest \
-              | jq -r '.tag_name' | sed 's/^v//'
-          )_linux_amd64.tar.gz"
-          curl -sL "https://github.com/Jamf-Concepts/jamf-cli/releases/latest/download/${ASSET}" | tar xz
-          sudo mv jamf-cli /usr/local/bin/
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          no-color: 'true'
+          extra-args: '--no-input'
 
       - name: Export Protect configuration
         env:
@@ -263,17 +260,34 @@ jobs:
           JAMFPROTECT_CLIENT_SECRET: ${{ secrets.JAMFPROTECT_CLIENT_SECRET }}
         run: |
           mkdir -p backup
-          jamf-cli protect plans list --no-input -o json > backup/plans.json
-          jamf-cli protect analytics list --no-input -o json > backup/analytics.json
-          jamf-cli protect as list --no-input -o json > backup/analytic-sets.json
-          jamf-cli protect es list --no-input -o json > backup/exception-sets.json
-          jamf-cli protect rscs list --no-input -o json > backup/usb-control-sets.json
+          jamf-cli protect plans list -o json > backup/plans.json
+          jamf-cli protect analytics list -o json > backup/analytics.json
+          jamf-cli protect as list -o json > backup/analytic-sets.json
+          jamf-cli protect es list -o json > backup/exception-sets.json
+          jamf-cli protect rscs list -o json > backup/usb-control-sets.json
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: protect-backup
           path: backup/
+```
+
+### Pin to a specific version
+
+```yaml
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          version: 'v1.5.0'
+```
+
+### Capture the installed version
+
+```yaml
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        id: setup
+
+      - run: echo "Installed jamf-cli ${{ steps.setup.outputs.version }}"
 ```
 
 ## Docker
