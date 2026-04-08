@@ -39,7 +39,7 @@ jamf-cli pro scr list           # same as: jamf-cli pro scripts list
 
 ## Overview
 
-The `overview` command fetches data from 34 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
+The `overview` command fetches data from ~34 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
 
 - **Instance Info** -- Server URL, version, health status, SLASA, CSA scopes, active alerts
 - **Inventory Summary** -- Managed/unmanaged computer and mobile device counts

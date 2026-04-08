@@ -181,31 +181,14 @@ For CI/CD environments where interactive input is not available, use `env:` or `
 
 ## Validate Your Configuration
 
-```bash
-# Check config file structure and secret resolution
-jamf-cli config validate
+Run `config validate` to verify the config file structure, secret resolution, and optionally test server reachability:
 
-# Also test server reachability
+```bash
+jamf-cli config validate
 jamf-cli config validate --connectivity
 ```
 
-Example output:
-
-```
-Config file: /Users/admin/.config/jamf-cli/config.yaml
-  ✓ File exists
-  ✓ Valid YAML
-  ✓ Default output format: table
-  ✓ Default profile: prod
-
-Profile "prod":
-  ✓ URL: https://jamf.company.com
-  ✓ Auth method: oauth2
-  ✓ client-id resolvable
-  ✓ client-secret resolvable
-
-✓ All checks passed.
-```
+See [[Configuration & Profiles#Validate]] for example output and profile management commands.
 
 ## Config File Location
 

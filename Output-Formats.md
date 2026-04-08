@@ -1,6 +1,8 @@
 # Output Formats
 
-Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`. The global default is `json`. To default to table output, add `default-output: table` to your config file.
+Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`. The global default is `json`. Classic API commands (`classic-*`) default to `xml` when no `-o` flag is set. To default to table output for all commands, add `default-output: table` to your config file.
+
+Available formats: `table`, `json`, `csv`, `yaml`, `plain`, `xml`, `raw`.
 
 ## Table
 
@@ -154,6 +156,40 @@ jamf-cli pro buildings list --field id | wc -l
 ```
 
 `--field` works with both array responses (`[{"id":1}, ...]`) and single objects (`{"id":1, "name":"HQ"}`). If the field doesn't exist on an object, that object is silently skipped. Non-JSON responses return an error.
+
+## XML
+
+Classic API commands (`classic-*`) return pretty-printed XML by default — the native wire format for these endpoints. You can also request XML explicitly:
+
+```bash
+# Default for Classic API — pretty-printed XML
+jamf-cli pro classic-policies get 100
+
+# Equivalent explicit form
+jamf-cli pro classic-policies get 100 -o xml
+
+# Convert to JSON instead
+jamf-cli pro classic-policies get 100 -o json
+
+# Table view
+jamf-cli pro classic-policies list -o table
+```
+
+> **Note:** XML output is only available on Classic API commands. Modern API commands (`computers`, `scripts`, `buildings`, etc.) always return JSON by default.
+
+## Raw
+
+`-o raw` outputs exact bytes from the API — no pretty-printing, no conversion. Useful when you need the wire response verbatim:
+
+```bash
+# Write exact API response to file
+jamf-cli pro classic-policies get 100 -o raw > policy.xml
+
+# Pipe to xmllint or another tool
+jamf-cli pro classic-policies get 100 -o raw | xmllint --format -
+```
+
+Unlike `-o xml`, raw output is not reformatted — the indentation and line breaks are whatever the server returned.
 
 ## Spinner Animation
 

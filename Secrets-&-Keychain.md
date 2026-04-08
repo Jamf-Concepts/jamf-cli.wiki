@@ -97,28 +97,20 @@ Profile "prod" removed.
 
 ## One-Off Commands Without a Profile
 
-For quick one-off commands without a saved profile, use environment variables:
+For quick one-off commands without a saved profile, use environment variables or `--token-file`. See [[CI/CD & Scripting#Authentication in CI]] for the full env var reference and CI pipeline examples.
 
 ```bash
+# Quick one-off with env vars
 export JAMF_URL=https://jamf.company.com
 export JAMF_CLIENT_ID=abc123
 export JAMF_CLIENT_SECRET=s3cret
 jamf-cli pro computers list
-```
 
-You can also read a token from a file:
-
-```bash
+# Token from a file
 jamf-cli --url https://jamf.company.com \
   --token-file /run/secrets/jamf-token \
   pro computers list
 ```
-
-| Method | Reads from | Process-safe? |
-|--------|-----------|---------------|
-| `JAMF_TOKEN` env var | Environment | Yes |
-| `JAMF_CLIENT_SECRET` env var | Environment | Yes |
-| `--token-file <path>` | File on disk | Yes |
 
 ## Security Notes
 

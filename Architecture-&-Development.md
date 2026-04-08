@@ -16,9 +16,10 @@ jamf-cli/
 │   ├── config/               # Config file loading, secret resolution
 │   ├── exitcode/             # Exit code constants and error types
 │   ├── keychain/             # macOS Keychain integration
-│   ├── output/               # Output formatters (table, JSON, CSV, YAML, plain)
+│   ├── output/               # Output formatters (table, JSON, CSV, YAML, XML, plain)
 │   ├── protect/              # Protect helpers (Resolver, PrintOne, PrintList)
 │   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient)
+│   ├── resolve/              # Device name-to-ID resolution (shared by device actions + flush)
 │   └── spinner/              # Terminal spinner animation
 ├── generator/                # Code generator (see generator/README.md)
 │   ├── parser/               # Modern API generator (OpenAPI → commands)
@@ -38,9 +39,9 @@ jamf-cli/
 
 Three providers implement the `auth.Provider` interface:
 
-- **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Caches tokens in memory and proactively refreshes 10 seconds before expiry. Thread-safe.
-- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. Used when `--tenant-id` is set.
-- **`TokenProvider`** — Wraps a static bearer token. No refresh logic.
+- **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/token-<hash>` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until expiry. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are persisted alongside the token so repeated CLI calls land on the same load balancer node. Both caches are keyed by a SHA-256 hash of the URL + client ID and cleared automatically on `pro setup --rotate-credentials`. Thread-safe.
+- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Uses the same disk token and cookie caches as `OAuth2Provider`. Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. Used when `--tenant-id` is set.
+- **`TokenProvider`** — Wraps a static bearer token. No refresh or caching logic.
 
 Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (Platform OAuth2 > OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
 
@@ -88,7 +89,7 @@ Uses `go-keyring` for cross-platform keychain access. The `Store` interface has 
 
 ### Overview Command (`internal/commands/pro_overview.go`)
 
-The `overview` command fetches data from 37 API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
+The `overview` command fetches data from ~34 API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
 
 - **`fetchPaginatedCount()`** — Modern API paginated endpoints (reads `totalCount` from page 1)
 - **`fetchArrayCount()`** — Modern API array endpoints (counts JSON array elements)
@@ -253,9 +254,12 @@ specs/classic/resources.yaml → generator/classic/ → internal/commands/pro/ge
 ```
 
 The manifest (`specs/classic/resources.yaml`) defines each resource with:
-- **path** — the JSSResource endpoint path
-- **actions** — which CRUD operations to generate (defaults: list, get, get-by-name, create, update, delete)
-- **wrapper key** — the JSON envelope key for Classic API responses (e.g., `{"policies": [...]}`)
+- **`path`** — the JSSResource endpoint path
+- **`cli_name`** — the CLI command name (e.g., `classic-policies`)
+- **`operations`** — which CRUD operations to generate. Omitting this field uses the defaults (`list`, `get`, `get-by-name`, `create`, `update`, `delete`). Setting `operations: []` explicitly generates no CRUD commands (useful for resources with only extra lookups).
+- **`id_path`** — overrides the URL path segment between the resource base path and the numeric ID (default: `"id"`). Used for resources where the API uses a different path structure (e.g., `accounts/groupid/{id}` instead of `accounts/id/{id}`).
+- **`lookups`** — extra lookup paths (e.g., get-by-name via `/name/{name}`)
+- **`wrapper_key`** — the JSON envelope key for list responses (e.g., `{"policies": [...]}`)
 
 The Classic generator produces commands under the `classic-` prefix and handles the Classic API's JSON envelope format (response unwrapping). Commands are registered via `RegisterClassicCommands()` in `root.go`.
 

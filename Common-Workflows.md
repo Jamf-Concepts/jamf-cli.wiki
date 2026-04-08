@@ -166,27 +166,18 @@ done
 
 ## 6. Apply (Upsert) — Create or Replace by Name
 
-The `apply` command is a name-based upsert. It creates the resource if it doesn't exist, or replaces it if it does (with confirmation). This is the recommended way to manage resources as code.
+`apply` is a name-based upsert — creates the resource if it doesn't exist, replaces it (with confirmation) if it does. For flag details and collision handling see [[Command Reference#Apply (Upsert)]].
 
 ```bash
-# Apply a building — creates if new, replaces if existing
+# Apply from stdin or file — creates or replaces by name
 echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
-
-# Apply from a file
 jamf-cli pro buildings apply --from-file building.json --yes
-
-# Dry-run to see what would happen
-jamf-cli pro buildings apply --from-file building.json --dry-run
-# → [dry-run] Would create building "HQ"
-# → [dry-run] Would replace building "HQ" (id: 42)
 
 # Classic API — same pattern with XML
 cat policy.xml | jamf-cli pro classic-policies apply --yes
 
-# Round-trip: export, modify, re-apply
-jamf-cli pro buildings get-by-name "HQ" -o json \
-  | jq '.city = "San Francisco"' \
-  | jamf-cli pro buildings apply --yes
+# Dry-run to preview without executing
+jamf-cli pro buildings apply --from-file building.json --dry-run
 ```
 
 ### Ensure categories exist (idempotent)
@@ -198,30 +189,30 @@ for name in "Security" "Productivity" "Development" "Utilities"; do
 done
 ```
 
-### Delete by name
-
-Use `delete-by-name` to remove resources without looking up IDs first:
+### Round-trip: modify and re-apply
 
 ```bash
-# Delete a building by name
-jamf-cli pro buildings delete-by-name "Old Office" --yes
+# Export, modify a field, re-apply
+jamf-cli pro buildings get-by-name "HQ" -o json \
+  | jq '.city = "San Francisco"' \
+  | jamf-cli pro buildings apply --yes
 
-# Classic API
-jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
+# Clone with a new name
+jamf-cli pro buildings get 1 -o json \
+  | jq '.name = "Branch Office Copy"' \
+  | jamf-cli pro buildings apply
 
-# Dry-run first
-jamf-cli pro classic-printers delete-by-name "Broken Printer" --dry-run
-# → [dry-run] Would delete printer "Broken Printer" (id: 7)
+# Sync a resource from prod to staging
+jamf-cli pro buildings get-by-name "HQ" -p prod -o json \
+  | jamf-cli pro buildings apply -p staging --yes
 ```
 
-### Sync resources across environments
+### Delete by name
 
 ```bash
-# Export from prod, apply to staging
-for name in $(jamf-cli pro buildings list -p prod --field name --no-input); do
-  jamf-cli pro buildings get-by-name "$name" -p prod -o json \
-    | jamf-cli pro buildings apply -p staging --yes
-done
+jamf-cli pro buildings delete-by-name "Old Office" --yes
+jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
+jamf-cli pro classic-printers delete-by-name "Broken Printer" --dry-run
 ```
 
 ## 7. Bulk Operations
@@ -515,48 +506,18 @@ diff <(jamf-cli pro scr list -p prod --field name | sort) \
 Recommended flags for unattended scripts: `--no-input --no-color -o json`
 
 ```bash
-# Exit code checking — capture rc immediately after the command
+# Exit code checking
 jamf-cli pro comp list -p prod -o json --no-input > /dev/null 2>&1
 rc=$?
-if [ $rc -eq 0 ]; then
-  echo "OK"
-elif [ $rc -eq 3 ]; then
-  echo "Auth failed — check credentials"
-elif [ $rc -eq 4 ]; then
-  echo "Not found"
-else
-  echo "Error (exit code $rc)"
-fi
+case $rc in
+  0) echo "OK" ;;
+  3) echo "Auth failed — check credentials" ;;
+  4) echo "Not found" ;;
+  *) echo "Error (exit code $rc)" ;;
+esac
 ```
 
-See [[Error Handling & Exit Codes]] for the full exit code table (0=success, 1=general, 2=usage, 3=auth, 4=not found, 5=permission denied, 6=rate limited).
-
-### Script template
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-# Recommended: non-interactive, no ANSI, JSON output
-export NO_COLOR=1
-CLI="jamf-cli pro --no-input -o json"
-PROFILE="${JAMF_PROFILE:-prod}"
-
-fetch() {
-  local result
-  if ! result=$($CLI -p "$PROFILE" "$@" 2>/dev/null); then
-    echo "FAIL: jamf-cli $*" >&2
-    return 1
-  fi
-  echo "$result"
-}
-
-# Example: count computers
-count=$(fetch comp list | jq length)
-echo "Computers: $count"
-```
-
-See [[CI/CD & Scripting]] for pipeline-specific patterns.
+See [[Error Handling & Exit Codes]] for the full exit code table and [[CI/CD & Scripting]] for script templates, GitHub Actions examples, and Docker patterns.
 
 ## 11. Jamf Protect Instance Overview
 
