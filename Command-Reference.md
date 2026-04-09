@@ -28,7 +28,6 @@ Common commands have short aliases for convenience:
 | `jamf-connects` | `jamf-connect` |
 | `jamf-protect` | `jp` |
 | `device` | `dev` |
-| `policy-execute` | `pe` |
 | `config` | `cfg` |
 
 ```bash
@@ -39,17 +38,15 @@ jamf-cli pro scr list           # same as: jamf-cli pro scripts list
 
 ## Overview
 
-The `overview` command fetches data from ~34 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
+The `overview` command fetches data from ~37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
 
-- **Instance Info** -- Server URL, version, health status, SLASA, CSA scopes, active alerts
-- **Inventory Summary** -- Managed/unmanaged computer and mobile device counts
-- **Jamf Pro Features** -- VPP, DEP, cloud deployments, patch management, SSO, SMTP
-- **Enrollment** -- Enrollment settings, DEP instances/tokens/sync, prestages
-- **Client Check-In** -- Frequency, hooks, startup script, local config profiles
-- **Security & MDM** -- LAPS, MDM auto-renewal, certificate expiry
-- **Organization** -- Sites, buildings, departments, categories, groups
-- **Configuration & Deployment** -- Policies, config profiles, packages, scripts, eBooks, patch titles, webhooks
-- **Self Service** -- Install settings, login requirements, notifications
+- **Health & Alerts** -- Active alerts, server health, SLASA/CSA scopes
+- **Instance** -- Server URL, Jamf Pro version
+- **Fleet** -- Managed/unmanaged computer and mobile device counts, check-in frequency
+- **Enrollment & Certificates** -- ADE instances with per-instance token expiry, VPP locations with per-location token expiry, APNs certificate status, MDM auto-renewal, DEP sync status, prestages
+- **Configuration** -- Policies, config profiles, packages, scripts, patch titles, App Installers, eBooks, webhooks
+- **Organization** -- Sites, buildings, departments, categories, computer smart/static groups, mobile smart/static groups, static user groups
+- **Features** -- SSO (SAML + Admin), volume purchasing, DEP, cloud deployments, patch management, SMTP
 
 ```bash
 jamf-cli pro overview              # table format
@@ -242,6 +239,56 @@ jamf-cli pro classic-printers delete-by-name "Old Printer" --yes
 | `-n`, `--dry-run` | Resolve name and preview, but don't delete |
 
 Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
+
+## Patch (JSON Merge Patch)
+
+Resources with a PATCH endpoint get a `patch` subcommand that uses JSON Merge Patch semantics (RFC 7386): specify only the fields you want to change, omit everything else. To clear a field, set it to `null`.
+
+```bash
+# Update a single field by ID
+jamf-cli pro buildings patch 42 --set streetAddress1="1 Infinite Loop"
+
+# Update multiple fields at once
+jamf-cli pro comp patch 101 --set general.managed=true --set general.assetTag=CORP-101
+
+# Patch from a JSON file (pure merge-patch body)
+jamf-cli pro scripts patch 15 --from-file changes.json
+
+# Preview patchable fields for a resource
+jamf-cli pro buildings patch --scaffold
+
+# Look up by name instead of ID (no ID argument needed)
+jamf-cli pro buildings patch --name "HQ" --set city="Cupertino"
+
+# Per-resource lookup fields — computers and mobile devices also accept --serial and --udid
+jamf-cli pro comp patch --serial C02X1234 --set general.managed=false
+jamf-cli pro md patch --serial F4K3SER1AL --set general.assetTag=ASSET-001
+```
+
+### How JSON Merge Patch works
+
+Only the keys you send are touched. The API leaves all other fields unchanged. Sending `null` for a key clears that field.
+
+```bash
+# Only changes the city — all other fields remain
+echo '{"city":"San Francisco"}' | jamf-cli pro buildings patch 42 --from-file /dev/stdin
+
+# Clear the streetAddress2 field
+jamf-cli pro buildings patch 42 --set streetAddress2=null
+```
+
+### Patch flags
+
+| Flag | Description |
+|------|-------------|
+| `--set key=value` | Set a scalar field using dot-notation (repeatable) |
+| `--from-file` | Path to a JSON merge-patch file |
+| `--scaffold` | Print a template showing all patchable fields |
+| `--name` | Look up resource by name (instead of positional ID) |
+| `--serial` | Look up by serial number (computers and mobile devices) |
+| `--udid` | Look up by UDID (computers and mobile devices) |
+
+Shell completion for `--set` is baked in — tab-complete to see the available dot-notation field paths for each resource.
 
 ## Dry-Run Mode
 
@@ -586,26 +633,6 @@ jamf-cli multi --filter 'pro-*' -- pro report patch-status
 jamf-cli multi --filter 'pro-*' --sequential -- pro report security
 ```
 
-### Policy Execute
-
-`pro policy-execute` triggers a Jamf Pro policy on one or more target devices. The policy can be specified by display name or Jamf ID. Default behavior is dry-run.
-
-```bash
-# Dry-run preview (default)
-jamf-cli pro policy-execute "Update Inventory" --target C02X1234
-
-# Execute on a single device
-jamf-cli pro policy-execute "Update Inventory" --target C02X1234 --yes
-
-# Execute on multiple devices
-jamf-cli pro pe "Deploy Config" --target C02X1234 --target C02X5678 --yes
-
-# Execute on a computer group
-jamf-cli pro pe "Update Inventory" --group "All Macs" --yes
-```
-
-`--target` and `--group` are mutually exclusive. Targets accept device names, serial numbers, or Jamf IDs.
-
 ### Device Actions
 
 Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file — and include safety gates for destructive operations.
@@ -878,6 +905,8 @@ Output shows `added`, `removed`, and `modified` resources. Modified entries incl
 
 #### Enable/disable policies
 
+Filters are combined with AND logic. Within a repeatable flag, values use OR logic.
+
 ```bash
 # Preview which policies match the filter
 jamf-cli pro bulk enable-policies --category Security
@@ -886,11 +915,39 @@ jamf-cli pro bulk enable-policies --category Security
 jamf-cli pro bulk enable-policies --category Security --yes
 
 # Disable policies matching a name pattern
-jamf-cli pro bulk disable-policies --name "Legacy*" --yes
+jamf-cli pro bulk disable-policies --name-pattern "Legacy*" --yes
 
-# Filter by scope group
+# Filter by target scope (group, building, department, or all-computers)
 jamf-cli pro bulk disable-policies --scope-group "Test Machines" --yes
+jamf-cli pro bulk disable-policies --scope-building "London" --yes
+jamf-cli pro bulk disable-policies --scope-department "IT" --yes
+jamf-cli pro bulk enable-policies --all-computers --yes
+
+# Filter by limitation or exclusion scope
+jamf-cli pro bulk enable-policies --limit-network-segment "Corporate" --yes
+jamf-cli pro bulk disable-policies --exclude-group "Dev Macs" --yes
+
+# Combine filters — AND logic (must match all)
+jamf-cli pro bulk disable-policies \
+  --category "Legacy" \
+  --scope-group "Test Machines" \
+  --exclude-group "Exclude Always" \
+  --yes
 ```
+
+##### Scope filter flags
+
+| Flag | Section | Description |
+|------|---------|-------------|
+| `--scope-group` | Target | Computer group in targets (repeatable) |
+| `--scope-building` | Target | Building in targets (repeatable) |
+| `--scope-department` | Target | Department in targets (repeatable) |
+| `--all-computers` | Target | Scoped to all computers |
+| `--limit-network-segment` | Limitations | Network segment in limitations (repeatable) |
+| `--limit-user-group` | Limitations | User group in limitations (repeatable) |
+| `--exclude-group` | Exclusions | Computer group in exclusions (repeatable) |
+| `--exclude-building` | Exclusions | Building in exclusions (repeatable) |
+| `--exclude-department` | Exclusions | Department in exclusions (repeatable) |
 
 #### Add/remove from groups
 
@@ -983,7 +1040,26 @@ Resources that have no modern API equivalent are available via the Classic API (
 
 Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`), `get-by-name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
 
-Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, and administration. Run `jamf-cli commands -o table` to see the full list.
+Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, removable MAC addresses, and administration. Run `jamf-cli commands -o table` to see the full list.
+
+### Removable MAC Addresses (Classic API)
+
+```bash
+# List all removable MAC address entries
+jamf-cli pro classic-removable-mac-addresses list
+
+# Get a specific entry by ID
+jamf-cli pro classic-removable-mac-addresses get 1
+
+# Get by name
+jamf-cli pro classic-removable-mac-addresses get-by-name "Corporate Dock"
+
+# Create or update by name
+cat entry.xml | jamf-cli pro classic-removable-mac-addresses apply --yes
+
+# Delete by name
+jamf-cli pro classic-removable-mac-addresses delete-by-name "Old Dock" --yes
+```
 
 ## Jamf Protect Commands
 

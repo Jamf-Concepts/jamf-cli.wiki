@@ -1,6 +1,6 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro and Jamf Protect, giving admins direct access to 130+ Jamf Pro API endpoints and full Jamf Protect configuration management from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro and Jamf Protect, giving admins direct access to 140+ Jamf Pro API endpoints and full Jamf Protect configuration management from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
