@@ -42,6 +42,8 @@ jamf-cli pro computers list
 | `standard` (default) | All operations except delete, flush, dismiss, and remote wipe/lock commands |
 | `full-admin` | All privileges |
 
+> **SSO or no local accounts?** If your Jamf Pro instance uses SSO and local admin accounts are disabled, `pro setup` won't work — it requires a local username and password to bootstrap credentials. See [SSO / No local accounts](#sso--no-local-accounts) below for the manual path.
+
 ## Jamf Protect Quick Start
 
 Jamf Protect uses OAuth2 client credentials that you create in the Jamf Protect console. Navigate to **Settings > API Clients** in your Protect tenant to generate a client ID and secret before running this command.
@@ -178,6 +180,39 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 Credentials (token, client ID, client secret) are collected via interactive prompts with hidden input. This prevents accidental exposure in shell history and process listings.
 
 For CI/CD environments where interactive input is not available, use `env:` or `file:` secret references directly in the config file (see [[Secrets & Keychain]]).
+
+### SSO / No local accounts
+
+If your Jamf Pro instance uses SSO and local admin accounts are disabled or unavailable, `pro setup` won't work — it requires a local username and password to bootstrap credentials. The solution is the same pattern Jamf Protect uses: create an API client manually in the Jamf Pro console, then configure the CLI with those credentials.
+
+**Step 1 — Create an API role**
+
+1. In Jamf Pro, go to **Settings > System > API roles and clients**
+2. Click **New** under the **API Roles** tab
+3. Give it a name (e.g., `jamf-cli`)
+4. Assign the privileges you need — refer to the [scope options](#scope-options) above for a guide to what each level covers
+5. Save
+
+**Step 2 — Create an API client**
+
+1. Still in **Settings > System > API roles and clients**, select the **API Clients** tab
+2. Click **New**
+3. Give it a display name (e.g., `jamf-cli`)
+4. Assign it to the API role you just created
+5. Set an appropriate access token lifetime
+6. Save, then click **Generate Client Secret**
+7. Copy both the **Client ID** and **Client Secret** — the secret is only shown once
+
+**Step 3 — Configure the CLI**
+
+```bash
+jamf-cli config add-profile prod \
+  --url https://jamf.company.com \
+  --auth-method oauth2
+# You'll be prompted for client ID and client secret (hidden input)
+```
+
+Once saved, the profile works exactly like one created by `pro setup`. Run `jamf-cli config validate --connectivity` to confirm authentication is working.
 
 ## Validate Your Configuration
 
