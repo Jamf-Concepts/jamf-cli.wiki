@@ -150,7 +150,7 @@ profiles:
     client-secret: keychain:jamf-cli/protect/client-secret
 ```
 
-The Protect SDK manages token lifecycle internally — tokens are obtained and refreshed automatically.
+The Protect SDK manages token lifecycle internally — tokens are obtained, cached to disk, and refreshed automatically. Cached tokens are reused across invocations until they expire, so repeated CLI calls don't re-authenticate each time.
 
 ## Profile Management
 

@@ -576,7 +576,7 @@ jamf-cli pro device "Neil's MacBook"                  # By name
 jamf-cli pro dev C02X1234 -o json                     # JSON output (alias: dev)
 ```
 
-MDM and policy history are fetched in parallel. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
+MDM and policy history are fetched in parallel. When platform gateway auth is active, additional sections are included: blueprint assignments, compliance benchmark status, and DDM declaration state for the device. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
 
 ### Reports
 
