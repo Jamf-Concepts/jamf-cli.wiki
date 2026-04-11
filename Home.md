@@ -1,6 +1,6 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro and Jamf Protect, giving admins direct access to 140+ Jamf Pro API endpoints and full Jamf Protect configuration management from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, and Jamf Protect, giving admins direct access to 140+ Jamf Pro API endpoints, Platform API resources (blueprints, compliance benchmarks, DDM reports), and full Jamf Protect configuration management from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
@@ -22,8 +22,14 @@ jamf-cli pro comp list
 # Export your fleet to CSV
 jamf-cli pro comp list -o csv --out-file fleet.csv
 
-# Get a specific computer by ID
-jamf-cli pro comp get 42
+# Get a specific computer by name
+jamf-cli pro comp get --name "Neil's MacBook"
+
+# List blueprints (Platform API)
+jamf-cli pro blueprints list
+
+# Check compliance benchmark stats
+jamf-cli pro compliance-benchmarks stats "CIS macOS 15"
 
 # List Jamf Protect plans
 jamf-cli protect plans list
@@ -39,6 +45,8 @@ jamf-cli protect downloads installer
 
 New to jamf-cli? Start with the **[[Setup Guide]]** to go from zero to your first command.
 
+For Jamf Pro, **platform gateway setup is the recommended path** — it routes all Pro API traffic through the Jamf Platform Gateway and unlocks additional Platform API commands (blueprints, compliance benchmarks, DDM reports, and more).
+
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
 ## Contents
@@ -48,7 +56,7 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 
 ### Usage
 - **[[Output Formats]]** — Table, JSON, CSV, YAML, plain; status indicators, relative timestamps
-- **[[Command Reference]]** — Full command catalog for Jamf Pro and Jamf Protect, aliases, pagination, dry-run mode
+- **[[Command Reference]]** — Full command catalog for Jamf Pro, Platform API, and Jamf Protect; aliases, pagination, dry-run mode
 - **[[Common Workflows]]** — Daily fleet checks, inventory exports, analytics management, bulk operations, scripting patterns
 
 ### Configuration
@@ -58,4 +66,4 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 ### Reference
 - **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, structured JSON errors, retry logic
 - **[[CI/CD & Scripting]]** — Non-interactive mode, GitHub Actions examples, Docker usage
-- **[[Architecture & Development]]** — Project structure, code generation, Protect SDK architecture, contributing
+- **[[Architecture & Development]]** — Project structure, code generation, Platform SDK, Protect SDK, contributing

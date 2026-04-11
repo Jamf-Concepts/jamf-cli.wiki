@@ -193,7 +193,7 @@ done
 
 ```bash
 # Export, modify a field, re-apply
-jamf-cli pro buildings get-by-name "HQ" -o json \
+jamf-cli pro buildings get --name "HQ" -o json \
   | jq '.city = "San Francisco"' \
   | jamf-cli pro buildings apply --yes
 
@@ -203,16 +203,16 @@ jamf-cli pro buildings get 1 -o json \
   | jamf-cli pro buildings apply
 
 # Sync a resource from prod to staging
-jamf-cli pro buildings get-by-name "HQ" -p prod -o json \
+jamf-cli pro buildings get --name "HQ" -p prod -o json \
   | jamf-cli pro buildings apply -p staging --yes
 ```
 
 ### Delete by name
 
 ```bash
-jamf-cli pro buildings delete-by-name "Old Office" --yes
-jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
-jamf-cli pro classic-printers delete-by-name "Broken Printer" --dry-run
+jamf-cli pro buildings delete --name "Old Office" --yes
+jamf-cli pro classic-policies delete --name "Legacy Policy" --yes
+jamf-cli pro classic-printers delete --name "Broken Printer" --dry-run
 ```
 
 ## 7. Patch Individual Fields
@@ -256,7 +256,7 @@ jamf-cli pro scr list --field id | while read id; do
 done
 
 # Or delete by name — no ID lookup needed
-jamf-cli pro scr delete-by-name "Old Script" --yes
+jamf-cli pro scr delete --name "Old Script" --yes
 
 # Scaffold a building JSON template, edit it, then create
 jamf-cli pro buildings create --scaffold > building.json
@@ -805,4 +805,98 @@ jamf-cli protect es remove-exception "Developer Tools" \
 
 # Export for backup
 jamf-cli protect es export "Developer Tools" > dev-exceptions.json
+```
+
+## 19. Platform API: Blueprint Management (Beta)
+
+Requires platform gateway authentication. See [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]].
+
+```bash
+# List all blueprints
+jamf-cli pro bp list
+
+# Create a blueprint from a JSON file
+jamf-cli pro bp apply --from-file blueprint.json
+
+# Generate a scaffold template, edit, then create
+jamf-cli pro bp apply --scaffold > blueprint.json
+# ... edit blueprint.json ...
+jamf-cli pro bp apply --from-file blueprint.json
+
+# Deploy a blueprint to its target groups
+jamf-cli pro bp deploy "macOS Standard"
+
+# Check deployment status
+jamf-cli pro bp report "macOS Standard"
+
+# Undeploy (remove from devices)
+jamf-cli pro bp undeploy "macOS Standard"
+
+# Clone a blueprint for testing
+jamf-cli pro bp clone "macOS Standard" "macOS Standard - Staging"
+
+# Export / import round-trip
+jamf-cli pro bp export "macOS Standard" -o yaml > bp.yaml
+# ... edit, transfer to another tenant ...
+jamf-cli pro bp apply --from-file bp.yaml --yes
+```
+
+## 20. Platform API: Compliance Benchmarks (Beta)
+
+Manage mSCP compliance benchmarks — create from baselines, monitor compliance, and drill into per-device results.
+
+```bash
+# List available mSCP baselines (starting points)
+jamf-cli pro cb baselines
+
+# Create a benchmark from a baseline
+jamf-cli pro cb apply --from-file benchmark.json
+
+# Show per-rule compliance stats
+jamf-cli pro cb stats "CIS macOS 15"
+
+# Drill into device results for a specific rule
+jamf-cli pro cb device-results "CIS macOS 15" rule-id-here
+
+# Overall compliance percentage
+jamf-cli pro cb compliance "CIS macOS 15"
+```
+
+## 21. Platform API: DDM Declaration Reports (Beta)
+
+Check Declarative Device Management deployment status across your fleet.
+
+```bash
+# Declaration report for a specific device
+jamf-cli pro ddm device C02X1234
+
+# List all devices reporting a specific declaration
+jamf-cli pro ddm declaration "com.apple.configuration.passcode"
+
+# Show only devices with failures and error reasons
+jamf-cli pro ddm errors "com.apple.configuration.passcode"
+```
+
+## 22. Platform Reports and Audit (Beta)
+
+Aggregate Platform API data into operational reports. These work alongside existing Pro reports and aggregate automatically in `multi` mode.
+
+```bash
+# Blueprint deployment overview
+jamf-cli pro report blueprint-status
+
+# Compliance rule breakdown
+jamf-cli pro report compliance-rules "CIS macOS 15"
+
+# Non-compliant devices
+jamf-cli pro report compliance-devices "CIS macOS 15"
+
+# DDM declaration health
+jamf-cli pro report ddm-status
+
+# Full audit with platform checks
+jamf-cli pro audit
+
+# Only platform checks
+jamf-cli pro audit --checks platform
 ```

@@ -26,9 +26,27 @@ jamf-cli pro scr delete 42 --no-input --yes
 
 ## Authentication in CI
 
-### Environment variables (Jamf Pro)
+### Environment variables (Jamf Platform Gateway — recommended)
 
-The simplest approach. Set these in your CI secrets:
+The platform gateway enables both Pro API and Platform API commands. Set `JAMF_TENANT_ID` to activate platform auth:
+
+```bash
+export JAMF_URL="https://us.apigw.jamf.com"
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+export JAMF_TENANT_ID="your-tenant-id"
+
+# Pro API commands work through the gateway
+jamf-cli pro comp list --no-input -o json
+
+# Platform API commands are also available
+jamf-cli pro bp list --no-input -o json
+jamf-cli pro ddm device C02X1234 --no-input -o json
+```
+
+### Environment variables (Jamf Pro — direct instance)
+
+For on-premises instances or when platform gateway credentials are not available:
 
 ```bash
 export JAMF_URL="https://jamf.company.com"
@@ -146,6 +164,44 @@ jobs:
 ```
 
 > **Note:** When `extra-args: '--quiet --no-input'` is set, those flags are prepended to every `jamf-cli` call in subsequent steps via `JAMF_CLI_ARGS` — you don't need to repeat them on each command.
+
+### Platform API example (blueprints + compliance)
+
+```yaml
+name: Platform Compliance Check
+on:
+  schedule:
+    - cron: '0 9 * * 1'  # Monday 9 AM
+
+jobs:
+  compliance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Jamf-Concepts/setup-jamf-cli@v1
+        with:
+          no-color: 'true'
+          extra-args: '--quiet --no-input'
+
+      - name: Check compliance and blueprint status
+        env:
+          JAMF_URL: ${{ secrets.JAMF_GATEWAY_URL }}
+          JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
+          JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
+          JAMF_TENANT_ID: ${{ secrets.JAMF_TENANT_ID }}
+        run: |
+          jamf-cli pro report blueprint-status -o json > blueprint-status.json
+          jamf-cli pro report ddm-status -o json > ddm-status.json
+          jamf-cli pro audit --checks platform -o json > audit.json
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-reports
+          path: |
+            blueprint-status.json
+            ddm-status.json
+            audit.json
+```
 
 ### Health check on deploy
 

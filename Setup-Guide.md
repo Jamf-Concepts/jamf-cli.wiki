@@ -20,9 +20,50 @@ Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Conce
 go install github.com/Jamf-Concepts/jamf-cli/cmd/jamf-cli@latest
 ```
 
-## Jamf Pro Quick Start
+## Jamf Pro Quick Start — Platform Gateway (Recommended)
 
-The setup wizard is the fastest path. It uses your Jamf Pro admin credentials to create a dedicated API integration with OAuth2 client credentials, then saves everything as a config profile. Your admin password is **not stored**.
+For **Jamf Cloud** instances, the **platform gateway** is the recommended setup path. A single profile routes all Pro API traffic through the Jamf Platform Gateway and unlocks additional **Platform API commands** — blueprints, compliance benchmarks, device groups, and DDM reports.
+
+> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+
+**Step 1 — Create API client credentials** in the [Jamf Account portal](https://account.jamf.com). See the [Getting started with Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) guide for instructions.
+
+**Step 2 — Run the setup wizard:**
+
+```bash
+jamf-cli platform setup
+```
+
+You'll be guided through:
+1. **Profile name** (default: `platform`)
+2. **Region** — US, EU, APAC, or a custom gateway URL
+3. **Tenant ID** — from the Jamf Account portal
+4. **Client ID and Client Secret** — hidden input, stored in the system keychain
+
+The wizard validates credentials against the gateway before saving. Once complete:
+
+```bash
+# Pro API commands work through the gateway
+jamf-cli pro computers list
+jamf-cli pro comp get --name "Neil's MacBook"
+
+# Platform API commands are now available
+jamf-cli pro blueprints list
+jamf-cli pro compliance-benchmarks list
+jamf-cli pro ddm-reports device C02X1234
+```
+
+### Platform setup flags
+
+| Flag | Description |
+|------|-------------|
+| `--profile-name` | Profile name (default: `platform`) |
+
+Credentials (client ID and client secret) are always collected via interactive prompts with hidden input. `platform setup` requires interactive input and cannot be fully automated. For CI/CD environments, use environment variables directly (see [[Configuration & Profiles#Environment Variables]]).
+
+## Jamf Pro Quick Start — Direct Instance
+
+For **on-premises** instances, or Jamf Cloud instances where platform gateway credentials are not available, use `pro setup`. This uses your Jamf Pro admin credentials to create a dedicated API integration with OAuth2 client credentials directly on the instance. Your admin password is **not stored**.
 
 ```bash
 jamf-cli pro setup --url https://jamf.company.com
@@ -33,6 +74,8 @@ You'll be prompted for your admin username, password (hidden input), and a privi
 ```bash
 jamf-cli pro computers list
 ```
+
+> **Note:** Direct instance profiles do not have access to Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports). To use those, set up a platform gateway profile.
 
 ### Scope options
 
@@ -162,6 +205,14 @@ Behind the scenes, `pro setup` performs these steps with the temporary bearer to
 If you already have API credentials (or prefer not to use the wizard), add a profile directly:
 
 ```bash
+# Platform gateway profile (recommended — enables both Pro API and Platform API)
+jamf-cli config add-profile prod \
+  --url https://us.apigw.jamf.com \
+  --auth-method platform \
+  --tenant-id your-tenant-id
+# You'll be prompted for client ID and client secret (hidden input)
+
+# Direct instance profile (Pro API only)
 jamf-cli config add-profile prod \
   --url https://jamf.company.com \
   --auth-method oauth2
@@ -174,8 +225,9 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 
 | Flag | Description |
 |------|-------------|
-| `--url` | Jamf Pro server URL (required) |
-| `--auth-method` | `token` or `oauth2` (default: `token`) |
+| `--url` | Server URL — gateway URL for platform auth, instance URL for oauth2/token (required) |
+| `--auth-method` | `platform`, `oauth2`, or `token` (default: `token`) |
+| `--tenant-id` | Jamf tenant ID (required for `platform` auth method) |
 
 Credentials (token, client ID, client secret) are collected via interactive prompts with hidden input. This prevents accidental exposure in shell history and process listings.
 

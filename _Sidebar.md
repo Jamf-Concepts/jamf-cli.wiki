@@ -19,4 +19,5 @@
 
 **Products**
 - Jamf Pro — `jamf-cli pro`
+- Jamf Platform API (Beta) — `jamf-cli pro` (platform commands)
 - Jamf Protect — `jamf-cli protect`

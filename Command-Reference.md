@@ -8,7 +8,7 @@ jamf-cli pro <resource> <action> [flags]
 
 Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
 
-**Singleton resources** (settings-style objects with a single instance — no `{id}` in the API path) only expose `get` and `update`. Examples: `cache`, `client-check-in`, `self-service-settings`, `jamf-protect`, `reenrollment`. These resources do not have `list`, `apply`, or `delete-by-name`.
+**Singleton resources** (settings-style objects with a single instance — no `{id}` in the API path) only expose `get` and `update`. Examples: `cache`, `client-check-in`, `self-service-settings`, `jamf-protect`, `reenrollment`. These resources do not have `list`, `apply`, or `--name` lookup.
 
 ## Aliases
 
@@ -29,6 +29,11 @@ Common commands have short aliases for convenience:
 | `jamf-protect` | `jp` |
 | `device` | `dev` |
 | `config` | `cfg` |
+| `blueprints` | `bp` |
+| `compliance-benchmarks` | `cb` |
+| `platform-devices` | `pdev` |
+| `platform-device-groups` | `pdg` |
+| `ddm-reports` | `ddm` |
 
 ```bash
 jamf-cli pro comp list          # same as: jamf-cli pro computers list
@@ -38,10 +43,10 @@ jamf-cli pro scr list           # same as: jamf-cli pro scripts list
 
 ## Overview
 
-The `overview` command fetches data from ~37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance:
+The `overview` command fetches data from ~37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. When platform gateway auth is active, it also includes Platform API data.
 
 - **Health & Alerts** -- Active alerts, server health, SLASA/CSA scopes
-- **Instance** -- Server URL, Jamf Pro version
+- **Instance** -- Server URL, Jamf Pro version, gateway URL (platform auth)
 - **Fleet** -- Managed/unmanaged computer and mobile device counts, check-in frequency
 - **Enrollment & Certificates** -- ADE instances with per-instance token expiry, VPP locations with per-location token expiry, APNs certificate status, MDM auto-renewal, DEP sync status, prestages
 - **Configuration** -- Policies, config profiles, packages, scripts, patch titles, App Installers, eBooks, webhooks
@@ -205,40 +210,49 @@ The `--yes` flag only skips the replacement confirmation, not collision resoluti
 
 ```bash
 # Export, modify, and re-apply
-jamf-cli pro buildings get-by-name "HQ" -o json | jq '.city = "Cupertino"' | jamf-cli pro buildings apply --yes
+jamf-cli pro buildings get --name "HQ" -o json | jq '.city = "Cupertino"' | jamf-cli pro buildings apply --yes
 
 # Clone a resource with a new name
-jamf-cli pro departments get-by-name "Engineering" -o json | jq '.name = "Engineering - EMEA"' | jamf-cli pro departments apply
+jamf-cli pro departments get --name "Engineering" -o json | jq '.name = "Engineering - EMEA"' | jamf-cli pro departments apply
 ```
 
-## Delete by Name
+## Name Lookup on get / update / delete
 
-Resources that support `delete` and name-based lookup have a `delete-by-name` command. It resolves the name to an ID (with collision detection), confirms the deletion, then deletes by ID.
+The `--name` flag is available directly on `get`, `update`, and `delete` commands for resources that support name-based lookup. There are no separate `get-by-name` or `delete-by-name` subcommands — name lookup is built into the parent commands.
 
 ```bash
-# Delete a building by name (with confirmation)
-jamf-cli pro buildings delete-by-name "Old Office"
+# Get by name
+jamf-cli pro buildings get --name "HQ"
+jamf-cli pro comp get --name "Neil's MacBook"
 
-# Delete without confirmation
-jamf-cli pro buildings delete-by-name "Old Office" --yes
+# Update by name (reads body from stdin or --from-file)
+jamf-cli pro buildings update --name "HQ" --from-file building.json
 
-# Preview without deleting
-jamf-cli pro buildings delete-by-name "Old Office" --dry-run
-# → [dry-run] Would delete building "Old Office" (id: 42)
-
-# Classic API
-jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
-jamf-cli pro classic-printers delete-by-name "Old Printer" --yes
+# Delete by name
+jamf-cli pro buildings delete --name "HQ" --yes
+jamf-cli pro buildings delete --name "HQ" --dry-run
+# → [dry-run] Would delete building "HQ" (id: 42)
 ```
 
-### Delete-by-name flags
+Per-resource lookup fields are also available where they make sense:
 
-| Flag | Description |
-|------|-------------|
-| `--yes` | Skip confirmation prompt |
-| `-n`, `--dry-run` | Resolve name and preview, but don't delete |
+| Flag | Resources |
+|------|-----------|
+| `--name` | All resources with a list endpoint |
+| `--serial` | `computers`, `mobile-devices` |
+| `--udid` | `computers`, `mobile-devices` |
+
+```bash
+# Get a computer by serial number
+jamf-cli pro comp get --serial C02X1234
+
+# Delete a mobile device by UDID
+jamf-cli pro md delete --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" --yes
+```
 
 Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
+
+Classic API resources also support `--name` on `get` and `delete` — they resolve via URL-based name paths (e.g., `/JSSResource/policies/name/<value>`).
 
 ## Patch (JSON Merge Patch)
 
@@ -314,6 +328,16 @@ Commands that modify or remove resources require confirmation by default. The `-
 |------|-------------|
 | `--yes` | Skip confirmation prompts for destructive operations |
 
+### Destructive cooldown
+
+A configurable delay is enforced between consecutive destructive operations on the same profile. This protects against runaway loops — if a script accidentally deletes resources in a tight loop, the cooldown provides a window to interrupt.
+
+- **Default:** 10 seconds between destructive operations
+- **Configurable:** Set `destructive-cooldown` per profile in config (see [[Configuration & Profiles#Destructive Cooldown]])
+- **CI/CD safe:** Automatically skipped when `--no-input` is set or when using environment variable auth
+
+When the cooldown is active, you'll see: `Cooldown: waiting 3.456s before destructive operation...`
+
 ### Destructive actions
 
 The following actions are considered destructive: `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown`.
@@ -346,6 +370,8 @@ These are the commands Jamf admins reach for daily. Every command supports `-o j
 jamf-cli pro comp list --all -o table          # List all computers
 jamf-cli pro comp list --sort name:asc         # Sorted by name
 jamf-cli pro comp get 42 -o json               # Get a single computer by ID
+jamf-cli pro comp get --name "Neil's MacBook"  # Get by name
+jamf-cli pro comp get --serial C02X1234        # Get by serial number
 jamf-cli pro comp list --field name             # Just the names
 ```
 
@@ -354,6 +380,7 @@ jamf-cli pro comp list --field name             # Just the names
 ```bash
 jamf-cli pro md list --all -o table            # List all mobile devices
 jamf-cli pro md get 7                          # Get a single device by ID
+jamf-cli pro md get --serial F4K3SER1AL        # Get by serial number
 ```
 
 ### Scripts (`scr`)
@@ -370,18 +397,18 @@ jamf-cli pro scr delete 15 --yes               # Delete a script
 
 ```bash
 jamf-cli pro bld list -o table                 # List buildings
+jamf-cli pro bld get --name "HQ" -o yaml       # Get a building by name
 jamf-cli pro cat list --field name              # Category names only
 jamf-cli pro dept create --scaffold > d.json   # Scaffold a new department
 cat d.json | jamf-cli pro dept create
-jamf-cli pro bld get 3 -o yaml                 # Get a building in YAML
 
 # Apply (upsert) — create or replace by name
 echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro bld apply --yes
 echo '{"name":"Security","priority":1}' | jamf-cli pro cat apply --yes
 
 # Delete by name
-jamf-cli pro bld delete-by-name "Old Office" --yes
-jamf-cli pro cat delete-by-name "Unused Category" --yes
+jamf-cli pro bld delete --name "Old Office" --yes
+jamf-cli pro cat delete --name "Unused Category" --yes
 ```
 
 ### Classic API Output Formats
@@ -416,13 +443,13 @@ jamf-cli pro classic-policies list -o table
 ```bash
 jamf-cli pro classic-policies list -o table           # List all policies
 jamf-cli pro classic-policies get 100                 # Get policy by ID
-jamf-cli pro classic-policies get-by-name "Deploy Chrome"  # Get by name
+jamf-cli pro classic-policies get --name "Deploy Chrome"   # Get by name
 
 # Apply (upsert) — create or replace by name
 cat policy.xml | jamf-cli pro classic-policies apply --yes
 
 # Delete by name
-jamf-cli pro classic-policies delete-by-name "Legacy Policy" --yes
+jamf-cli pro classic-policies delete --name "Legacy Policy" --yes
 ```
 
 ### Configuration Profiles (Classic API)
@@ -438,7 +465,7 @@ jamf-cli pro classic-macos-config-profiles get 22     # Get by ID
 ```bash
 jamf-cli pro classic-packages list -o table           # List all packages
 jamf-cli pro classic-packages get 50                  # Get package by ID
-jamf-cli pro classic-packages get-by-name "Firefox"   # Get by name
+jamf-cli pro classic-packages get --name "Firefox"     # Get by name
 ```
 
 ### Accounts (Classic API)
@@ -1024,21 +1051,256 @@ jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobile
 jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig --yes
 ```
 
+### New MDM Commands
+
+v1.7.0 adds additional MDM commands via the Jamf Pro API:
+
+#### Computer settings & admin password
+
+```bash
+# Configure device settings (bluetooth, timezone, software update cadence)
+jamf-cli pro comp settings --serial C02X1234 --yes
+
+# Set the auto admin password (LAPS) — password via --password-file or interactive prompt
+jamf-cli pro comp set-auto-admin-password --serial C02X1234 --password-file /path/to/pw --yes
+```
+
+#### Mobile device commands
+
+```bash
+# Device settings (default browser, bluetooth, device name, roaming, timezone, etc.)
+jamf-cli pro md settings --serial F4K3SER1AL --yes
+
+# AirPlay mirroring
+jamf-cli pro md request-mirroring --serial F4K3SER1AL --yes
+jamf-cli pro md stop-mirroring --serial F4K3SER1AL --yes
+
+# eSIM management
+jamf-cli pro md refresh-cellular-plans --serial F4K3SER1AL --yes
+
+# App Store
+jamf-cli pro md apply-redemption-code --serial F4K3SER1AL --yes
+
+# Shared iPad user management
+jamf-cli pro md delete-user --serial F4K3SER1AL --yes
+jamf-cli pro md log-out-user --serial F4K3SER1AL --yes
+jamf-cli pro md unlock-user-account --serial F4K3SER1AL --yes
+```
+
 ### Utility Commands
 
 ```bash
 jamf-cli config list --status              # List profiles with health check
 jamf-cli config show                       # Show resolved configuration
 jamf-cli pro setup                         # Bootstrap OAuth2 credentials
+jamf-cli platform setup                    # Configure platform gateway profile
 jamf-cli completion install                # Install shell completions
 jamf-cli version                           # Print version info
 ```
+
+## Platform API Commands (Beta)
+
+Platform API commands are available when using platform gateway authentication (`auth-method: platform`). They live under the `pro` namespace and appear in the "Platform:" help group. All Platform API commands require a platform gateway profile — see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]].
+
+> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+
+Platform commands are always visible in `pro --help`, but return a clear error with setup instructions when platform auth is not configured.
+
+### Blueprints (`bp`)
+
+Manage deployment blueprints — define configurations and deploy them to device groups.
+
+```bash
+# List all blueprints
+jamf-cli pro bp list
+jamf-cli pro bp list --sort name:asc --search "staging"
+
+# Get a blueprint by name
+jamf-cli pro bp get "macOS Standard"
+
+# Create or update a blueprint
+jamf-cli pro bp apply --from-file blueprint.json --yes
+
+# Print a JSON scaffold template
+jamf-cli pro bp apply --scaffold
+
+# Export a blueprint (round-trippable to apply)
+jamf-cli pro bp export "macOS Standard" -o yaml > blueprint.yaml
+
+# Clone a blueprint
+jamf-cli pro bp clone "macOS Standard" "macOS Standard - Test"
+
+# Deploy / undeploy
+jamf-cli pro bp deploy "macOS Standard"
+jamf-cli pro bp undeploy "macOS Standard"
+
+# Get deployment status report
+jamf-cli pro bp report "macOS Standard"
+
+# Delete a blueprint
+jamf-cli pro bp delete "macOS Standard" --yes
+
+# List blueprint components
+jamf-cli pro bp components list
+jamf-cli pro bp components get "com.example.component"
+```
+
+### Compliance Benchmarks (`cb`)
+
+Manage mSCP (macOS Security Compliance Project) compliance benchmarks. Create benchmarks from baselines, monitor rule compliance, and drill into per-device results.
+
+```bash
+# List available mSCP baselines (starting point for new benchmarks)
+jamf-cli pro cb baselines
+
+# List all benchmarks
+jamf-cli pro cb list
+
+# Get a benchmark by title
+jamf-cli pro cb get "CIS macOS 15"
+
+# Create a benchmark from a baseline
+jamf-cli pro cb apply --from-file benchmark.json
+
+# Print a JSON scaffold template
+jamf-cli pro cb apply --scaffold
+
+# Delete a benchmark
+jamf-cli pro cb delete "CIS macOS 15" --yes
+
+# List rules for a baseline
+jamf-cli pro cb rules "CIS macOS 15 Baseline"
+
+# Show per-rule compliance stats
+jamf-cli pro cb stats "CIS macOS 15"
+
+# Drill into device results for a specific rule
+jamf-cli pro cb device-results "CIS macOS 15" rule-id-here
+
+# Show overall compliance percentage
+jamf-cli pro cb compliance "CIS macOS 15"
+```
+
+### Platform Devices (`pdev`)
+
+Unified device inventory and management via the Platform API. Devices are identified by UUID or serial number — serial numbers are auto-detected (UUIDs contain hyphens, serials don't).
+
+```bash
+# List all devices
+jamf-cli pro pdev list
+jamf-cli pro pdev list --sort name:asc --filter "osType==MACOS"
+
+# Get a device by serial number or UUID
+jamf-cli pro pdev get C02X1234
+jamf-cli pro pdev get "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Update device attributes
+jamf-cli pro pdev update C02X1234 --from-file device-update.json
+
+# Delete a device (destructive)
+jamf-cli pro pdev delete C02X1234 --yes
+
+# List installed applications
+jamf-cli pro pdev apps C02X1234
+
+# List group memberships
+jamf-cli pro pdev groups C02X1234
+
+# List devices for a user
+jamf-cli pro pdev user user-id-here
+
+# Device actions (destructive — require --yes)
+jamf-cli pro pdev check-in C02X1234 --yes
+jamf-cli pro pdev erase C02X1234 --yes
+jamf-cli pro pdev restart C02X1234 --yes
+jamf-cli pro pdev shutdown C02X1234 --yes
+jamf-cli pro pdev unmanage C02X1234 --yes
+```
+
+### Platform Device Groups (`pdg`)
+
+Manage device groups via the Platform API. Static groups support member management; smart groups are defined by filter criteria.
+
+```bash
+# List all device groups
+jamf-cli pro pdg list
+jamf-cli pro pdg list --sort name:asc
+
+# Get a device group by name
+jamf-cli pro pdg get "All macOS Devices"
+
+# Create or update a device group
+jamf-cli pro pdg apply --from-file group.json --yes
+
+# Print a JSON scaffold template
+jamf-cli pro pdg apply --scaffold
+
+# Export a group (round-trippable to apply)
+jamf-cli pro pdg export "All macOS Devices" -o yaml
+
+# Delete a device group
+jamf-cli pro pdg delete "Test Group" --yes
+
+# List group members
+jamf-cli pro pdg members "All macOS Devices"
+
+# Add/remove members from a static group
+jamf-cli pro pdg add-members "Manual Group" --from-file device-ids.json
+jamf-cli pro pdg remove-members "Manual Group" --from-file device-ids.json
+```
+
+### DDM Reports (`ddm`)
+
+Declarative Device Management reporting — check declaration deployment status across your fleet.
+
+```bash
+# Get the declaration report for a specific device (by serial or UUID)
+jamf-cli pro ddm device C02X1234
+
+# List devices reporting a specific declaration
+jamf-cli pro ddm declaration "com.apple.configuration.passcode" --sort deviceName:asc
+
+# List devices with failed/invalid declarations and error reasons
+jamf-cli pro ddm errors "com.apple.configuration.passcode"
+```
+
+### Platform Reports
+
+Report commands that aggregate Platform API data. These nest under `pro report` alongside existing Pro reports.
+
+```bash
+# Blueprint deployment status across all blueprints
+jamf-cli pro report blueprint-status
+
+# Per-rule compliance stats for a benchmark
+jamf-cli pro report compliance-rules "CIS macOS 15"
+
+# Non-compliant devices for a benchmark
+jamf-cli pro report compliance-devices "CIS macOS 15"
+
+# DDM declaration health across all devices
+jamf-cli pro report ddm-status
+```
+
+### Platform Audit Checks
+
+When platform gateway auth is active, `pro audit` automatically includes platform-specific checks:
+
+```bash
+# Run all audit checks (includes platform when configured)
+jamf-cli pro audit
+
+# Run only platform checks
+jamf-cli pro audit --checks platform
+```
+
+Platform checks include: undeployed blueprints, deployment failures, stale blueprints, benchmark updates needed, monitor-only benchmarks, empty platform scope, and failed DDM declarations.
 
 ## Classic API Commands
 
 Resources that have no modern API equivalent are available via the Classic API (`/JSSResource/`). All classic commands use the `classic-` prefix.
 
-Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`), `get-by-name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
+Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) with `--name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
 
 Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, removable MAC addresses, and administration. Run `jamf-cli commands -o table` to see the full list.
 
@@ -1052,13 +1314,13 @@ jamf-cli pro classic-removable-mac-addresses list
 jamf-cli pro classic-removable-mac-addresses get 1
 
 # Get by name
-jamf-cli pro classic-removable-mac-addresses get-by-name "Corporate Dock"
+jamf-cli pro classic-removable-mac-addresses get --name "Corporate Dock"
 
 # Create or update by name
 cat entry.xml | jamf-cli pro classic-removable-mac-addresses apply --yes
 
 # Delete by name
-jamf-cli pro classic-removable-mac-addresses delete-by-name "Old Dock" --yes
+jamf-cli pro classic-removable-mac-addresses delete --name "Old Dock" --yes
 ```
 
 ## Jamf Protect Commands

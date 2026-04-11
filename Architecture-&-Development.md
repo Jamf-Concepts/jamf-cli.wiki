@@ -6,19 +6,24 @@
 jamf-cli/
 ├── cmd/jamf-cli/          # Main entry point
 ├── internal/
-│   ├── auth/                 # Auth providers (OAuth2, Token) — Jamf Pro only
+│   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token) — Jamf Pro only
 │   ├── client/               # HTTP client with retry logic — Jamf Pro only
 │   ├── commands/             # Hand-written commands (config, setup, completion)
+│   │   ├── platform.go       # Platform setup wizard
 │   │   ├── pro_*.go          # Hand-written Jamf Pro commands
+│   │   ├── pro_blueprints.go, pro_compliance_benchmarks.go, pro_platform_*.go, pro_ddm_reports.go
+│   │   │                     # Platform API commands (under pro namespace)
 │   │   ├── protect_*.go      # Hand-written Jamf Protect commands
 │   │   └── pro/
 │   │       └── generated/    # Auto-generated Jamf Pro resource commands (DO NOT EDIT)
 │   ├── config/               # Config file loading, secret resolution
+│   ├── cooldown/             # Destructive operation cooldown (per-profile delay)
 │   ├── exitcode/             # Exit code constants and error types
 │   ├── keychain/             # macOS Keychain integration
 │   ├── output/               # Output formatters (table, JSON, CSV, YAML, XML, plain)
+│   ├── platform/             # Platform helpers (Resolver, PrintOne, PrintList)
 │   ├── protect/              # Protect helpers (Resolver, PrintOne, PrintList)
-│   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient)
+│   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient, PlatformClient)
 │   ├── resolve/              # Device name-to-ID resolution (shared by device actions + flush)
 │   └── spinner/              # Terminal spinner animation
 ├── generator/                # Code generator (see generator/README.md)
@@ -40,10 +45,10 @@ jamf-cli/
 Three providers implement the `auth.Provider` interface:
 
 - **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/token-<hash>` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until expiry. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are persisted alongside the token so repeated CLI calls land on the same load balancer node. Both caches are keyed by a SHA-256 hash of the URL + client ID and cleared automatically on `pro setup --rotate-credentials`. Thread-safe.
-- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Uses the same disk token and cookie caches as `OAuth2Provider`. Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. Used when `--tenant-id` is set.
+- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Uses the same disk token and cookie caches as `OAuth2Provider`. Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. When this provider is active, `PersistentPreRunE` also constructs a `jamfplatform.NewClient()` SDK client for Platform API commands (blueprints, compliance-benchmarks, devices, device-groups, DDM reports).
 - **`TokenProvider`** — Wraps a static bearer token. No refresh or caching logic.
 
-Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (Platform OAuth2 > OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored.
+Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (Platform OAuth2 > OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored. The `platform setup` wizard validates credentials against the gateway and stores them in the keychain.
 
 ### HTTP Client (`internal/client/`)
 
@@ -177,6 +182,69 @@ All Protect command files follow the `protect_` prefix convention:
 | `protect_setup.go` | Interactive setup wizard |
 | `protect_helpers.go` | Shared helper functions |
 
+## Jamf Platform API Architecture
+
+Platform commands use the `jamfplatform-go-sdk` (REST-based). Like Protect, the SDK handles its own OAuth2 auth, retry, and pagination. Platform commands live under the `pro` namespace (not a separate product) and appear in the "Platform:" help group.
+
+> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+
+### SDK-Based Client
+
+Platform commands use `registry.PlatformClient`, an interface backed by the `jamfplatform.Client` from the SDK. The SDK handles OAuth2 token lifecycle internally. `PersistentPreRunE` detects `PlatformOAuth2Provider`, extracts credentials, and passes them to `jamfplatform.NewClient()`. The Platform SDK client coexists with the Pro HTTP client in `CLIContext` — a single `auth-method: platform` profile enables both.
+
+### Runtime Gating
+
+Platform commands are always registered (visible in `pro --help`) but check `requirePlatformClient(cliCtx)` at the top of `RunE`. When platform auth isn't configured, users get a clear error with setup instructions.
+
+### Name Resolution
+
+`internal/platform/Resolver` maps names to IDs via lazy-cached list calls:
+- Blueprints → by name
+- Benchmarks → by title
+- Baselines → by title
+- Device groups → by name
+- Devices → serial number auto-detection (UUIDs contain hyphens, serials don't)
+
+### File Structure
+
+| File | Purpose |
+|------|---------|
+| `platform.go` | Platform setup wizard |
+| `pro_blueprints.go` | Blueprints CRUD, deploy/undeploy, report, clone, components |
+| `pro_compliance_benchmarks.go` | Benchmarks, baselines, rules, stats, device-results, compliance |
+| `pro_platform_devices.go` | Platform device inventory, actions (erase, restart, etc.) |
+| `pro_platform_device_groups.go` | Device groups CRUD, member management |
+| `pro_ddm_reports.go` | DDM declaration status reports |
+| `pro_report_platform.go` | Platform-specific reports (blueprint-status, compliance, DDM) |
+| `pro_platform_helpers.go` | `requirePlatformClient()`, `printScaffold()` |
+| `internal/platform/resolve.go` | Name-to-ID resolver |
+
+### Shared Helpers
+
+Platform commands reuse the same helpers as Protect commands (`protect_helpers.go`):
+- `readInput()`, `unmarshalInput()`, `printResult()`, `printExport()`
+- `confirmDelete()`, `confirmReplace()`
+
+Platform-specific helpers live in `pro_platform_helpers.go`:
+- `requirePlatformClient()` — gate that returns an error when platform auth is not configured
+- `printScaffold()` — marshals a struct to indented JSON for `--scaffold`
+
+## Destructive Cooldown (`internal/cooldown/`)
+
+The `cooldown` package enforces a minimum delay between destructive operations on a per-profile basis. This prevents runaway automation from cascading through destructive commands without a breather.
+
+- **Default:** 10 seconds (`defaultCooldown`)
+- **State file:** `~/.config/jamf-cli/cooldown.json` — JSON map of profile name → RFC3339Nano timestamp
+- **`Enforce(profileName, noInput, configured)`** — checks elapsed time since last destructive op; sleeps if needed
+- **`Record(profileName)`** — saves current time after a successful destructive operation
+
+Bypass rules:
+- `noInput=true` → always skips (CI/CD)
+- `configured=0` → explicitly disabled for the profile
+- Empty profile name → skips (env-var auth, typically CI/CD)
+
+Generated commands call `cooldown.Enforce()` before the confirmation prompt and `cooldown.Record()` after successful execution for any operation marked as destructive.
+
 ## Code Generation
 
 Commands for Jamf Pro API resources are auto-generated from OpenAPI specs (modern API) and a YAML manifest (classic API). **Never edit files in `internal/commands/pro/generated/`** — they are overwritten by `make generate`.
@@ -214,7 +282,7 @@ The generated commands include:
 - `--scaffold` flag on create/update commands (generates JSON template from schema, skipping read-only fields, using example values where available)
 - `Example:` help text for each operation showing common usage patterns (e.g., `--field`, `--scaffold`, `-o yaml`, `jq` piping)
 
-**Singleton detection:** Resources with no `{id}` in any path and a non-paginated GET + PUT on the same path are detected as singletons (settings-style objects). Singletons get a `get` command instead of `list`, use a singular CLI name (no plural suffix), and skip `apply`/`delete-by-name`. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`.
+**Singleton detection:** Resources with no `{id}` in any path and a non-paginated GET + PUT on the same path are detected as singletons (settings-style objects). Singletons get a `get` command instead of `list`, use a singular CLI name (no plural suffix), and skip `apply`/`--name` lookup. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`.
 
 **Multi-family specs:** Some spec files contain multiple independent CRUD families under the same parent path (e.g. `SelfServiceBranding.yaml` has both `/v1/self-service/branding/macos` and `/v1/self-service/branding/ios`, each with their own `/{id}` paths). The generator splits these into one resource per family: `self-service-branding-macos` and `self-service-branding-ios`.
 
@@ -256,9 +324,9 @@ specs/classic/resources.yaml → generator/classic/ → internal/commands/pro/ge
 The manifest (`specs/classic/resources.yaml`) defines each resource with:
 - **`path`** — the JSSResource endpoint path
 - **`cli_name`** — the CLI command name (e.g., `classic-policies`)
-- **`operations`** — which CRUD operations to generate. Omitting this field uses the defaults (`list`, `get`, `get-by-name`, `create`, `update`, `delete`). Setting `operations: []` explicitly generates no CRUD commands (useful for resources with only extra lookups).
+- **`operations`** — which CRUD operations to generate. Omitting this field uses the defaults (`list`, `get`, `create`, `update`, `delete`). Setting `operations: []` explicitly generates no CRUD commands (useful for resources with only extra lookups).
 - **`id_path`** — overrides the URL path segment between the resource base path and the numeric ID (default: `"id"`). Used for resources where the API uses a different path structure (e.g., `accounts/groupid/{id}` instead of `accounts/id/{id}`).
-- **`lookups`** — extra lookup paths (e.g., get-by-name via `/name/{name}`)
+- **`lookups`** — extra lookup paths (e.g., `--name` resolution via `/name/{name}`)
 - **`wrapper_key`** — the JSON envelope key for list responses (e.g., `{"policies": [...]}`)
 
 The Classic generator produces commands under the `classic-` prefix and handles the Classic API's JSON envelope format (response unwrapping). Commands are registered via `RegisterClassicCommands()` in `root.go`.

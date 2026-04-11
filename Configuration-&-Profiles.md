@@ -6,13 +6,22 @@ The config file is YAML and lives at an XDG-compliant path (see [[Setup Guide#Co
 
 ```yaml
 # The profile to use when --profile / JAMF_PROFILE is not set
-default-profile: prod
+default-profile: platform
 
 # Default output format when --output is not set (table, json, csv, yaml, plain)
 default-output: table
 
 profiles:
-  # Jamf Pro profiles (product defaults to "pro" when omitted)
+  # Platform gateway profile (recommended — enables Pro API + Platform API commands)
+  platform:
+    url: https://us.apigw.jamf.com
+    auth-method: platform
+    tenant-id: your-tenant-id
+    client-id: abc123
+    client-secret: keychain:jamf-cli/platform/client-secret
+    destructive-cooldown: 30s                      # optional: delay between destructive ops (default: 10s)
+
+  # Jamf Pro direct profiles (product defaults to "pro" when omitted)
   prod:
     url: https://jamf.company.com
     auth-method: oauth2
@@ -46,13 +55,48 @@ profiles:
     client-secret: env:PROTECT_STAGING_SECRET
 ```
 
-> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. The CLI uses this field to select the correct auth flow and client.
+> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. The CLI uses this field to select the correct auth flow and client. Platform gateway profiles (`auth-method: platform`) enable both Pro API and Platform API commands on a single profile.
 
 ## Authentication Methods
 
 ### Jamf Pro Authentication
 
-#### `oauth2` — Client Credentials (recommended)
+#### `platform` — Platform Gateway (recommended for Jamf Cloud)
+
+Uses OAuth2 client credentials against the Jamf Platform Gateway (e.g., `https://us.apigw.jamf.com/auth/token`). All Pro API traffic is routed through the gateway, and Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports) are unlocked. Requires a `tenant-id` for URL path rewriting.
+
+> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+
+Required fields: `client-id`, `client-secret`, `tenant-id`
+
+```bash
+jamf-cli platform setup
+# Guided wizard: region, tenant ID, client credentials
+```
+
+Or add a profile manually:
+
+```bash
+jamf-cli config add-profile platform \
+  --url https://us.apigw.jamf.com \
+  --auth-method platform \
+  --tenant-id your-tenant-id
+# You'll be prompted for client ID and client secret (hidden input)
+```
+
+Create API client credentials in the [Jamf Account portal](https://account.jamf.com). See the [Getting started with Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) guide for instructions.
+
+Gateway regions:
+
+| Region | URL |
+|--------|-----|
+| US | `https://us.apigw.jamf.com` |
+| EU | `https://eu.apigw.jamf.com` |
+| APAC | `https://ap.apigw.jamf.com` |
+
+Tokens are cached to disk and reused across invocations until they expire. Session-affinity cookies are also persisted.
+
+#### `oauth2` — Client Credentials (recommended for on-prem)
 
 Uses the OAuth2 client credentials flow (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until they expire. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are also persisted so repeated CLI calls land on the same load balancer node. Both caches are cleared automatically when you run `pro setup --rotate-credentials`.
 
@@ -246,4 +290,43 @@ Credentials are provided via environment variables (see below) or config profile
 
 > **Note:** Protect commands also fall back to `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` if the `JAMFPROTECT_*` equivalents are not set. The Protect-specific variables take priority.
 
+### Jamf Platform Gateway
+
+| Variable | Description |
+|----------|-------------|
+| `JAMF_URL` | Gateway URL (e.g., `https://us.apigw.jamf.com`) |
+| `JAMF_CLIENT_ID` | Platform OAuth2 client ID |
+| `JAMF_CLIENT_SECRET` | Platform OAuth2 client secret |
+| `JAMF_TENANT_ID` | Jamf tenant ID (triggers platform auth mode) |
+
+> **Note:** When `JAMF_TENANT_ID` is set, the CLI uses platform gateway auth regardless of other settings. This enables both Pro API commands (routed through the gateway) and Platform API commands.
+
 Environment variables take priority over profile values.
+
+## Destructive Cooldown
+
+A configurable delay between destructive operations (delete, erase, restart, shutdown, etc.) protects against runaway automation — a stray loop won't delete your fleet without a breather.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `destructive-cooldown` | `10s` | Minimum time between destructive operations per profile |
+
+Set per profile in the config file:
+
+```yaml
+profiles:
+  prod:
+    url: https://jamf.company.com
+    auth-method: oauth2
+    client-id: abc123
+    client-secret: keychain:jamf-cli/prod/client-secret
+    destructive-cooldown: 30s   # 30 seconds between destructive ops
+```
+
+Set to `0` to disable:
+
+```yaml
+    destructive-cooldown: 0s    # disabled for this profile
+```
+
+The cooldown is **automatically skipped** when `--no-input` is set, so CI/CD pipelines are never affected. It is also skipped when using environment variable auth (no profile name).
