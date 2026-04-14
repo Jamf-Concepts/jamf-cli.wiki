@@ -1,0 +1,365 @@
+# CLI Patterns
+
+Shared patterns that work across all products — Jamf Pro, Jamf Protect, and the Platform API. These concepts are explained once here; product-specific pages link back rather than re-explaining.
+
+## Command Structure
+
+```
+jamf-cli <product> <resource> <action> [flags]
+```
+
+Products: `pro` (Jamf Pro + Platform API), `protect` (Jamf Protect).
+
+Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
+
+**Singleton resources** (settings-style objects with a single instance — no `{id}` in the API path) only expose `get` and `update`. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`. These resources do not have `list`, `apply`, or `--name` lookup.
+
+## Command Discovery
+
+The `commands` subcommand outputs the full command catalog in any format. No auth required.
+
+```bash
+# Machine-readable catalog for scripts and AI agents
+jamf-cli commands -o json
+
+# Human-readable table
+jamf-cli commands -o table
+
+# Include aliases and flags columns
+jamf-cli commands -o table --wide
+```
+
+Example JSON output:
+```json
+[
+  {
+    "aliases": "comp",
+    "command": "computers list",
+    "description": "Return a list of Computers",
+    "flags": "--all, --limit, --page, --page-size, --sort"
+  }
+]
+```
+
+For detailed usage of any command, append `--help`:
+
+```bash
+jamf-cli pro computers --help           # See all computer actions
+jamf-cli pro comp list --help           # See flags for computer list
+jamf-cli protect plans --help           # See all plan actions
+```
+
+## Pagination
+
+List commands that return paginated results support these flags:
+
+| Flag | Description |
+|------|-------------|
+| `--all` | Fetch all pages automatically |
+| `--limit` | Maximum number of results to return |
+| `--page` | Page number (0-indexed) |
+| `--page-size` | Results per page |
+| `--sort` | Sort field and direction (e.g., `name:asc`) |
+
+### Auto-pagination
+
+When `--all` is set and `--page` is not manually specified, the CLI fetches all pages sequentially (100 items per page) and merges the results into a single output.
+
+```bash
+# Get ALL computers (auto-paginates through every page)
+jamf-cli pro comp list --all -o json
+
+# Get first 50 results
+jamf-cli pro comp list --page-size 50
+
+# Get page 2 with 25 results per page
+jamf-cli pro comp list --page 2 --page-size 25
+```
+
+## Field Extraction
+
+The `--field` global flag extracts a single named field from each object in the JSON response, printing one value per line. This replaces common `jq` one-liners for simple field access.
+
+```bash
+# List all building names (one per line)
+jamf-cli pro buildings list --field name
+
+# Extract IDs for piping
+jamf-cli pro categories list --field id | while read id; do
+  jamf-cli pro categories get "$id" -o yaml
+done
+
+# Works with Classic API too
+jamf-cli pro classic-policies list --field name
+```
+
+## Scaffold Templates
+
+Commands that accept a request body (`create`, `update`, `apply`) support `--scaffold` to print a JSON template showing all writable fields with type-appropriate defaults and example values where available.
+
+```bash
+# Show the JSON template for creating a building
+jamf-cli pro buildings create --scaffold
+
+# apply also supports --scaffold
+jamf-cli pro buildings apply --scaffold
+
+# Pipe scaffold into an editor, fill in values, then create/apply
+jamf-cli pro buildings create --scaffold > building.json
+# ... edit building.json ...
+cat building.json | jamf-cli pro buildings apply --yes
+
+# Output the scaffold as YAML instead of JSON
+jamf-cli pro buildings create --scaffold -o yaml
+
+# Protect commands also support --scaffold
+jamf-cli protect plans apply --scaffold
+jamf-cli protect analytics apply --scaffold
+```
+
+Read-only fields (like `id`) are automatically excluded. Fields with example values in the API spec use those examples; others use type-appropriate defaults (`""` for strings, `0` for numbers, `false` for booleans, `[]` for arrays, `{}` for objects).
+
+## Apply (Upsert)
+
+Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly. Singleton resources do not have `apply` — there is only ever one instance, so upsert by name makes no sense.
+
+Modern API `apply` (and `create`/`update`) commands accept both **JSON and YAML** input — the CLI tries JSON first, then falls back to YAML parsing.
+
+```bash
+# Create or update a building by name (from stdin — JSON or YAML)
+echo '{"name":"HQ","streetAddress1":"1 Apple Park Way"}' | jamf-cli pro buildings apply
+echo 'name: HQ\nstreetAddress1: "1 Apple Park Way"' | jamf-cli pro buildings apply
+
+# From a file (JSON or YAML)
+jamf-cli pro buildings apply --from-file building.json
+jamf-cli pro buildings apply --from-file building.yaml
+
+# Skip replacement confirmation
+jamf-cli pro buildings apply --from-file building.json --yes
+
+# Preview what would happen
+jamf-cli pro buildings apply --from-file building.json --dry-run
+# → [dry-run] Would create building "HQ"
+# → [dry-run] Would replace building "HQ" (id: 42)
+
+# Print a JSON scaffold template (also works on apply)
+jamf-cli pro buildings apply --scaffold
+```
+
+### Classic API apply
+
+Classic API resources accept XML input. The name is extracted from the XML body automatically — both top-level `<name>` and nested `<general><name>` structures are supported.
+
+```bash
+# Apply a policy from XML
+cat policy.xml | jamf-cli pro classic-policies apply --yes
+
+# Apply a printer from a file
+jamf-cli pro classic-printers apply --from-file printer.xml
+```
+
+### Apply flags
+
+| Flag | Description |
+|------|-------------|
+| `--from-file` | Path to input file (JSON/YAML for modern API, XML for classic API) |
+| `--scaffold` | Print a JSON template of the input format (no auth required, skips apply logic) |
+| `--yes` | Skip replacement confirmation (still prompts for collision resolution) |
+| `-n`, `--dry-run` | Resolve existence and preview, but don't create or replace |
+
+### Collision detection
+
+When multiple resources share the same name, `apply` detects the collision:
+
+- **Interactive mode** — prompts you to pick which resource (by ID) to replace
+- **`--no-input` mode** — fails with an error listing all matching IDs
+
+The `--yes` flag only skips the replacement confirmation, not collision resolution. Collisions always require explicit choice.
+
+### Round-trip: get → modify → apply
+
+```bash
+# Export, modify, and re-apply
+jamf-cli pro buildings get --name "HQ" -o json | jq '.city = "Cupertino"' | jamf-cli pro buildings apply --yes
+
+# Clone a resource with a new name
+jamf-cli pro departments get --name "Engineering" -o json | jq '.name = "Engineering - EMEA"' | jamf-cli pro departments apply
+```
+
+### Export/apply round-trip (Protect and Platform)
+
+Every resource that supports `export` produces output that can be piped directly back into `apply`. Exported files use **names** for cross-resource references (not IDs), making them portable across tenants.
+
+```bash
+# Round-trip: export from one tenant, import to another
+jamf-cli protect plans export "Default Plan" \
+  | jamf-cli protect plans apply --yes -p protect-staging
+
+# Export to YAML, edit, re-import
+jamf-cli protect analytics export "Suspicious Login" > rule.yaml
+# ... edit rule.yaml ...
+jamf-cli protect analytics apply --from-file rule.yaml --yes
+
+# Blueprint round-trip
+jamf-cli pro bp export "macOS Standard" -o yaml > bp.yaml
+jamf-cli pro bp apply --from-file bp.yaml --yes -p staging-platform
+```
+
+## Name Lookup on get / update / delete
+
+The `--name` flag is available directly on `get`, `update`, and `delete` commands for resources that support name-based lookup. There are no separate `get-by-name` or `delete-by-name` subcommands — name lookup is built into the parent commands.
+
+```bash
+# Get by name
+jamf-cli pro buildings get --name "HQ"
+jamf-cli pro comp get --name "Neil's MacBook"
+
+# Update by name (reads body from stdin or --from-file)
+jamf-cli pro buildings update --name "HQ" --from-file building.json
+
+# Delete by name
+jamf-cli pro buildings delete --name "HQ" --yes
+jamf-cli pro buildings delete --name "HQ" --dry-run
+# → [dry-run] Would delete building "HQ" (id: 42)
+```
+
+Per-resource lookup fields are also available where they make sense:
+
+| Flag | Resources |
+|------|-----------|
+| `--name` | All resources with a list endpoint |
+| `--serial` | `computers`, `mobile-devices` |
+| `--udid` | `computers`, `mobile-devices` |
+
+```bash
+# Get a computer by serial number
+jamf-cli pro comp get --serial C02X1234
+
+# Delete a mobile device by UDID
+jamf-cli pro md delete --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" --yes
+```
+
+Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
+
+Classic API resources also support `--name` on `get` and `delete` — they resolve via URL-based name paths (e.g., `/JSSResource/policies/name/<value>`).
+
+Protect commands use a positional `<name>` argument instead of `--name`:
+
+```bash
+jamf-cli protect plans get "Default Plan"
+jamf-cli protect analytics delete "Old Rule" --yes
+```
+
+## Patch (JSON Merge Patch)
+
+Resources with a PATCH endpoint get a `patch` subcommand that uses JSON Merge Patch semantics (RFC 7386): specify only the fields you want to change, omit everything else. To clear a field, set it to `null`.
+
+```bash
+# Update a single field by ID
+jamf-cli pro buildings patch 42 --set streetAddress1="1 Infinite Loop"
+
+# Update multiple fields at once
+jamf-cli pro comp patch 101 --set general.managed=true --set general.assetTag=CORP-101
+
+# Patch from a JSON file (pure merge-patch body)
+jamf-cli pro scripts patch 15 --from-file changes.json
+
+# Preview patchable fields for a resource
+jamf-cli pro buildings patch --scaffold
+
+# Look up by name instead of ID (no ID argument needed)
+jamf-cli pro buildings patch --name "HQ" --set city="Cupertino"
+
+# Per-resource lookup fields — computers and mobile devices also accept --serial and --udid
+jamf-cli pro comp patch --serial C02X1234 --set general.managed=false
+jamf-cli pro md patch --serial F4K3SER1AL --set general.assetTag=ASSET-001
+```
+
+### How JSON Merge Patch works
+
+Only the keys you send are touched. The API leaves all other fields unchanged. Sending `null` for a key clears that field.
+
+```bash
+# Only changes the city — all other fields remain
+echo '{"city":"San Francisco"}' | jamf-cli pro buildings patch 42 --from-file /dev/stdin
+
+# Clear the streetAddress2 field
+jamf-cli pro buildings patch 42 --set streetAddress2=null
+```
+
+### Patch flags
+
+| Flag | Description |
+|------|-------------|
+| `--set key=value` | Set a scalar field using dot-notation (repeatable) |
+| `--from-file` | Path to a JSON merge-patch file |
+| `--scaffold` | Print a template showing all patchable fields |
+| `--name` | Look up resource by name (instead of positional ID) |
+| `--serial` | Look up by serial number (computers and mobile devices) |
+| `--udid` | Look up by UDID (computers and mobile devices) |
+
+Shell completion for `--set` is baked in — tab-complete to see the available dot-notation field paths for each resource.
+
+## Dry-Run Mode
+
+Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
+
+```bash
+$ echo '{"name":"Test Category","priority":1}' | jamf-cli pro cat create --dry-run
+[dry-run] POST /v1/categories
+[dry-run] Request body:
+{"name":"Test Category","priority":1}
+{}
+```
+
+- `[dry-run]` lines go to stderr
+- `{}` is the synthetic response on stdout (always empty JSON object)
+- Useful for verifying request payloads before executing
+
+## Destructive Operations
+
+Commands that modify or remove resources require confirmation by default. The `--yes` flag skips the confirmation prompt.
+
+| Flag | Description |
+|------|-------------|
+| `--yes` | Skip confirmation prompts for destructive operations |
+
+### Destructive cooldown
+
+A configurable delay is enforced between consecutive destructive operations on the same profile. This protects against runaway loops — if a script accidentally deletes resources in a tight loop, the cooldown provides a window to interrupt.
+
+- **Default:** 10 seconds between destructive operations
+- **Configurable:** Set `destructive-cooldown` per profile in config (see [[Configuration & Profiles#Destructive Cooldown]])
+- **CI/CD safe:** Automatically skipped when `--no-input` is set or when using environment variable auth
+
+When the cooldown is active, you'll see: `Cooldown: waiting 3.456s before destructive operation...`
+
+### Destructive actions
+
+The following actions are considered destructive: `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown`.
+
+### `--no-input` behavior
+
+When `--no-input` is set (e.g., in CI/CD), destructive operations **fail with an error** unless `--yes` is also passed. This prevents accidental data loss in automated pipelines.
+
+```bash
+# Interactive: prompts for confirmation
+jamf-cli pro scr delete 42
+
+# Non-interactive: skips confirmation
+jamf-cli pro scr delete 42 --yes
+
+# CI/CD: --no-input without --yes = error
+jamf-cli pro scr delete 42 --no-input        # fails
+
+# CI/CD: --no-input with --yes = runs
+jamf-cli pro scr delete 42 --no-input --yes   # works
+```
+
+## Aliases
+
+Each product has short aliases for commonly used commands. See the product-specific pages for the full alias tables:
+
+- [[Jamf Pro Commands#Aliases]]
+- [[Jamf Protect Commands#Aliases]]
+- [[Platform API Commands#Aliases]]

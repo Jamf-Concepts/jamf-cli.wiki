@@ -320,5 +320,5 @@ jamf-cli completion powershell | Out-String | Invoke-Expression
 ## Next Steps
 
 - [[Configuration & Profiles]] — Deep dive into auth methods and multi-environment setup
-- [[Command Reference]] — See all available commands
-- [[Common Workflows]] — Practical recipes for daily use
+- [[Jamf Pro Commands]], [[Platform API Commands]], [[Jamf Protect Commands]] — See all available commands
+- [[Pro Workflows]], [[Platform Workflows]], [[Protect Workflows]] — Practical recipes for daily use

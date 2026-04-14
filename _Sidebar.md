@@ -3,10 +3,17 @@
 - [[Home]]
 - **Getting Started**
   - [[Setup Guide]]
-- **Usage**
+- **CLI Reference**
+  - [[CLI Patterns]]
   - [[Output Formats]]
-  - [[Command Reference]]
-  - [[Common Workflows]]
+- **Product Commands**
+  - [[Jamf Pro Commands]]
+  - [[Platform API Commands]]
+  - [[Jamf Protect Commands]]
+- **Workflows**
+  - [[Pro Workflows]]
+  - [[Platform Workflows]]
+  - [[Protect Workflows]]
 - **Configuration**
   - [[Configuration & Profiles]]
   - [[Secrets & Keychain]]
@@ -19,5 +26,5 @@
 
 **Products**
 - Jamf Pro — `jamf-cli pro`
-- Jamf Platform API (Beta) — `jamf-cli pro` (platform commands)
+- Jamf Platform API — `jamf-cli pro` (platform commands)
 - Jamf Protect — `jamf-cli protect`

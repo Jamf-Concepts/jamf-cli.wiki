@@ -54,10 +54,19 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 ### Getting Started
 - **[[Setup Guide]]** — Installation, interactive setup wizard, shell completion
 
-### Usage
+### CLI Reference
+- **[[CLI Patterns]]** — Apply, scaffold, pagination, patch, name lookup, dry-run, destructive ops — shared patterns that work across all products
 - **[[Output Formats]]** — Table, JSON, CSV, YAML, plain; status indicators, relative timestamps
-- **[[Command Reference]]** — Full command catalog for Jamf Pro, Platform API, and Jamf Protect; aliases, pagination, dry-run mode
-- **[[Common Workflows]]** — Daily fleet checks, inventory exports, analytics management, bulk operations, scripting patterns
+
+### Product Commands
+- **[[Jamf Pro Commands]]** — Fleet inventory, device actions, reports, audit, backup, bulk ops, Classic API, scope management
+- **[[Platform API Commands]]** — Blueprints, compliance benchmarks, DDM reports, platform devices and groups
+- **[[Jamf Protect Commands]]** — Plans, analytics, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads
+
+### Product Workflows
+- **[[Pro Workflows]]** — Daily fleet checks, inventory exports, scope management, device actions, multi-instance operations
+- **[[Platform Workflows]]** — Blueprint management, profile import, compliance benchmarks, DDM reports
+- **[[Protect Workflows]]** — Community analytics import, detection sets, export/import round-trip, USB control, downloads
 
 ### Configuration
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables

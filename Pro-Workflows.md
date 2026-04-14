@@ -1,0 +1,413 @@
+# Pro Workflows
+
+Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro Commands]]. For shared patterns (apply, scaffold, pagination), see [[CLI Patterns]]. For output format options, see [[Output Formats]].
+
+## Instance Health Check
+
+```bash
+# Full instance dashboard: version, inventory counts, feature flags, cert expiry, alerts
+jamf-cli pro overview
+
+# Machine-readable overview for alerting pipelines
+jamf-cli pro overview -o json
+
+# Quick reachability check across all configured profiles
+jamf-cli config list --status
+```
+
+## Fleet Inventory
+
+```bash
+# List all computers (auto-paginates by default)
+jamf-cli pro comp list
+
+# Export full computer inventory to CSV
+jamf-cli pro comp list -o csv --out-file computers.csv
+
+# Export mobile devices to CSV
+jamf-cli pro md list -o csv --out-file mobile-devices.csv
+
+# Extract just serial numbers (one per line)
+jamf-cli pro comp list --field serialNumber
+
+# Multi-field extraction via jq
+jamf-cli pro comp list -o json \
+  | jq -r '.[] | [.id, .name, .serialNumber] | @csv' > inventory.csv
+
+# Single page only (disable auto-pagination)
+jamf-cli pro comp list --all=false --page-size 50
+
+# Wide table with all columns
+jamf-cli pro comp list -o table -w
+```
+
+## Find Stale Devices
+
+```bash
+# Computers that haven't checked in for 30+ days
+# Uses epoch comparison — works regardless of locale or date format
+jamf-cli pro comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+  [ .[]
+    | select(.lastContactTime != null)
+    | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  ]'
+
+# Just the count
+jamf-cli pro comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+  [ .[]
+    | select(.lastContactTime != null)
+    | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  ] | length'
+
+# Stale device names only
+jamf-cli pro comp list -o json | jq -r --argjson cutoff "$(date -v-30d +%s)" '
+  .[]
+  | select(.lastContactTime != null)
+  | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
+  | .name'
+
+# Linux-compatible cutoff (replace -v-30d with GNU date)
+# cutoff=$(date -d '30 days ago' +%s)
+```
+
+## Policy and Profile Audit
+
+```bash
+# List all Classic API policies
+jamf-cli pro classic-policies list
+
+# Count policies
+jamf-cli pro classic-policies list -o json | jq length
+
+# List macOS configuration profiles
+jamf-cli pro classic-macos-config-profiles list
+
+# List mobile device configuration profiles
+jamf-cli pro classic-mobile-config-profiles list
+
+# Count all config management objects at once
+echo "Policies:        $(jamf-cli pro classic-policies list -o json --no-input | jq length)"
+echo "macOS Profiles:  $(jamf-cli pro classic-macos-config-profiles list -o json --no-input | jq length)"
+echo "Mobile Profiles: $(jamf-cli pro classic-mobile-config-profiles list -o json --no-input | jq length)"
+echo "Scripts:         $(jamf-cli pro scr list -o json --no-input | jq length)"
+echo "Packages:        $(jamf-cli pro packages list -o json --no-input | jq length)"
+
+# Find policies by name pattern
+jamf-cli pro classic-policies list -o json | jq '.[] | select(.name | test("patch"; "i"))'
+
+# Export a specific policy's XML for review
+jamf-cli pro classic-policies get --name "Install Chrome"
+```
+
+## Scope Management
+
+View and modify scope on policies, configuration profiles, and other Classic API resources — without editing raw XML. Scope is a subcommand on each resource that supports it.
+
+```bash
+# Check what's in scope for a policy
+jamf-cli pro classic-policies scope get "Deploy Chrome" -o table
+```
+
+```
+RESULTS (4 total)
+
+ SECTION      TYPE             NAME
+───────────────────────────────────────────
+ target       all_computers    true
+ target       computer_group   All Managed Clients
+ limitation   network_segment  Corporate
+ exclusion    computer_group   Test Machines
+```
+
+### Add items to scope
+
+```bash
+# Add a computer group to targets
+jamf-cli pro classic-policies scope add "Deploy Chrome" --computer-group "Marketing Macs"
+
+# Add a building to exclusions
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section exclusion --building "London"
+
+# Add a user group to limitations
+jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --user-group "Staff"
+
+# Scope a macOS config profile
+jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --computer-group "All Managed Clients"
+jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --section exclusion --department "IT"
+```
+
+### Remove items from scope
+
+```bash
+# Remove a test group from targets
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --computer-group "Test Group"
+
+# Remove a building from exclusions
+jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion --building "London"
+```
+
+### Scope in scripts
+
+```bash
+# Add the same exclusion to multiple policies
+for policy in "Deploy Chrome" "Deploy Firefox" "Deploy Slack"; do
+  jamf-cli pro classic-policies scope add "$policy" \
+    --section exclusion --computer-group "Test Machines"
+done
+
+# Audit scope across policies — export as JSON for processing
+for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
+  echo "=== $policy ==="
+  jamf-cli pro classic-policies scope get "$policy" -o json
+done
+```
+
+> **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op — safe to run in loops.
+
+## Apply (Upsert) — Create or Replace by Name
+
+`apply` is a name-based upsert — creates the resource if it doesn't exist, replaces it (with confirmation) if it does. For flag details and collision handling see [[CLI Patterns#Apply (Upsert)]].
+
+```bash
+# Apply from stdin or file — creates or replaces by name
+echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
+jamf-cli pro buildings apply --from-file building.json --yes
+
+# Classic API — same pattern with XML
+cat policy.xml | jamf-cli pro classic-policies apply --yes
+
+# Dry-run to preview without executing
+jamf-cli pro buildings apply --from-file building.json --dry-run
+```
+
+### Ensure categories exist (idempotent)
+
+```bash
+# Safe to run repeatedly — creates only if missing, replaces if present
+for name in "Security" "Productivity" "Development" "Utilities"; do
+  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro cat apply --yes
+done
+```
+
+### Round-trip: modify and re-apply
+
+```bash
+# Export, modify a field, re-apply
+jamf-cli pro buildings get --name "HQ" -o json \
+  | jq '.city = "San Francisco"' \
+  | jamf-cli pro buildings apply --yes
+
+# Clone with a new name
+jamf-cli pro buildings get 1 -o json \
+  | jq '.name = "Branch Office Copy"' \
+  | jamf-cli pro buildings apply
+
+# Sync a resource from prod to staging
+jamf-cli pro buildings get --name "HQ" -p prod -o json \
+  | jamf-cli pro buildings apply -p staging --yes
+```
+
+### Delete by name
+
+```bash
+jamf-cli pro buildings delete --name "Old Office" --yes
+jamf-cli pro classic-policies delete --name "Legacy Policy" --yes
+jamf-cli pro classic-printers delete --name "Broken Printer" --dry-run
+```
+
+## Patch Individual Fields
+
+`patch` changes only the fields you specify, leaving everything else untouched. Use it when you need to update a field on an existing resource without touching the rest of its configuration.
+
+```bash
+# Update a single field by name
+jamf-cli pro buildings patch --name "HQ" --set city="Cupertino" --yes
+
+# Update a computer by serial number
+jamf-cli pro comp patch --serial C02X1234 --set general.assetTag=CORP-101
+
+# Update multiple fields at once
+jamf-cli pro comp patch --serial C02X1234 \
+  --set general.managed=true \
+  --set general.assetTag=CORP-101
+
+# Preview the patchable fields for a resource
+jamf-cli pro buildings patch --scaffold
+
+# Patch from a JSON merge-patch file
+jamf-cli pro scripts patch 15 --from-file changes.json
+```
+
+Use `--scaffold` to see the full list of patchable fields. Only the keys you send are touched by the API.
+
+## Bulk Policy/Group Operations
+
+**Always preview with `--dry-run` before executing destructive operations.**
+
+```bash
+# Delete scripts by ID — always dry-run first
+jamf-cli pro scr list --field id | while read id; do
+  jamf-cli pro scr delete "$id" --dry-run
+done
+
+# Execute deletes (--yes skips per-item confirmation)
+jamf-cli pro scr list --field id | while read id; do
+  jamf-cli pro scr delete "$id" --yes
+done
+
+# Or delete by name — no ID lookup needed
+jamf-cli pro scr delete --name "Old Script" --yes
+
+# Scaffold a building JSON template, edit it, then create
+jamf-cli pro buildings create --scaffold > building.json
+# ... edit building.json ...
+cat building.json | jamf-cli pro buildings apply --yes
+
+# Clone a resource: get, modify, apply with a new name
+jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings apply
+```
+
+## Device Actions
+
+Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
+
+### Single device (Modern API)
+
+```bash
+# Send a blank push to trigger check-in
+jamf-cli pro comp blank-push --serial C02X1234
+
+# Redeploy the Jamf management framework
+jamf-cli pro comp redeploy-framework --name "Neil's MacBook"
+
+# Force a DDM sync
+jamf-cli pro comp ddm-sync --id 42
+
+# Renew MDM profile
+jamf-cli pro comp renew-mdm --serial C02X1234
+
+# Erase a computer (requires --yes)
+jamf-cli pro comp erase --serial C02X1234 --yes
+
+# Unmanage a mobile device (requires --yes)
+jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+```
+
+### Flush MDM command queue
+
+When devices have stuck or failed MDM commands, `flush-commands` clears them without a device wipe.
+
+```bash
+# Flush failed commands from a computer (safe default)
+jamf-cli pro comp flush-commands --serial C02X1234 --yes
+
+# Flush both pending and failed (clears entire queue — use with care)
+jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+
+# Flush failed commands from an entire group (one API call)
+jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+
+# Dry-run to preview what would be flushed
+jamf-cli pro comp flush-commands --serial C02X1234 --dry-run
+```
+
+### Bulk targeting
+
+```bash
+# Blank push to all members of a group
+jamf-cli pro comp blank-push --group "All Macs" --yes
+
+# Redeploy framework on all listed devices from a file
+jamf-cli pro comp redeploy-framework --from-file devices.txt --yes
+
+# Destructive bulk operations require both --yes and --confirm-destructive
+jamf-cli pro comp erase --group "Decommissioned" --dry-run
+jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
+```
+
+### Device deep-dive
+
+```bash
+# By serial number, Jamf ID, or name
+jamf-cli pro device C02X1234
+jamf-cli pro dev 42
+jamf-cli pro dev "Neil's MacBook" -o json
+```
+
+Shows identity, hardware, OS, security posture (FileVault, SIP, Gatekeeper, firewall), user info, MDM command history, and policy execution logs. Data is fetched in parallel; partial failures appear as stderr warnings.
+
+### Security report
+
+```bash
+# Fleet security posture
+jamf-cli pro report security -o table
+
+# Machine-readable for alerting
+jamf-cli pro report security -o json
+```
+
+## Multi-Instance Operations
+
+The `multi` command runs any command against multiple profiles in one shot. Profiles can be selected by glob pattern, explicit list, file, or interactively.
+
+```bash
+# Interactive profile selection (prompts with numbered list)
+jamf-cli multi pro overview
+
+# Run against all pro- profiles (glob pattern)
+jamf-cli multi --filter 'pro-*' -- pro comp list -o table
+
+# Explicit profile list
+jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
+
+# From a file (profile names or instance URLs — same file used for setup)
+jamf-cli multi --from-file instances.txt -- pro buildings apply --from-file building.json --yes
+
+# Check version across all instances
+jamf-cli multi --filter 'pro-*' -- pro jamf-pro-versions list
+```
+
+### Aggregated reports across instances
+
+```bash
+# Aggregate patch compliance across all managed instances
+jamf-cli multi --filter 'pro-*' -- pro report patch-status
+
+# Fleet-wide security posture
+jamf-cli multi --filter 'pro-*' -- pro report security
+
+# See each instance's output separately
+jamf-cli multi --filter 'pro-*' --sequential -- pro report patch-status
+```
+
+### Single-profile commands
+
+```bash
+# Compare device counts across environments
+for env in prod staging dev; do
+  count=$(jamf-cli pro comp list -p "$env" -o json --no-input 2>/dev/null | jq length)
+  echo "$env: $count computers"
+done
+
+# Side-by-side category comparison
+diff <(jamf-cli pro cat list -p prod --field name | sort) \
+     <(jamf-cli pro cat list -p staging --field name | sort)
+```
+
+## Scripting Patterns
+
+Recommended flags for unattended scripts: `--no-input --no-color -o json`
+
+```bash
+# Exit code checking
+jamf-cli pro comp list -p prod -o json --no-input > /dev/null 2>&1
+rc=$?
+case $rc in
+  0) echo "OK" ;;
+  3) echo "Auth failed — check credentials" ;;
+  4) echo "Not found" ;;
+  *) echo "Error (exit code $rc)" ;;
+esac
+```
+
+See [[Error Handling & Exit Codes]] for the full exit code table and [[CI/CD & Scripting]] for script templates, GitHub Actions examples, and Docker patterns.
