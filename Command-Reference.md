@@ -131,16 +131,22 @@ jamf-cli pro classic-policies list --field name
 
 ## Scaffold Templates
 
-Commands that accept a request body (`create`, `update`) support `--scaffold` to print a JSON template showing all writable fields with type-appropriate defaults and example values where available.
+Commands that accept a request body (`create`, `update`, `apply`) support `--scaffold` to print a JSON template showing all writable fields with type-appropriate defaults and example values where available.
 
 ```bash
 # Show the JSON template for creating a building
 jamf-cli pro buildings create --scaffold
 
-# Pipe scaffold into an editor, fill in values, then create
+# apply also supports --scaffold
+jamf-cli pro buildings apply --scaffold
+
+# Pipe scaffold into an editor, fill in values, then create/apply
 jamf-cli pro buildings create --scaffold > building.json
 # ... edit building.json ...
-cat building.json | jamf-cli pro buildings create
+cat building.json | jamf-cli pro buildings apply --yes
+
+# Output the scaffold as YAML instead of JSON
+jamf-cli pro buildings create --scaffold -o yaml
 ```
 
 Example scaffold output:
@@ -161,12 +167,16 @@ Read-only fields (like `id`) are automatically excluded. Fields with example val
 
 Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly. Singleton resources do not have `apply` — there is only ever one instance, so upsert by name makes no sense.
 
-```bash
-# Create or update a building by name (from stdin)
-echo '{"name":"HQ","streetAddress1":"1 Apple Park Way"}' | jamf-cli pro buildings apply
+Modern API `apply` (and `create`/`update`) commands accept both **JSON and YAML** input — the CLI tries JSON first, then falls back to YAML parsing.
 
-# From a file
+```bash
+# Create or update a building by name (from stdin — JSON or YAML)
+echo '{"name":"HQ","streetAddress1":"1 Apple Park Way"}' | jamf-cli pro buildings apply
+echo 'name: HQ\nstreetAddress1: "1 Apple Park Way"' | jamf-cli pro buildings apply
+
+# From a file (JSON or YAML)
 jamf-cli pro buildings apply --from-file building.json
+jamf-cli pro buildings apply --from-file building.yaml
 
 # Skip replacement confirmation
 jamf-cli pro buildings apply --from-file building.json --yes
@@ -175,6 +185,9 @@ jamf-cli pro buildings apply --from-file building.json --yes
 jamf-cli pro buildings apply --from-file building.json --dry-run
 # → [dry-run] Would create building "HQ"
 # → [dry-run] Would replace building "HQ" (id: 42)
+
+# Print a JSON scaffold template (also works on apply)
+jamf-cli pro buildings apply --scaffold
 ```
 
 ### Classic API apply
@@ -193,7 +206,8 @@ jamf-cli pro classic-printers apply --from-file printer.xml
 
 | Flag | Description |
 |------|-------------|
-| `--from-file` | Path to input file (JSON for modern API, XML for classic API) |
+| `--from-file` | Path to input file (JSON/YAML for modern API, XML for classic API) |
+| `--scaffold` | Print a JSON template of the input format (no auth required, skips apply logic) |
 | `--yes` | Skip replacement confirmation (still prompts for collision resolution) |
 | `-n`, `--dry-run` | Resolve existence and preview, but don't create or replace |
 
@@ -1139,11 +1153,89 @@ jamf-cli pro bp report "macOS Standard"
 
 # Delete a blueprint
 jamf-cli pro bp delete "macOS Standard" --yes
-
-# List blueprint components
-jamf-cli pro bp components list
-jamf-cli pro bp components get "com.example.component"
 ```
+
+#### Blueprint Scope Management
+
+```bash
+# List device groups in a blueprint's scope (by name or ID)
+jamf-cli pro bp scope list "macOS Standard"
+jamf-cli pro bp scope list --name "macOS Standard"
+
+# Add device groups to scope
+jamf-cli pro bp scope add "macOS Standard" --device-group "All Macs"
+jamf-cli pro bp scope add --name "macOS Standard" --device-group "All Macs"
+
+# Remove device groups from scope
+jamf-cli pro bp scope remove "macOS Standard" --device-group "Test Devices"
+```
+
+#### Blueprint Components
+
+Blueprint components are the DDM declarations that make up a blueprint step. Each component has a unique identifier (e.g. `com.jamf.ddm.passcode-settings`).
+
+```bash
+# List all available components
+jamf-cli pro bp components list
+
+# Get a component's current API definition by identifier
+jamf-cli pro bp components get "com.jamf.ddm.passcode-settings"
+
+# Print a ready-to-use JSON scaffold for a component (no auth required)
+# Accepts full identifiers or short names
+jamf-cli pro bp components scaffold passcode-settings
+jamf-cli pro bp components scaffold com.jamf.ddm.software-update-settings
+
+# Convert a .mobileconfig file to a configuration-profile component
+jamf-cli pro bp components configuration-profile --from-file profile.mobileconfig
+
+# Download an existing profile from Jamf Pro and convert it
+jamf-cli pro bp components configuration-profile --name "My Restrictions"
+jamf-cli pro bp components configuration-profile --name "Managed Restrictions" --type mobile
+
+# Strip Apple default values before converting (reduces noise from UI-generated profiles)
+jamf-cli pro bp components configuration-profile --from-file profile.mobileconfig --strip-defaults
+
+# Convert a raw preference domain plist to a configuration-profile component
+jamf-cli pro bp components configuration-profile-plist \
+  --from-file com.apple.dock.plist --payload-type com.apple.dock
+```
+
+#### Import Classic Profile as Blueprint
+
+`import-profile` downloads a Classic API configuration profile from Jamf Pro, automatically converts compatible payloads to native DDM components, and creates a blueprint. This is the fastest path from a legacy mobileconfig to a modern DDM blueprint.
+
+```bash
+# Import a macOS config profile (DDM conversion happens automatically)
+jamf-cli pro bp import-profile "Passcode Policy"
+
+# Import a mobile device config profile
+jamf-cli pro bp import-profile "Managed Restrictions" --type mobile
+
+# Override the blueprint name
+jamf-cli pro bp import-profile "FileVault Settings" --blueprint-name "FV Blueprint"
+
+# Strip Apple defaults from payloads (useful for profiles with many UI-set keys)
+jamf-cli pro bp import-profile "My Restrictions" --strip-defaults
+
+# Skip DDM conversion — wrap everything in a single configuration-profile component
+jamf-cli pro bp import-profile "My Restrictions" --legacy
+
+# Include payload types not natively supported by the Platform API
+jamf-cli pro bp import-profile "My Restrictions" --include-unsupported
+```
+
+**Supported DDM conversions** (automatically applied when payloads are detected):
+
+| Legacy Payload | DDM Component |
+|---|---|
+| `com.apple.mobiledevice.passwordpolicy` | `com.jamf.ddm.passcode-settings` |
+| `com.apple.applicationaccess` (safari keys) | `com.jamf.ddm.safari-settings` |
+| `com.apple.applicationaccess` (deferral keys) | `com.jamf.ddm.software-update-settings` |
+| `com.apple.applicationaccess` (RSR keys) | `com.jamf.ddm.software-update-settings` |
+| `com.apple.SoftwareUpdate` | `com.jamf.ddm.software-update-settings` |
+
+Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Scope is carried over (target device groups only — individual computers, buildings, departments, limitations, and exclusions are not importable to blueprints).
 
 ### Compliance Benchmarks (`cb`)
 
@@ -1159,11 +1251,27 @@ jamf-cli pro cb list
 # Get a benchmark by title
 jamf-cli pro cb get "CIS macOS 15"
 
-# Create a benchmark from a baseline
+# Create a benchmark from a portable JSON/YAML file (group names, not IDs)
 jamf-cli pro cb apply --from-file benchmark.json
+jamf-cli pro cb apply --from-file benchmark.yaml
 
-# Print a JSON scaffold template
+# Print a JSON scaffold template for the input format
 jamf-cli pro cb apply --scaffold
+
+# Generate a scaffold pre-populated with all rules from a specific baseline
+# (pass the baseline ID from 'baselines' list)
+jamf-cli pro cb apply --scaffold-from-baseline "<baseline-id>"
+
+# Export a benchmark as portable JSON/YAML (group IDs replaced with names)
+jamf-cli pro cb export "CIS macOS 15"
+jamf-cli pro cb export "CIS macOS 15" -o yaml > benchmark.yaml
+
+# Clone a benchmark with a new title
+jamf-cli pro cb clone "CIS macOS 15" "CIS macOS 15 - Staging"
+
+# Clone and override target device groups
+jamf-cli pro cb clone "CIS macOS 15" "CIS macOS 15 - Test" \
+  --computer-group "Test Devices"
 
 # Delete a benchmark
 jamf-cli pro cb delete "CIS macOS 15" --yes
@@ -1180,6 +1288,8 @@ jamf-cli pro cb device-results "CIS macOS 15" rule-id-here
 # Show overall compliance percentage
 jamf-cli pro cb compliance "CIS macOS 15"
 ```
+
+> **Note:** Benchmarks cannot be updated after creation — `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where device group IDs are replaced with names, making the output safe to apply to a different instance.
 
 ### Platform Devices (`pdev`)
 
@@ -1346,6 +1456,8 @@ jamf-cli protect <resource> <action> [flags]
 | `computers` | `comp` |
 | `data-forwarding` | `df` |
 | `data-retention` | `dr` |
+| `audit-logs` | `al` |
+| `insights` | `ins` |
 
 ```bash
 jamf-cli protect rscs list       # same as: jamf-cli protect removable-storage-control-sets list
@@ -1359,6 +1471,8 @@ The `overview` command fetches data from all Protect API endpoints in parallel a
 
 - **Endpoints** — Computer count
 - **Security Configuration** — Plans, analytics, analytic sets, exception sets, action configs, telemetry configs, USB control sets, custom prevent lists, unified logging filters
+- **Alerts** — Alert counts by status (New, InProgress, Resolved, AutoResolved)
+- **CIS Compliance** — Fleet CIS compliance score (today's score from Insights)
 - **Organization** — Config freeze status, data forwarding destinations, identity connections
 - **Access** — Roles
 
@@ -1421,8 +1535,6 @@ jamf-cli protect plans config-profile "Default Plan" -O /tmp/protect.mobileconfi
 
 ### Computers (`comp`)
 
-Protect computers are read-only. Use `get` to look up a computer by hostname or serial number.
-
 ```bash
 # List all computers enrolled in Jamf Protect
 jamf-cli protect comp list
@@ -1436,6 +1548,16 @@ jamf-cli protect comp get "C02X1234ABCD"
 
 # Get full computer detail in JSON
 jamf-cli protect comp get "MacBook-Pro.local" -o json
+
+# Delete a computer (removes enrollment record)
+jamf-cli protect comp delete "MacBook-Pro.local" --yes
+
+# Assign a plan to a computer
+jamf-cli protect comp set-plan "MacBook-Pro.local" "Production Plan"
+
+# Update a computer's label and/or tags
+jamf-cli protect comp update "MacBook-Pro.local" --label "Finance Team"
+jamf-cli protect comp update "MacBook-Pro.local" --tags "floor3,building-a"
 ```
 
 ### Analytics
@@ -1844,6 +1966,82 @@ jamf-cli protect auth token
 
 Useful for debugging API calls with `curl` or feeding a token into another tool without managing the OAuth2 flow yourself.
 
+### Alerts (`al`)
+
+View and manage Jamf Protect security alerts.
+
+```bash
+# List all alerts
+jamf-cli protect alerts list
+jamf-cli protect al list
+
+# Get an alert by UUID
+jamf-cli protect alerts get "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Show alert counts by status
+jamf-cli protect alerts status-counts
+
+# Bulk-update alert status (New, InProgress, or Resolved)
+jamf-cli protect alerts update-status \
+  --uuid "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" \
+  --uuid "yyyyyyyy-yyyy-yyyy-yyyy-yyyyyyyyyyyy" \
+  --status Resolved
+```
+
+### Insights (`ins`)
+
+CIS benchmark insights track per-control compliance across your fleet.
+
+```bash
+# List all CIS benchmark insights
+jamf-cli protect insights list
+jamf-cli protect ins list
+
+# Enable or disable an insight by label
+jamf-cli protect insights enable "CIS 1.1 Software Updates"
+jamf-cli protect insights disable "CIS 5.2.3 Password Policy"
+
+# List computers affected by a specific insight
+jamf-cli protect insights computers "CIS 1.1 Software Updates"
+
+# Get today's fleet CIS compliance score
+jamf-cli protect insights compliance-score
+
+# Get historical compliance score for a specific date
+jamf-cli protect insights compliance-score --date 2026-03-12
+```
+
+### Audit Logs (`al`)
+
+> **Note:** Both `audit-logs` and `alerts` share the `al` alias — use the full command name when the context is ambiguous.
+
+View the Jamf Protect audit log — records of API operations, user actions, and configuration changes.
+
+```bash
+# List audit logs (defaults to last 7 days)
+jamf-cli protect audit-logs list
+
+# Filter by date range (RFC3339 format, max 7-day window)
+jamf-cli protect audit-logs list \
+  --start 2026-04-06T00:00:00Z \
+  --end 2026-04-13T00:00:00Z
+
+# Machine-readable output for log ingestion
+jamf-cli protect audit-logs list -o json --no-input
+```
+
+### Permissions
+
+Show the RBAC permissions granted to the current API client.
+
+```bash
+# List read and write permissions for the authenticated API client
+jamf-cli protect permissions
+jamf-cli protect permissions -o json
+```
+
+Useful for verifying that your API client has the correct privileges before running commands that require specific permissions.
+
 ### The `apply` Pattern
 
 All Protect write commands use `apply` as an idempotent upsert. The resource is matched by name:
@@ -1860,6 +2058,11 @@ cat plan.json | jamf-cli protect plans apply
 
 # Skip confirmation on replace
 jamf-cli protect plans apply --from-file plan.json --yes
+
+# Print a JSON scaffold template (no auth required, available on all Protect apply commands)
+jamf-cli protect plans apply --scaffold
+jamf-cli protect analytics apply --scaffold
+jamf-cli protect analytic-sets apply --scaffold
 ```
 
 Input accepts both JSON and YAML. The CLI tries JSON first, then falls back to YAML parsing.

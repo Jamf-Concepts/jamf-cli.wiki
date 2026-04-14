@@ -171,13 +171,17 @@ All Protect command files follow the `protect_` prefix convention:
 | `protect_telemetry.go` | Telemetry configs (list, get, apply, delete, export) |
 | `protect_prevent_lists.go` | Custom prevent lists (list, get, apply, delete, export) |
 | `protect_ulf.go` | Unified logging filters (list, get, apply, delete, import, export) |
-| `protect_computers.go` | Computers (list, get) |
+| `protect_computers.go` | Computers (list, get, delete, set-plan, update) |
 | `protect_roles.go` | Roles (list, get, apply, delete, export) |
 | `protect_users.go` | Users (list, get, apply, delete, export) |
 | `protect_groups.go` | Groups (list, get, apply, delete, export) |
 | `protect_api_clients.go` | API clients (list, get, apply, delete, export) |
 | `protect_auth.go` | Auth utilities (`auth token` — prints a valid access token) |
 | `protect_org.go` | Data forwarding, data retention, downloads, config freeze, connections |
+| `protect_alerts.go` | Alerts (list, get, update-status, status-counts) |
+| `protect_insights.go` | CIS benchmark insights (list, enable, disable, computers, compliance-score) |
+| `protect_audit_logs.go` | Audit logs (list with `--start`/`--end` date range, 7-day max) |
+| `protect_permissions.go` | API client RBAC permissions (read/write scopes for current client) |
 | `protect_overview.go` | Protect instance overview (parallel API calls) |
 | `protect_setup.go` | Interactive setup wizard |
 | `protect_helpers.go` | Shared helper functions |
@@ -210,8 +214,8 @@ Platform commands are always registered (visible in `pro --help`) but check `req
 | File | Purpose |
 |------|---------|
 | `platform.go` | Platform setup wizard |
-| `pro_blueprints.go` | Blueprints CRUD, deploy/undeploy, report, clone, components |
-| `pro_compliance_benchmarks.go` | Benchmarks, baselines, rules, stats, device-results, compliance |
+| `pro_blueprints.go` | Blueprints CRUD, deploy/undeploy, report, clone, scope, components (scaffold/get/configuration-profile/plist), import-profile |
+| `pro_compliance_benchmarks.go` | Benchmarks, baselines, rules, stats, device-results, compliance, export, clone |
 | `pro_platform_devices.go` | Platform device inventory, actions (erase, restart, etc.) |
 | `pro_platform_device_groups.go` | Device groups CRUD, member management |
 | `pro_ddm_reports.go` | DDM declaration status reports |

@@ -841,6 +841,47 @@ jamf-cli pro bp export "macOS Standard" -o yaml > bp.yaml
 jamf-cli pro bp apply --from-file bp.yaml --yes
 ```
 
+### Import a Classic Configuration Profile as a Blueprint
+
+The fastest path from a legacy mobileconfig to a native DDM blueprint. Compatible payloads are automatically converted; the rest are wrapped in a configuration-profile component.
+
+```bash
+# Import a macOS config profile, auto-converting compatible DDM payloads
+jamf-cli pro bp import-profile "Passcode Policy"
+
+# Import and strip Apple defaults (reduces noise from UI-generated profiles)
+jamf-cli pro bp import-profile "My Restrictions" --strip-defaults
+
+# Import a mobile device profile
+jamf-cli pro bp import-profile "MDM Restrictions" --type mobile
+
+# Skip DDM conversion and wrap all payloads as a legacy configuration-profile component
+jamf-cli pro bp import-profile "My Restrictions" --legacy
+
+# Override the blueprint name
+jamf-cli pro bp import-profile "FileVault Settings" --blueprint-name "FileVault Blueprint"
+```
+
+### Blueprint Component Scaffolds
+
+DDM component JSON scaffolds are available offline (no API call needed):
+
+```bash
+# List all available DDM component types
+jamf-cli pro bp components list
+
+# Print the configuration JSON scaffold for a component (no auth required)
+jamf-cli pro bp components scaffold passcode-settings
+jamf-cli pro bp components scaffold software-update-settings
+jamf-cli pro bp components scaffold com.jamf.ddm.safari-settings
+
+# Convert a mobileconfig to a configuration-profile component for manual assembly
+jamf-cli pro bp components configuration-profile --from-file profile.mobileconfig
+
+# Download and convert a profile from Jamf Pro by name
+jamf-cli pro bp components configuration-profile --name "Firewall Settings"
+```
+
 ## 20. Platform API: Compliance Benchmarks (Beta)
 
 Manage mSCP compliance benchmarks — create from baselines, monitor compliance, and drill into per-device results.
@@ -860,6 +901,42 @@ jamf-cli pro cb device-results "CIS macOS 15" rule-id-here
 
 # Overall compliance percentage
 jamf-cli pro cb compliance "CIS macOS 15"
+```
+
+### Scaffold from Baseline
+
+Generate a pre-populated benchmark scaffold with all rules from a specific baseline, ready to edit and apply:
+
+```bash
+# List baselines to find the baseline ID
+jamf-cli pro cb baselines
+
+# Generate a scaffold pre-populated with all rules from that baseline
+jamf-cli pro cb apply --scaffold-from-baseline "<baseline-id>"
+
+# Edit the scaffold and create
+jamf-cli pro cb apply --scaffold-from-baseline "<baseline-id>" > benchmark.json
+# ... edit benchmark.json (title, target groups, rule settings) ...
+jamf-cli pro cb apply --from-file benchmark.json
+```
+
+### Export and Clone Benchmarks
+
+Benchmarks are portable across tenants — export replaces device group IDs with names.
+
+```bash
+# Export a benchmark as portable YAML (group IDs replaced with names)
+jamf-cli pro cb export "CIS macOS 15" -o yaml > cis-benchmark.yaml
+
+# Apply to another tenant (names are resolved to IDs automatically)
+jamf-cli pro cb apply --from-file cis-benchmark.yaml -p staging-platform
+
+# Clone a benchmark with a new title (copies all rules and configuration)
+jamf-cli pro cb clone "CIS macOS 15" "CIS macOS 15 - Staging"
+
+# Clone and point to different target device groups
+jamf-cli pro cb clone "CIS macOS 15" "CIS macOS 15 - Test" \
+  --computer-group "Test Devices"
 ```
 
 ## 21. Platform API: DDM Declaration Reports (Beta)
