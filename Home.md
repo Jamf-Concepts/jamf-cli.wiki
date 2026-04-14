@@ -72,6 +72,9 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables
 - **[[Secrets & Keychain]]** — Secret formats (`env:`, `file:`, `keychain:`), macOS Keychain integration
 
+### Community
+- **[[Community Showcase]]** — Projects, integrations, and write-ups from the Jamf community
+
 ### Reference
 - **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, structured JSON errors, retry logic
 - **[[CI/CD & Scripting]]** — Non-interactive mode, GitHub Actions examples, Docker usage

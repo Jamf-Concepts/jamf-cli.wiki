@@ -17,6 +17,8 @@
 - **Configuration**
   - [[Configuration & Profiles]]
   - [[Secrets & Keychain]]
+- **Community**
+  - [[Community Showcase]]
 - **Reference**
   - [[Error Handling & Exit Codes]]
   - [[CI/CD & Scripting]]
