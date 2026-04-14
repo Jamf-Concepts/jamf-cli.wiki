@@ -8,8 +8,8 @@ If you've built something with jamf-cli and would like it featured here, open an
 
 | Project | Author | Description | Links |
 |---------|--------|-------------|-------|
-| **JamfCLI-Runner** | Graham Pugh | AutoPkg processor that drives jamf-cli from AutoPkg recipes — create, update, and manage Jamf Pro and Jamf Protect objects as part of automated packaging workflows. Supports file-based templates with variable substitution and multi-step recipes with output variable mapping. | [Blog post](https://grahamrpugh.com/2026/04/12/jamf-cli-runner.html), [GitHub](https://github.com/autopkg/grahampugh-recipes/tree/main/JamfCLI-Runner) |
-| **jamf-reports-community** | Tony Young | Configuration-driven reporting tool that generates multi-sheet Excel workbooks from Jamf Pro inventory data. Uses jamf-cli for live API access — fleet overview, security posture, EA coverage, patch compliance, software distribution, and more — with offline snapshot caching for report generation without live auth. | [GitHub](https://github.com/tonyyo11/jamf-reports-community) |
+| [**JamfCLI-Runner**](#jamfcli-runner) | Graham Pugh | AutoPkg processor that drives jamf-cli from AutoPkg recipes — create, update, and manage Jamf Pro and Jamf Protect objects as part of automated packaging workflows. Supports file-based templates with variable substitution and multi-step recipes with output variable mapping. | [Blog post](https://grahamrpugh.com/2026/04/12/jamf-cli-runner.html), [GitHub](https://github.com/autopkg/grahampugh-recipes/tree/main/JamfCLI-Runner) |
+| [**jamf-reports-community**](#jamf-reports-community) | Tony Young | Configuration-driven reporting tool that generates multi-sheet Excel workbooks from Jamf Pro inventory data. Uses jamf-cli for live API access — fleet overview, security posture, EA coverage, patch compliance, software distribution, and more — with offline snapshot caching for report generation without live auth. | [GitHub](https://github.com/tonyyo11/jamf-reports-community) |
 
 ## JamfCLI-Runner
 
