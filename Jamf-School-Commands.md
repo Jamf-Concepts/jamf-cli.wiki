@@ -1,0 +1,320 @@
+# Jamf School Commands
+
+Jamf School commands live under the `school` namespace. Jamf School uses API key authentication (network ID + API key) rather than OAuth2. All School resources are referenced **by name** where possible. For shared CLI patterns (apply, scaffold, dry-run), see [[CLI Patterns]].
+
+```
+jamf-cli school <resource> <action> [flags]
+```
+
+## Aliases
+
+| Command | Alias |
+|---------|-------|
+| `devices` | `dev` |
+| `device-groups` | `dg` |
+| `classes` | `cls` |
+| `locations` | `loc` |
+| `dep-devices` | `dep` |
+| `ibeacons` | `ib` |
+| `blueprints` | `bp` |
+| `ddm-reports` | `ddm` |
+
+```bash
+jamf-cli school dev list         # same as: jamf-cli school devices list
+jamf-cli school dg list          # same as: jamf-cli school device-groups list
+jamf-cli school cls list         # same as: jamf-cli school classes list
+```
+
+## Overview
+
+The `overview` command fetches data from all School API endpoints in parallel and displays a consolidated summary of your Jamf School instance:
+
+- **Devices** -- Device count, device group count
+- **Users & Organization** -- Users, user groups, classes
+- **Content** -- Profiles, apps
+- **Infrastructure** -- Locations, DEP devices
+- **Platform** (conditional) -- Blueprint count (only when platform gateway auth is configured)
+
+```bash
+jamf-cli school overview              # table format
+jamf-cli school overview -o json      # JSON for scripting
+```
+
+## Devices (`dev`)
+
+Devices are resolved by name, serial number, or UDID.
+
+```bash
+# List all devices
+jamf-cli school dev list
+jamf-cli school dev list -o table
+
+# Get a device by name, serial number, or UDID
+jamf-cli school dev get "MacBook-Pro"
+jamf-cli school dev get "C02X1234"
+```
+
+### Device actions
+
+All device actions take a positional `<name-or-udid>` argument and require `--yes` for confirmation.
+
+```bash
+# Restart a device
+jamf-cli school dev restart "MacBook-Pro" --yes
+
+# Restart and clear the passcode
+jamf-cli school dev restart "MacBook-Pro" --yes --clear-passcode
+
+# Refresh device information
+jamf-cli school dev refresh "MacBook-Pro"
+
+# Refresh and clear pending errors
+jamf-cli school dev refresh "MacBook-Pro" --clear-errors
+
+# Unenroll a device (destructive)
+jamf-cli school dev unenroll "MacBook-Pro" --yes
+
+# Erase a device (destructive)
+jamf-cli school dev erase "MacBook-Pro" --yes
+
+# Erase and clear activation lock
+jamf-cli school dev erase "MacBook-Pro" --yes --clear-activation-lock
+
+# Clear activation lock
+jamf-cli school dev clear-activation-lock "MacBook-Pro" --yes
+
+# Move a device to trash (soft delete)
+jamf-cli school dev trash "MacBook-Pro" --yes
+
+# Restore a trashed device
+jamf-cli school dev restore "MacBook-Pro"
+```
+
+### Device action flags
+
+| Action | Flags |
+|--------|-------|
+| `restart` | `--yes`, `--clear-passcode` |
+| `refresh` | `--clear-errors` |
+| `unenroll` | `--yes` |
+| `erase` | `--yes`, `--clear-activation-lock` |
+| `clear-activation-lock` | `--yes` |
+| `trash` | `--yes` |
+| `restore` | (none) |
+
+> **Note:** School uses `trash` (soft delete) instead of `delete` for devices. Use `restore` to recover a trashed device.
+
+## Device Groups (`dg`)
+
+```bash
+# List all device groups
+jamf-cli school dg list
+
+# Get a device group by name
+jamf-cli school dg get "All iPads"
+
+# Create or update a device group
+jamf-cli school dg apply --from-file group.json --yes
+
+# Print a JSON scaffold template
+jamf-cli school dg apply --scaffold
+
+# Export a device group (round-trippable to apply)
+jamf-cli school dg export "All iPads"
+
+# Delete a device group
+jamf-cli school dg delete "Test Group" --yes
+
+# List group members (UDIDs)
+jamf-cli school dg members "All iPads"
+
+# Add devices to a group (by UDID)
+jamf-cli school dg add-devices "Manual Group" --udids "udid1,udid2,udid3"
+
+# Remove devices from a group
+jamf-cli school dg remove-devices "Manual Group" --udids "udid1,udid2"
+```
+
+## Users
+
+Users are resolved by username or email address.
+
+```bash
+# List all users
+jamf-cli school users list
+
+# Get a user by username or email
+jamf-cli school users get "jsmith"
+jamf-cli school users get "jsmith@school.edu"
+
+# Create or update a user (upsert by username)
+jamf-cli school users apply --from-file user.json --yes
+
+# Print a JSON scaffold template
+jamf-cli school users apply --scaffold
+
+# Export a user
+jamf-cli school users export "jsmith"
+
+# Delete a user
+jamf-cli school users delete "jsmith" --yes
+```
+
+## Groups (User Groups)
+
+```bash
+# List all user groups
+jamf-cli school groups list
+
+# Get a group by name
+jamf-cli school groups get "Teachers"
+
+# Create or update a group
+jamf-cli school groups apply --from-file group.json --yes
+
+# Print a JSON scaffold template
+jamf-cli school groups apply --scaffold
+
+# Export a group
+jamf-cli school groups export "Teachers"
+
+# Delete a group
+jamf-cli school groups delete "Old Group" --yes
+```
+
+## Classes (`cls`)
+
+```bash
+# List all classes
+jamf-cli school cls list
+
+# Get a class by name
+jamf-cli school cls get "Math 101"
+
+# Create or update a class
+jamf-cli school cls apply --from-file class.json --yes
+
+# Print a JSON scaffold template
+jamf-cli school cls apply --scaffold
+
+# Export a class
+jamf-cli school cls export "Math 101"
+
+# Delete a class
+jamf-cli school cls delete "Old Class" --yes
+
+# Assign users to a class
+jamf-cli school cls assign-users "Math 101" --students "id1,id2" --teachers "id3"
+
+# List devices in a class
+jamf-cli school cls devices "Math 101"
+```
+
+### assign-users flags
+
+| Flag | Description |
+|------|-------------|
+| `--students` | Comma-separated student IDs to assign |
+| `--teachers` | Comma-separated teacher IDs to assign |
+
+## Profiles (Read-Only)
+
+```bash
+# List all configuration profiles
+jamf-cli school profiles list
+
+# Get a profile by name
+jamf-cli school profiles get "Wi-Fi Settings"
+```
+
+> **Note:** Profiles are read-only in the School API. Use the Jamf School console to create or modify profiles.
+
+## Apps
+
+```bash
+# List all apps
+jamf-cli school apps list
+
+# Get an app by name
+jamf-cli school apps get "Pages"
+
+# Add an app (requires Adam ID from Apple)
+jamf-cli school apps create --from-file app.json
+
+# Print a JSON scaffold template
+jamf-cli school apps create --scaffold
+
+# Move an app to trash (soft delete)
+jamf-cli school apps trash "Unused App" --yes
+```
+
+> **Note:** School uses `trash` (soft delete) for apps instead of `delete`. App creation requires an `AdamID` (the Apple App Store identifier).
+
+## Locations (`loc`)
+
+```bash
+# List all locations
+jamf-cli school loc list
+
+# Get a location by name
+jamf-cli school loc get "Main Campus"
+```
+
+> **Note:** Locations are read-only in the School API.
+
+## iBeacons (`ib`)
+
+```bash
+# List all iBeacons
+jamf-cli school ib list
+
+# Get an iBeacon by name
+jamf-cli school ib get "Library Beacon"
+
+# Create or update an iBeacon
+jamf-cli school ib apply --from-file beacon.json --yes
+
+# Print a JSON scaffold template
+jamf-cli school ib apply --scaffold
+
+# Export an iBeacon
+jamf-cli school ib export "Library Beacon"
+
+# Delete an iBeacon
+jamf-cli school ib delete "Old Beacon" --yes
+```
+
+## DEP Devices (`dep`)
+
+```bash
+# List all DEP (Automated Device Enrollment) devices
+jamf-cli school dep list
+
+# Get a DEP device by serial number
+jamf-cli school dep get "C02X1234"
+```
+
+> **Note:** DEP devices are read-only. Enrollment management is handled through the Jamf School console.
+
+## Platform API Commands (Optional)
+
+When platform gateway credentials are configured alongside School credentials, Platform API commands are available under the `school` namespace. These are the same commands available under `pro` -- blueprints and DDM reports.
+
+Platform access requires separate credentials (client ID, client secret, tenant ID, gateway URL) configured either via environment variables or the profile's platform fields. See [[Setup Guide#Jamf School Quick Start]] for configuration details.
+
+```bash
+# List blueprints (requires platform auth)
+jamf-cli school bp list
+
+# Get a blueprint by name
+jamf-cli school bp get "iPad Standard"
+
+# DDM declaration report for a device
+jamf-cli school ddm device C02X1234
+```
+
+For full Platform command documentation, see [[Platform API Commands]].
+
+## Auth
+
+Unlike Pro and Protect, School does not have an `auth token` command because School uses API key authentication (not OAuth2 tokens).

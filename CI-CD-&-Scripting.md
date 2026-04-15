@@ -68,6 +68,18 @@ jamf-cli protect plans list --no-input -o json
 
 > **Note:** The generic `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` variables are also checked as fallbacks for Protect commands.
 
+### Environment variables (Jamf School)
+
+```bash
+export JAMFSCHOOL_URL="https://tenant.jamfschool.com"
+export JAMFSCHOOL_NETWORK_ID="your-network-id"
+export JAMFSCHOOL_API_KEY="your-api-key"
+
+jamf-cli school devices list --no-input -o json
+```
+
+> **Note:** `JAMFSCHOOL_URL` falls back to `JAMF_URL` if not set. To also enable Platform API commands (blueprints, DDM reports), set `JAMFSCHOOL_PLATFORM_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`, and `JAMF_TENANT_ID`.
+
 ### Token from file
 
 Read a token from a mounted secret file:

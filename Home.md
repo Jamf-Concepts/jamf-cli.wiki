@@ -1,14 +1,15 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, and Jamf Protect, giving admins direct access to 140+ Jamf Pro API endpoints, Platform API resources (blueprints, compliance benchmarks, DDM reports), and full Jamf Protect configuration management from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, and Jamf School, giving admins direct access to 140+ Jamf Pro API endpoints, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, and Jamf School device and user administration from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
-The `overview` command gives you an instant snapshot of your entire Jamf Pro or Jamf Protect instance:
+The `overview` command gives you an instant snapshot of your entire Jamf Pro, Jamf Protect, or Jamf School instance:
 
 ```bash
 $ jamf-cli pro overview
 $ jamf-cli protect overview
+$ jamf-cli school overview
 ```
 
 One command shows instance health, inventory counts, enrollment status, alerts, and more.
@@ -39,6 +40,15 @@ jamf-cli protect analytics export "My Analytic"
 
 # Download the Jamf Protect installer
 jamf-cli protect downloads installer
+
+# List Jamf School devices
+jamf-cli school devices list
+
+# Get a School device by serial number
+jamf-cli school dev get C02X1234
+
+# List School classes
+jamf-cli school classes list
 ```
 
 ## Getting Started
@@ -62,11 +72,13 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 - **[[Jamf Pro Commands]]** — Fleet inventory, device actions, reports, audit, backup, bulk ops, Classic API, scope management
 - **[[Platform API Commands]]** — Blueprints, compliance benchmarks, DDM reports, platform devices and groups
 - **[[Jamf Protect Commands]]** — Plans, analytics, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads
+- **[[Jamf School Commands]]** — Devices, device groups, users, classes, apps, profiles, locations, iBeacons, DEP devices
 
 ### Product Workflows
 - **[[Pro Workflows]]** — Daily fleet checks, inventory exports, scope management, device actions, multi-instance operations
 - **[[Platform Workflows]]** — Blueprint management, profile import, compliance benchmarks, DDM reports
 - **[[Protect Workflows]]** — Community analytics import, detection sets, export/import round-trip, USB control, downloads
+- **[[School Workflows]]** — Device management, class administration, user management, DEP enrollment
 
 ### Configuration
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables

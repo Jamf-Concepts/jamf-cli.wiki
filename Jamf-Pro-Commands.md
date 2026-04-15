@@ -765,6 +765,53 @@ cat entry.xml | jamf-cli pro classic-removable-mac-addresses apply --yes
 jamf-cli pro classic-removable-mac-addresses delete --name "Old Dock" --yes
 ```
 
+## Optimistic Locking (Prestages)
+
+Prestage resources (`computer-prestages`, `mobile-device-prestages`) use optimistic locking via a `versionLock` field in their JSON body. The CLI handles this automatically — when you run `update` or `apply` on a prestage, the CLI fetches the current version lock from the server and injects it into your request before sending. You never need to manage `versionLock` values manually.
+
+- **Update:** The CLI GETs the current resource, extracts all `versionLock` fields (including nested ones in `locationInformation`, `purchasingInformation`, `accountSettings`), and injects them into your request body before sending the PUT.
+- **Apply (create):** Version locks are automatically set to `0` for new resources.
+- **Apply (replace):** Same GET-then-inject pattern as update.
+- **Scope operations:** `create-scope`, `update-scope`, and `delete-multiple` on prestage scopes also fetch and inject the current version lock.
+
+This means you can safely export a prestage, edit it, and pipe it back to `update` or `apply` — the stale `versionLock` in your export is automatically replaced with the current server value.
+
+If a genuine concurrent modification occurs between the CLI's GET and PUT, the server returns an HTTP 409 Conflict error.
+
+## Auth Token
+
+Print a valid Jamf Pro access token. The token is automatically refreshed if expired. Useful for debugging API calls with `curl` or feeding a token into another tool without managing the OAuth2 flow yourself.
+
+```bash
+# Print token as JSON (includes expiry for oauth2/platform auth)
+jamf-cli pro auth token
+
+# Extract just the token string for scripting
+jamf-cli pro auth token --field token
+
+# Use in a curl command
+curl -H "Authorization: Bearer $(jamf-cli pro auth token --field token)" \
+  https://jamf.company.com/api/v1/buildings
+
+# Force a fresh token exchange (ignores cache)
+jamf-cli pro auth token --refresh
+```
+
+Output:
+
+```json
+{
+  "token": "eyJhbGciOi...",
+  "expires_at": "2026-04-15T15:30:00Z"
+}
+```
+
+For `--auth-method token` (pre-existing bearer token), `expires_at` is omitted since no expiry information is available.
+
+| Flag | Description |
+|------|-------------|
+| `--refresh` | Force a new token exchange, ignoring any cached token |
+
 ## Utility Commands
 
 ```bash

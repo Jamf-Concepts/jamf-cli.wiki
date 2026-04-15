@@ -292,6 +292,34 @@ jamf-cli pro report compliance-devices "CIS macOS 15"
 jamf-cli pro report ddm-status
 ```
 
+## Auth Token
+
+Print a valid Jamf Platform Gateway access token. The token is automatically refreshed if expired.
+
+```bash
+# Print token as JSON (includes expiry)
+jamf-cli platform auth token
+
+# Extract just the token string for scripting
+jamf-cli platform auth token --field token
+
+# Force a fresh token exchange (ignores cache)
+jamf-cli platform auth token --refresh
+```
+
+Output:
+
+```json
+{
+  "token": "eyJhbGciOi...",
+  "expires_at": "2026-04-15T15:30:00Z"
+}
+```
+
+| Flag | Description |
+|------|-------------|
+| `--refresh` | Force a new token exchange, ignoring any cached token |
+
 ## Platform Audit Checks
 
 When platform gateway auth is active, `pro audit` automatically includes platform-specific checks:

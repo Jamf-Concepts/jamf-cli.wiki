@@ -127,6 +127,69 @@ jamf-cli protect plans list
 
 > **Note:** Protect-specific env vars (`JAMFPROTECT_*`) take priority. The generic `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` are also checked as fallbacks.
 
+## Jamf School Quick Start
+
+Jamf School uses API key authentication (network ID + API key). Generate these in the Jamf School console: **Organization > Settings > API** for the API key, and find the Network ID at **Devices > Enroll Device(s)**.
+
+```bash
+jamf-cli school setup
+```
+
+You'll be guided through:
+1. **Profile name** (default: `school`)
+2. **School URL** — e.g., `https://tenant.jamfschool.com`
+3. **Network ID** — from the Jamf School console
+4. **API Key** — hidden input, stored in the system keychain
+5. **Platform API access** (optional) — if yes, collects gateway region, tenant ID, client ID, and client secret for Platform API commands (blueprints, DDM reports)
+
+Once complete:
+
+```bash
+jamf-cli school overview
+jamf-cli school devices list
+jamf-cli school classes list
+
+# If platform credentials were configured:
+jamf-cli school blueprints list
+```
+
+### Setup flags
+
+| Flag | Description |
+|------|-------------|
+| `--url` | School instance URL (e.g., `https://tenant.jamfschool.com`) |
+| `--profile-name` | Profile name (default: `school`) |
+
+Credentials (network ID and API key) are always collected via interactive prompts. `school setup` requires interactive input and cannot be fully automated. For CI/CD environments, use environment variables directly (see [[Configuration & Profiles#Environment Variables]]).
+
+### Environment variable authentication
+
+For quick ad-hoc use or CI pipelines, skip profiles entirely:
+
+```bash
+export JAMFSCHOOL_URL="https://tenant.jamfschool.com"
+export JAMFSCHOOL_NETWORK_ID="your-network-id"
+export JAMFSCHOOL_API_KEY="your-api-key"
+
+jamf-cli school devices list
+```
+
+To also enable Platform API commands:
+
+```bash
+export JAMFSCHOOL_URL="https://tenant.jamfschool.com"
+export JAMFSCHOOL_NETWORK_ID="your-network-id"
+export JAMFSCHOOL_API_KEY="your-api-key"
+export JAMFSCHOOL_PLATFORM_URL="https://eu.apigw.jamf.com"
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+export JAMF_TENANT_ID="your-tenant-id"
+
+jamf-cli school blueprints list
+```
+
+> **Note:** `JAMFSCHOOL_URL` falls back to `JAMF_URL` if not set. Platform credentials use the shared `JAMF_*` variables.
+
 ## Jamf Pro Setup Details
 
 ### Setup flags
@@ -320,5 +383,5 @@ jamf-cli completion powershell | Out-String | Invoke-Expression
 ## Next Steps
 
 - [[Configuration & Profiles]] — Deep dive into auth methods and multi-environment setup
-- [[Jamf Pro Commands]], [[Platform API Commands]], [[Jamf Protect Commands]] — See all available commands
-- [[Pro Workflows]], [[Platform Workflows]], [[Protect Workflows]] — Practical recipes for daily use
+- [[Jamf Pro Commands]], [[Platform API Commands]], [[Jamf Protect Commands]], [[Jamf School Commands]] — See all available commands
+- [[Pro Workflows]], [[Platform Workflows]], [[Protect Workflows]], [[School Workflows]] — Practical recipes for daily use

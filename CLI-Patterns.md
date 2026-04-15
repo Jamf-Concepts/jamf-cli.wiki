@@ -8,7 +8,7 @@ Shared patterns that work across all products — Jamf Pro, Jamf Protect, and th
 jamf-cli <product> <resource> <action> [flags]
 ```
 
-Products: `pro` (Jamf Pro + Platform API), `protect` (Jamf Protect).
+Products: `pro` (Jamf Pro + Platform API), `protect` (Jamf Protect), `school` (Jamf School).
 
 Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
 
@@ -243,11 +243,13 @@ Collision detection works the same as `apply` — if multiple resources share th
 
 Classic API resources also support `--name` on `get` and `delete` — they resolve via URL-based name paths (e.g., `/JSSResource/policies/name/<value>`).
 
-Protect commands use a positional `<name>` argument instead of `--name`:
+Protect and School commands use a positional `<name>` argument instead of `--name`:
 
 ```bash
 jamf-cli protect plans get "Default Plan"
 jamf-cli protect analytics delete "Old Rule" --yes
+jamf-cli school devices get "MacBook-Pro"
+jamf-cli school classes get "Math 101"
 ```
 
 ## Patch (JSON Merge Patch)
@@ -363,3 +365,4 @@ Each product has short aliases for commonly used commands. See the product-speci
 - [[Jamf Pro Commands#Aliases]]
 - [[Jamf Protect Commands#Aliases]]
 - [[Platform API Commands#Aliases]]
+- [[Jamf School Commands#Aliases]]

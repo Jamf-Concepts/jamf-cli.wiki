@@ -6,7 +6,7 @@
 jamf-cli/
 ├── cmd/jamf-cli/          # Main entry point
 ├── internal/
-│   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token) — Jamf Pro only
+│   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token) + Expirer/Refresher interfaces
 │   ├── client/               # HTTP client with retry logic — Jamf Pro only
 │   ├── commands/             # Hand-written commands (config, setup, completion)
 │   │   ├── platform.go       # Platform setup wizard
@@ -14,6 +14,8 @@ jamf-cli/
 │   │   ├── pro_blueprints.go, pro_compliance_benchmarks.go, pro_platform_*.go, pro_ddm_reports.go
 │   │   │                     # Platform API commands (under pro namespace)
 │   │   ├── protect_*.go      # Hand-written Jamf Protect commands
+│   │   ├── school.go         # Bridge: wires all Jamf School commands under "school"
+│   │   ├── school_*.go       # Hand-written Jamf School commands
 │   │   └── pro/
 │   │       └── generated/    # Auto-generated Jamf Pro resource commands (DO NOT EDIT)
 │   ├── config/               # Config file loading, secret resolution
@@ -23,7 +25,8 @@ jamf-cli/
 │   ├── output/               # Output formatters (table, JSON, CSV, YAML, XML, plain)
 │   ├── platform/             # Platform helpers (Resolver, PrintOne, PrintList)
 │   ├── protect/              # Protect helpers (Resolver, PrintOne, PrintList)
-│   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient, PlatformClient)
+│   ├── school/               # School helpers (Resolver — name-to-ID/UUID mapping)
+│   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient, PlatformClient, SchoolClient)
 │   ├── resolve/              # Device name-to-ID resolution (shared by device actions + flush)
 │   └── spinner/              # Terminal spinner animation
 ├── generator/                # Code generator (see generator/README.md)
@@ -47,6 +50,11 @@ Three providers implement the `auth.Provider` interface:
 - **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/token-<hash>` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until expiry. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are persisted alongside the token so repeated CLI calls land on the same load balancer node. Both caches are keyed by a SHA-256 hash of the URL + client ID and cleared automatically on `pro setup --rotate-credentials`. Thread-safe.
 - **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Uses the same disk token and cookie caches as `OAuth2Provider`. Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. When this provider is active, `PersistentPreRunE` also constructs a `jamfplatform.NewClient()` SDK client for Platform API commands (blueprints, compliance-benchmarks, devices, device-groups, DDM reports).
 - **`TokenProvider`** — Wraps a static bearer token. No refresh or caching logic.
+
+In addition to the `Provider` interface, auth providers may implement optional interfaces:
+
+- **`Refresher`** — `Refresh(ctx) (string, error)` — clears cached state (in-memory and on-disk) and exchanges credentials for a brand-new token. Implemented by `OAuth2Provider` and `PlatformOAuth2Provider`. Used by the `auth token --refresh` command.
+- **`Expirer`** — `ExpiresAt() time.Time` — returns the current token's expiry. Implemented by `OAuth2Provider` and `PlatformOAuth2Provider`. Used by `auth token` to include `expires_at` in its JSON output.
 
 Provider selection is determined in `root.go`'s `PersistentPreRunE` based on which credentials are available (Platform OAuth2 > OAuth2 > Token). The `pro setup` wizard exchanges admin credentials for a temporary bearer token to bootstrap OAuth2 client credentials — the admin password is never stored. The `platform setup` wizard validates credentials against the gateway and stores them in the keychain.
 
@@ -233,6 +241,71 @@ Platform-specific helpers live in `pro_platform_helpers.go`:
 - `requirePlatformClient()` — gate that returns an error when platform auth is not configured
 - `printScaffold()` — marshals a struct to indented JSON for `--scaffold`
 
+## Jamf School Architecture
+
+Jamf School commands differ from both Pro and Protect. They are hand-written (no code generation) and use the `jamfschool-go-sdk` (REST-based, like Platform). School uses API key authentication (network ID + API key) rather than OAuth2.
+
+### SDK-Based Client
+
+School commands use `registry.SchoolClient`, an interface backed by the `jamfschool.Client` from the SDK. The SDK handles API key injection, retry logic, and HTTP request construction internally. There is no use of `internal/auth/` or `internal/client/` for School operations.
+
+Auth resolution for School happens in `resolveSchoolClient()` in `root.go`:
+
+1. School-specific env vars (`JAMFSCHOOL_URL`, `JAMFSCHOOL_NETWORK_ID`, `JAMFSCHOOL_API_KEY`)
+2. Config profile (when `product: school` is set)
+3. Generic env var (`JAMF_URL`) as URL fallback
+
+When platform credentials are also present (`JAMFSCHOOL_PLATFORM_URL` or profile `platform-url` + `client-id` + `client-secret` + `tenant-id`), a `PlatformClient` is additionally constructed. This enables Platform API commands (blueprints, DDM reports) under the `school` namespace.
+
+### Resolver Pattern
+
+School uses the same lazy-cached resolver pattern as Protect. `school.NewResolver()` creates a `Resolver` that converts names to IDs/UUIDs by listing all resources of a type and matching by name. Devices have dual-key resolution (name or serial number maps to UDID). Users have dual-key resolution (username or email maps to ID).
+
+### Key Differences from Pro and Protect
+
+- **Auth:** API key + Network ID (not OAuth2). No token management, caching, or refresh.
+- **Deletion semantics:** Devices and apps use `trash` (soft delete) instead of `delete`. Other resources use hard `delete`.
+- **Read-only resources:** Profiles, locations, and DEP devices are read-only (list + get only).
+- **Dual-URL model for Platform:** School profiles store a separate `platform-url` for the gateway, unlike Pro which uses a single URL for both.
+- **No auth token command:** School uses API keys, not OAuth2 tokens.
+
+### File Structure
+
+| File | Purpose |
+|------|---------|
+| `school.go` | Bridge: wires all School commands under `school` namespace |
+| `school_setup.go` | Interactive setup wizard + platform credential collection |
+| `school_overview.go` | Instance overview (9-10 parallel calls) |
+| `school_devices.go` | Device CRUD + actions (restart, refresh, unenroll, erase, trash, restore) |
+| `school_device_groups.go` | Device group CRUD + membership management |
+| `school_users.go` | User CRUD |
+| `school_groups.go` | User group CRUD |
+| `school_classes.go` | Class CRUD + assign-users + devices |
+| `school_profiles.go` | Profile list + get (read-only) |
+| `school_apps.go` | App list + get + create + trash |
+| `school_locations.go` | Location list + get (read-only) |
+| `school_ibeacons.go` | iBeacon CRUD |
+| `school_dep_devices.go` | DEP device list + get by serial |
+| `internal/school/resolve.go` | Name-to-ID/UUID resolver |
+
+## Optimistic Locking (Prestages)
+
+Prestage resources use a `versionLock` integer field for optimistic concurrency control. The generated code handles this transparently.
+
+### Detection
+
+`detectVersionLock()` in `parser.go` scans PUT and POST request body schemas at generation time for a `versionLock` property. `opHasVersionLock` (a template function) checks individual operations rather than the resource as a whole — this prevents unnecessary version lock injection on operations whose request body has no `versionLock` (e.g., `add-history-note`, attachment `delete-multiple`).
+
+### Runtime Behavior
+
+Helper functions in `registry.go`:
+- **`fetchVersionLock()`** — GETs the current resource to read `versionLock` values
+- **`injectVersionLocks()`** — deep-merges server-side `versionLock` fields into the user's request body
+- **`mergeVersionLocks()`** — recursively walks nested objects to inject version locks at all levels (`locationInformation`, `purchasingInformation`, `accountSettings`)
+- **`setVersionLockZero()`** / **`zeroVersionLocks()`** — sets all `versionLock` fields to `0` for new resource creation
+
+The user never needs to manage `versionLock` values — the CLI fetches, injects, and sends the correct values automatically.
+
 ## Destructive Cooldown (`internal/cooldown/`)
 
 The `cooldown` package enforces a minimum delay between destructive operations on a per-profile basis. This prevents runaway automation from cascading through destructive commands without a breather.
@@ -390,6 +463,14 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 2. Wire it into the protect command in `protect.go`
 3. Add to the appropriate group in `groups.go` (`protectGroupMap`)
 4. Optionally add a short alias in `aliases.go` (`protectAliases`)
+
+### Adding a new Jamf School command
+
+1. Create a new file in `internal/commands/` with `school_` prefix
+2. Wire it into the school command in `school.go`
+3. Add to the appropriate group in `groups.go` (`schoolGroupMap`)
+4. Optionally add a short alias in `aliases.go` (`schoolAliases`)
+5. Add resolver method in `internal/school/resolve.go` if name-to-ID lookup needed
 
 ### Adding API resource coverage
 

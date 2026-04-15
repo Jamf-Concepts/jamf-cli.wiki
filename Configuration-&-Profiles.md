@@ -53,9 +53,22 @@ profiles:
     auth-method: oauth2
     client-id: env:PROTECT_STAGING_CID
     client-secret: env:PROTECT_STAGING_SECRET
+
+  # Jamf School profiles require product: school
+  school:
+    product: school
+    url: https://tenant.jamfschool.com
+    auth-method: apikey
+    network-id: keychain:jamf-cli/school/network-id
+    api-key: keychain:jamf-cli/school/api-key
+    # Optional: Platform API access (blueprints, DDM reports)
+    platform-url: https://eu.apigw.jamf.com
+    client-id: keychain:jamf-cli/school/client-id
+    client-secret: keychain:jamf-cli/school/client-secret
+    tenant-id: your-tenant-id
 ```
 
-> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. The CLI uses this field to select the correct auth flow and client. Platform gateway profiles (`auth-method: platform`) enable both Pro API and Platform API commands on a single profile.
+> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. Set `product: school` for Jamf School. The CLI uses this field to select the correct auth flow and client. Platform gateway profiles (`auth-method: platform`) enable both Pro API and Platform API commands on a single profile. School profiles with `platform-url` configured also gain access to Platform API commands (blueprints, DDM reports).
 
 ## Authentication Methods
 
@@ -127,6 +140,31 @@ jamf-cli config add-profile ci \
 ```
 
 For headless/CI environments, write the config file directly with `env:` or `file:` secret references (see [[Secrets & Keychain]]).
+
+### Jamf School Authentication
+
+Jamf School uses API key authentication — a network ID and API key pair sent with every request. Create an API key in the Jamf School console (**Organization > Settings > API**). Find the Network ID at **Devices > Enroll Device(s)**.
+
+```bash
+jamf-cli school setup
+# Guided wizard: URL, network ID, API key, optional platform credentials
+```
+
+Or add a profile manually with the `product: school` field in the config file:
+
+```yaml
+profiles:
+  school:
+    product: school
+    url: https://tenant.jamfschool.com
+    auth-method: apikey
+    network-id: keychain:jamf-cli/school/network-id
+    api-key: keychain:jamf-cli/school/api-key
+```
+
+Required fields: `network-id`, `api-key`
+
+**Optional Platform API access:** School profiles can include Platform credentials (`platform-url`, `client-id`, `client-secret`, `tenant-id`) to enable blueprint and DDM report commands under the `school` namespace. These credentials are collected during `school setup` if you opt in.
 
 ### Jamf Protect Authentication
 
@@ -289,6 +327,23 @@ Credentials are provided via environment variables (see below) or config profile
 | `JAMFPROTECT_CLIENT_SECRET` | OAuth2 client secret |
 
 > **Note:** Protect commands also fall back to `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` if the `JAMFPROTECT_*` equivalents are not set. The Protect-specific variables take priority.
+
+### Jamf School
+
+| Variable | Description |
+|----------|-------------|
+| `JAMFSCHOOL_URL` | Jamf School URL (falls back to `JAMF_URL`) |
+| `JAMFSCHOOL_NETWORK_ID` | Network ID for API auth |
+| `JAMFSCHOOL_API_KEY` | API key for API auth |
+
+### Jamf School Platform API (optional)
+
+| Variable | Description |
+|----------|-------------|
+| `JAMFSCHOOL_PLATFORM_URL` | Platform gateway URL for School platform commands |
+| `JAMF_CLIENT_ID` | Platform OAuth2 client ID (shared) |
+| `JAMF_CLIENT_SECRET` | Platform OAuth2 client secret (shared) |
+| `JAMF_TENANT_ID` | Jamf tenant ID (shared) |
 
 ### Jamf Platform Gateway
 

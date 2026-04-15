@@ -598,11 +598,30 @@ Identity provider connections are read-only.
 jamf-cli protect connections list
 ```
 
-## Auth Utilities
+## Auth Token
+
+Print a valid Jamf Protect access token. The token is automatically refreshed if expired. Useful for debugging API calls with `curl` or feeding a token into another tool without managing the OAuth2 flow yourself.
 
 ```bash
-# Print a valid Jamf Protect access token (auto-refreshes if expired)
+# Print token as JSON (includes expiry)
 jamf-cli protect auth token
+
+# Extract just the token string for scripting
+jamf-cli protect auth token --field token
+
+# Force a fresh token exchange (ignores cache)
+jamf-cli protect auth token --refresh
 ```
 
-Useful for debugging API calls with `curl` or feeding a token into another tool without managing the OAuth2 flow yourself.
+Output:
+
+```json
+{
+  "token": "eyJhbGciOi...",
+  "expires_at": "2026-04-15T15:30:00Z"
+}
+```
+
+| Flag | Description |
+|------|-------------|
+| `--refresh` | Force a new token exchange, ignoring any cached token |

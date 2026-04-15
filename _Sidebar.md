@@ -10,10 +10,12 @@
   - [[Jamf Pro Commands]]
   - [[Platform API Commands]]
   - [[Jamf Protect Commands]]
+  - [[Jamf School Commands]]
 - **Workflows**
   - [[Pro Workflows]]
   - [[Platform Workflows]]
   - [[Protect Workflows]]
+  - [[School Workflows]]
 - **Configuration**
   - [[Configuration & Profiles]]
   - [[Secrets & Keychain]]
@@ -30,3 +32,4 @@
 - Jamf Pro — `jamf-cli pro`
 - Jamf Platform API — `jamf-cli pro` (platform commands)
 - Jamf Protect — `jamf-cli protect`
+- Jamf School — `jamf-cli school`
