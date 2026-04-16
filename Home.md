@@ -1,6 +1,6 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, and Jamf School, giving admins direct access to 140+ Jamf Pro API endpoints, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, and Jamf School device and user administration from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, and Jamf School, giving admins direct access to 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, and Jamf School device and user administration from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
@@ -18,13 +18,13 @@ A few more examples of what day-to-day usage looks like:
 
 ```bash
 # List all computers in Jamf Pro
-jamf-cli pro comp list
+jamf-cli pro computers list
 
 # Export your fleet to CSV
-jamf-cli pro comp list -o csv --out-file fleet.csv
+jamf-cli pro computers list -o csv --out-file fleet.csv
 
 # Get a specific computer by name
-jamf-cli pro comp get --name "Neil's MacBook"
+jamf-cli pro computers get --name "Neil's MacBook"
 
 # List blueprints (Platform API)
 jamf-cli pro blueprints list
@@ -45,7 +45,7 @@ jamf-cli protect downloads installer
 jamf-cli school devices list
 
 # Get a School device by serial number
-jamf-cli school dev get C02X1234
+jamf-cli school devices get C02X1234
 
 # List School classes
 jamf-cli school classes list

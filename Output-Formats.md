@@ -9,7 +9,7 @@ Available formats: `table`, `json`, `csv`, `yaml`, `plain`, `xml`, `raw`.
 Best for interactive use. Provides smart column selection, status indicators, and relative timestamps.
 
 ```
-$ jamf-cli pro comp list -o table
+$ jamf-cli pro computers list -o table
 RESULTS (4 total)
 
  ID   NAME              ISMANAGED   SERIALNUMBER   LASTCONTACTDATE
@@ -79,13 +79,13 @@ Pretty-printed with 2-space indentation. Ideal for scripting and piping to `jq`:
 
 ```bash
 # Get all computer names
-jamf-cli pro comp list -o json | jq '.[].name'
+jamf-cli pro computers list -o json | jq '.[].name'
 
 # Find computers with old OS versions
-jamf-cli pro comp list -o json | jq '.[] | select(.operatingSystemVersion < "15")'
+jamf-cli pro computers list -o json | jq '.[] | select(.operatingSystemVersion < "15")'
 
 # Count managed devices
-jamf-cli pro comp list -o json | jq '[.[] | select(.isManaged == true)] | length'
+jamf-cli pro computers list -o json | jq '[.[] | select(.isManaged == true)] | length'
 ```
 
 When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
@@ -96,10 +96,10 @@ Headers on the first row, spreadsheet-ready:
 
 ```bash
 # Export to file
-jamf-cli pro comp list -o csv --out-file fleet-report.csv
+jamf-cli pro computers list -o csv --out-file fleet-report.csv
 
 # Pipe to other tools
-jamf-cli pro comp list -o csv | column -t -s,
+jamf-cli pro computers list -o csv | column -t -s,
 ```
 
 ## YAML
@@ -107,7 +107,7 @@ jamf-cli pro comp list -o csv | column -t -s,
 2-space indented YAML output:
 
 ```bash
-jamf-cli pro comp list -o yaml
+jamf-cli pro computers list -o yaml
 ```
 
 ## Plain
@@ -116,14 +116,14 @@ Tab-separated values, no headers. Built for Unix pipelines:
 
 ```bash
 # Get just the IDs
-jamf-cli pro comp list -o plain | cut -f1
+jamf-cli pro computers list -o plain | cut -f1
 
 # Count managed devices
-jamf-cli pro comp list -o plain | awk -F'\t' '$5=="true"' | wc -l
+jamf-cli pro computers list -o plain | awk -F'\t' '$5=="true"' | wc -l
 
 # Feed IDs into another command
-jamf-cli pro comp list -o plain | cut -f1 | while read id; do
-  jamf-cli pro comp get "$id" -o json
+jamf-cli pro computers list -o plain | cut -f1 | while read id; do
+  jamf-cli pro computers get "$id" -o json
 done
 ```
 
@@ -132,7 +132,7 @@ done
 Use `--out-file` to write output directly to a file instead of stdout. Colors are automatically disabled.
 
 ```bash
-jamf-cli pro comp list -o csv --out-file inventory.csv
+jamf-cli pro computers list -o csv --out-file inventory.csv
 ```
 
 ## Field Extraction
@@ -144,11 +144,11 @@ Use `--field` to extract a single field from every object in the JSON response. 
 jamf-cli pro buildings list --field id
 
 # Get just the names
-jamf-cli pro comp list --field name
+jamf-cli pro computers list --field name
 
 # Pipe IDs into another command
-jamf-cli pro scr list --field id | while read id; do
-  jamf-cli pro scr get "$id" -o yaml
+jamf-cli pro scripts list --field id | while read id; do
+  jamf-cli pro scripts get "$id" -o yaml
 done
 
 # Count buildings

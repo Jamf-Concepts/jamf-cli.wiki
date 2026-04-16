@@ -104,27 +104,27 @@ jamf-cli protect plans config-profile "Default Plan" -O /tmp/protect.mobileconfi
 
 ```bash
 # List all computers enrolled in Jamf Protect
-jamf-cli protect comp list
+jamf-cli protect computers list
 
 # List computers in table format
-jamf-cli protect comp list -o table
+jamf-cli protect computers list -o table
 
 # Get a computer by hostname or serial number
-jamf-cli protect comp get "MacBook-Pro.local"
-jamf-cli protect comp get "C02X1234ABCD"
+jamf-cli protect computers get "MacBook-Pro.local"
+jamf-cli protect computers get "C02X1234ABCD"
 
 # Get full computer detail in JSON
-jamf-cli protect comp get "MacBook-Pro.local" -o json
+jamf-cli protect computers get "MacBook-Pro.local" -o json
 
 # Delete a computer (removes enrollment record)
-jamf-cli protect comp delete "MacBook-Pro.local" --yes
+jamf-cli protect computers delete "MacBook-Pro.local" --yes
 
 # Assign a plan to a computer
-jamf-cli protect comp set-plan "MacBook-Pro.local" "Production Plan"
+jamf-cli protect computers set-plan "MacBook-Pro.local" "Production Plan"
 
 # Update a computer's label and/or tags
-jamf-cli protect comp update "MacBook-Pro.local" --label "Finance Team"
-jamf-cli protect comp update "MacBook-Pro.local" --tags "floor3,building-a"
+jamf-cli protect computers update "MacBook-Pro.local" --label "Finance Team"
+jamf-cli protect computers update "MacBook-Pro.local" --tags "floor3,building-a"
 ```
 
 ## Analytics
@@ -165,25 +165,25 @@ Analytic sets group analytics together for assignment to plans.
 
 ```bash
 # List all analytic sets
-jamf-cli protect as list
+jamf-cli protect analytic-sets list
 
 # Get an analytic set by name
-jamf-cli protect as get "macOS Threat Detection"
+jamf-cli protect analytic-sets get "macOS Threat Detection"
 
 # Export an analytic set
-jamf-cli protect as export "macOS Threat Detection"
+jamf-cli protect analytic-sets export "macOS Threat Detection"
 
 # Create or update an analytic set
-jamf-cli protect as apply --from-file set.json --yes
+jamf-cli protect analytic-sets apply --from-file set.json --yes
 
 # Add an analytic to a set
-jamf-cli protect as add-analytic "macOS Threat Detection" --analytic "Suspicious Login"
+jamf-cli protect analytic-sets add-analytic "macOS Threat Detection" --analytic "Suspicious Login"
 
 # Remove an analytic from a set
-jamf-cli protect as remove-analytic "macOS Threat Detection" --analytic "Old Rule"
+jamf-cli protect analytic-sets remove-analytic "macOS Threat Detection" --analytic "Old Rule"
 
 # Delete an analytic set
-jamf-cli protect as delete "Test Set" --yes
+jamf-cli protect analytic-sets delete "Test Set" --yes
 ```
 
 ## Exception Sets (`es`)
@@ -192,30 +192,30 @@ Exception sets define exclusions applied to analytics, reducing false positives.
 
 ```bash
 # List all exception sets
-jamf-cli protect es list
+jamf-cli protect exception-sets list
 
 # Get an exception set by name
-jamf-cli protect es get "Developer Tools"
+jamf-cli protect exception-sets get "Developer Tools"
 
 # Export an exception set
-jamf-cli protect es export "Developer Tools"
+jamf-cli protect exception-sets export "Developer Tools"
 
 # Create or update an exception set
-jamf-cli protect es apply --from-file exceptions.json --yes
+jamf-cli protect exception-sets apply --from-file exceptions.json --yes
 
 # Add a path exception to a set
-jamf-cli protect es add-exception "Developer Tools" \
+jamf-cli protect exception-sets add-exception "Developer Tools" \
   --type Path \
   --value "/usr/local/bin/my-tool" \
   --ignore-activity IGNORE_ACTIVITIES
 
 # Remove an exception from a set
-jamf-cli protect es remove-exception "Developer Tools" \
+jamf-cli protect exception-sets remove-exception "Developer Tools" \
   --type Path \
   --value "/usr/local/bin/my-tool"
 
 # Delete an exception set
-jamf-cli protect es delete "Stale Exceptions" --yes
+jamf-cli protect exception-sets delete "Stale Exceptions" --yes
 ```
 
 ### add-exception flags
@@ -232,33 +232,33 @@ USB/removable storage control sets define rules governing how external storage d
 
 ```bash
 # List all removable storage control sets
-jamf-cli protect rscs list
+jamf-cli protect removable-storage-control-sets list
 
 # Get a set by name
-jamf-cli protect rscs get "Corporate USB Policy"
+jamf-cli protect removable-storage-control-sets get "Corporate USB Policy"
 
 # Export a set
-jamf-cli protect rscs export "Corporate USB Policy"
+jamf-cli protect removable-storage-control-sets export "Corporate USB Policy"
 
 # Create or update a set
-jamf-cli protect rscs apply --from-file usb-policy.json --yes
+jamf-cli protect removable-storage-control-sets apply --from-file usb-policy.json --yes
 
 # Add a vendor rule to block all USB storage
-jamf-cli protect rscs add-rule "Corporate USB Policy" \
+jamf-cli protect removable-storage-control-sets add-rule "Corporate USB Policy" \
   --type vendor \
   --mount-action Prevented \
   --vendors "SanDisk,Kingston"
 
 # Add an encryption rule to allow only encrypted volumes
-jamf-cli protect rscs add-rule "Corporate USB Policy" \
+jamf-cli protect removable-storage-control-sets add-rule "Corporate USB Policy" \
   --type encryption \
   --mount-action ReadWrite
 
 # Remove a rule by type
-jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
+jamf-cli protect removable-storage-control-sets remove-rule "Corporate USB Policy" --type vendor
 
 # Delete a set
-jamf-cli protect rscs delete "Test Policy" --yes
+jamf-cli protect removable-storage-control-sets delete "Test Policy" --yes
 ```
 
 ### add-rule flags
@@ -278,19 +278,19 @@ Action configurations define what happens when an analytic triggers a detection 
 
 ```bash
 # List all action configurations
-jamf-cli protect ac list
+jamf-cli protect action-configs list
 
 # Get an action configuration by name
-jamf-cli protect ac get "Alert Config"
+jamf-cli protect action-configs get "Alert Config"
 
 # Export an action configuration
-jamf-cli protect ac export "Alert Config"
+jamf-cli protect action-configs export "Alert Config"
 
 # Create or update an action configuration
-jamf-cli protect ac apply --from-file action-config.json --yes
+jamf-cli protect action-configs apply --from-file action-config.json --yes
 
 # Delete an action configuration
-jamf-cli protect ac delete "Old Config" --yes
+jamf-cli protect action-configs delete "Old Config" --yes
 ```
 
 ## Telemetry
@@ -320,25 +320,25 @@ Custom prevent lists let you block specific hashes, paths, or other indicators.
 
 ```bash
 # List all custom prevent lists
-jamf-cli protect cpl list
+jamf-cli protect custom-prevent-lists list
 
 # Get a prevent list by name
-jamf-cli protect cpl get "Blocked Hashes"
+jamf-cli protect custom-prevent-lists get "Blocked Hashes"
 
 # Export a prevent list
-jamf-cli protect cpl export "Blocked Hashes"
+jamf-cli protect custom-prevent-lists export "Blocked Hashes"
 
 # Create or update from a JSON file
-jamf-cli protect cpl apply --from-file prevent-list.json --yes
+jamf-cli protect custom-prevent-lists apply --from-file prevent-list.json --yes
 
 # Create or update from inline flags
-jamf-cli protect cpl apply \
+jamf-cli protect custom-prevent-lists apply \
   --name "Blocked Hashes" \
   --type HASH \
   --list "abc123,def456,789ghi"
 
 # Delete a prevent list
-jamf-cli protect cpl delete "Old List" --yes
+jamf-cli protect custom-prevent-lists delete "Old List" --yes
 ```
 
 ## Unified Logging Filters (`ulf`)
@@ -347,37 +347,36 @@ Unified logging filters collect entries from the macOS Unified Logging system ma
 
 ```bash
 # List all unified logging filters
-jamf-cli protect ulf list
+jamf-cli protect unified-logging-filters list
 
 # Get a filter by name
-jamf-cli protect ulf get "Auth Events"
+jamf-cli protect unified-logging-filters get "Auth Events"
 
 # Export a filter to YAML (community schema)
-jamf-cli protect ulf export "Auth Events"
+jamf-cli protect unified-logging-filters export "Auth Events"
 
 # Create or update a filter from JSON
-jamf-cli protect ulf apply --from-file filter.json --yes
+jamf-cli protect unified-logging-filters apply --from-file filter.json --yes
 
 # Import a single YAML file
-jamf-cli protect ulf import --file auth-events.yaml
+jamf-cli protect unified-logging-filters import --file auth-events.yaml
 
 # Import a directory of YAML files (creates new, updates existing)
-jamf-cli protect ulf import --dir ./ulf-filters/
+jamf-cli protect unified-logging-filters import --dir ./ulf-filters/
 
 # Delete a filter
-jamf-cli protect ulf delete "Old Filter" --yes
+jamf-cli protect unified-logging-filters delete "Old Filter" --yes
 ```
 
 > **Note:** Like analytics, the `import` command uses the community YAML schema. Existing filters (matched by name) are updated; new filters are created.
 
-## Alerts (`al`)
+## Alerts
 
 View and manage Jamf Protect security alerts.
 
 ```bash
 # List all alerts
 jamf-cli protect alerts list
-jamf-cli protect al list
 
 # Get an alert by UUID
 jamf-cli protect alerts get "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -399,7 +398,7 @@ CIS benchmark insights track per-control compliance across your fleet.
 ```bash
 # List all CIS benchmark insights
 jamf-cli protect insights list
-jamf-cli protect ins list
+jamf-cli protect insights list
 
 # Enable or disable an insight by label
 jamf-cli protect insights enable "CIS 1.1 Software Updates"
@@ -507,19 +506,19 @@ jamf-cli protect groups delete "Old Group" --yes
 
 ```bash
 # List all API clients
-jamf-cli protect apic list
+jamf-cli protect api-clients list
 
 # Get an API client by name
-jamf-cli protect apic get "CI Pipeline"
+jamf-cli protect api-clients get "CI Pipeline"
 
 # Export an API client
-jamf-cli protect apic export "CI Pipeline"
+jamf-cli protect api-clients export "CI Pipeline"
 
 # Create or update an API client
-jamf-cli protect apic apply --from-file api-client.json --yes
+jamf-cli protect api-clients apply --from-file api-client.json --yes
 
 # Delete an API client
-jamf-cli protect apic delete "Unused Client" --yes
+jamf-cli protect api-clients delete "Unused Client" --yes
 ```
 
 ## Data Forwarding (`df`)
@@ -528,11 +527,11 @@ Data forwarding is a singleton configuration controlling where Protect sends eve
 
 ```bash
 # Get current data forwarding settings
-jamf-cli protect df get
+jamf-cli protect data-forwarding get
 
 # Update data forwarding settings
-jamf-cli protect df update --from-file data-forwarding.json
-cat data-forwarding.json | jamf-cli protect df update
+jamf-cli protect data-forwarding update --from-file data-forwarding.json
+cat data-forwarding.json | jamf-cli protect data-forwarding update
 ```
 
 ## Data Retention (`dr`)
@@ -541,10 +540,10 @@ Data retention is a singleton configuration controlling how long Protect stores 
 
 ```bash
 # Get current data retention settings
-jamf-cli protect dr get
+jamf-cli protect data-retention get
 
 # Update data retention settings
-jamf-cli protect dr update --from-file data-retention.json
+jamf-cli protect data-retention update --from-file data-retention.json
 ```
 
 ## Downloads
@@ -580,13 +579,13 @@ Config freeze prevents changes to the Protect configuration from the console.
 
 ```bash
 # Get config freeze status
-jamf-cli protect cf get
+jamf-cli protect config-freeze get
 
 # Enable config freeze
-jamf-cli protect cf enable
+jamf-cli protect config-freeze enable
 
 # Disable config freeze
-jamf-cli protect cf disable
+jamf-cli protect config-freeze disable
 ```
 
 ## Connections

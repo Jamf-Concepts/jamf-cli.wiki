@@ -102,7 +102,7 @@ Uses `go-keyring` for cross-platform keychain access. The `Store` interface has 
 
 ### Overview Command (`internal/commands/pro_overview.go`)
 
-The `overview` command fetches data from ~34 API endpoints in parallel using goroutines with a `sync.WaitGroup` and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
+The `overview` command fetches data from ~39 API endpoints in parallel using a semaphore-bounded goroutine pool and mutex-protected results map. It integrates both the Modern API (`/api/v1/`, `/api/v2/`) and the Classic API (`/JSSResource/`) through dedicated helpers:
 
 - **`fetchPaginatedCount()`** — Modern API paginated endpoints (reads `totalCount` from page 1)
 - **`fetchArrayCount()`** — Modern API array endpoints (counts JSON array elements)
@@ -148,12 +148,13 @@ The `printProtectResult()` helper dispatches between these: table/CSV/plain form
 
 ### Helper Functions (`protect_helpers.go`)
 
-Shared helpers for all Protect commands:
+Shared helpers for Protect and Platform commands (originally Protect-only, renamed to generic names):
 
-- `readProtectInput()` — reads JSON/YAML from `--from-file` or stdin
-- `unmarshalProtectInput()` — tries JSON first, then YAML
-- `printProtectExport()` — outputs JSON (default) or YAML based on output format
-- `confirmProtectDelete()` / `confirmProtectReplace()` — confirmation prompts with `--yes`, `--no-input`, and `--dry-run` support
+- `readInput()` — reads JSON/YAML from `--from-file` or stdin
+- `unmarshalInput()` — tries JSON first, then YAML
+- `printResult()` — table-aware output (flatten for table/CSV/plain, full struct for JSON/YAML)
+- `printExport()` — outputs JSON (default) or YAML based on output format
+- `confirmDelete()` / `confirmReplace()` — confirmation prompts with `--yes`, `--no-input`, and `--dry-run` support
 
 ### Export/Import and Name Resolution
 

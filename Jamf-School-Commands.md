@@ -20,9 +20,9 @@ jamf-cli school <resource> <action> [flags]
 | `ddm-reports` | `ddm` |
 
 ```bash
-jamf-cli school dev list         # same as: jamf-cli school devices list
-jamf-cli school dg list          # same as: jamf-cli school device-groups list
-jamf-cli school cls list         # same as: jamf-cli school classes list
+jamf-cli school devices list         # same as: jamf-cli school devices list
+jamf-cli school device-groups list   # same as: jamf-cli school device-groups list
+jamf-cli school classes list         # same as: jamf-cli school classes list
 ```
 
 ## Overview
@@ -46,12 +46,12 @@ Devices are resolved by name, serial number, or UDID.
 
 ```bash
 # List all devices
-jamf-cli school dev list
-jamf-cli school dev list -o table
+jamf-cli school devices list
+jamf-cli school devices list -o table
 
 # Get a device by name, serial number, or UDID
-jamf-cli school dev get "MacBook-Pro"
-jamf-cli school dev get "C02X1234"
+jamf-cli school devices get "MacBook-Pro"
+jamf-cli school devices get "C02X1234"
 ```
 
 ### Device actions
@@ -60,34 +60,34 @@ All device actions take a positional `<name-or-udid>` argument and require `--ye
 
 ```bash
 # Restart a device
-jamf-cli school dev restart "MacBook-Pro" --yes
+jamf-cli school devices restart "MacBook-Pro" --yes
 
 # Restart and clear the passcode
-jamf-cli school dev restart "MacBook-Pro" --yes --clear-passcode
+jamf-cli school devices restart "MacBook-Pro" --yes --clear-passcode
 
 # Refresh device information
-jamf-cli school dev refresh "MacBook-Pro"
+jamf-cli school devices refresh "MacBook-Pro"
 
 # Refresh and clear pending errors
-jamf-cli school dev refresh "MacBook-Pro" --clear-errors
+jamf-cli school devices refresh "MacBook-Pro" --clear-errors
 
 # Unenroll a device (destructive)
-jamf-cli school dev unenroll "MacBook-Pro" --yes
+jamf-cli school devices unenroll "MacBook-Pro" --yes
 
 # Erase a device (destructive)
-jamf-cli school dev erase "MacBook-Pro" --yes
+jamf-cli school devices erase "MacBook-Pro" --yes
 
 # Erase and clear activation lock
-jamf-cli school dev erase "MacBook-Pro" --yes --clear-activation-lock
+jamf-cli school devices erase "MacBook-Pro" --yes --clear-activation-lock
 
 # Clear activation lock
-jamf-cli school dev clear-activation-lock "MacBook-Pro" --yes
+jamf-cli school devices clear-activation-lock "MacBook-Pro" --yes
 
 # Move a device to trash (soft delete)
-jamf-cli school dev trash "MacBook-Pro" --yes
+jamf-cli school devices trash "MacBook-Pro" --yes
 
 # Restore a trashed device
-jamf-cli school dev restore "MacBook-Pro"
+jamf-cli school devices restore "MacBook-Pro"
 ```
 
 ### Device action flags
@@ -108,31 +108,31 @@ jamf-cli school dev restore "MacBook-Pro"
 
 ```bash
 # List all device groups
-jamf-cli school dg list
+jamf-cli school device-groups list
 
 # Get a device group by name
-jamf-cli school dg get "All iPads"
+jamf-cli school device-groups get "All iPads"
 
 # Create or update a device group
-jamf-cli school dg apply --from-file group.json --yes
+jamf-cli school device-groups apply --from-file group.json --yes
 
 # Print a JSON scaffold template
-jamf-cli school dg apply --scaffold
+jamf-cli school device-groups apply --scaffold
 
 # Export a device group (round-trippable to apply)
-jamf-cli school dg export "All iPads"
+jamf-cli school device-groups export "All iPads"
 
 # Delete a device group
-jamf-cli school dg delete "Test Group" --yes
+jamf-cli school device-groups delete "Test Group" --yes
 
 # List group members (UDIDs)
-jamf-cli school dg members "All iPads"
+jamf-cli school device-groups members "All iPads"
 
 # Add devices to a group (by UDID)
-jamf-cli school dg add-devices "Manual Group" --udids "udid1,udid2,udid3"
+jamf-cli school device-groups add-devices "Manual Group" --udids "udid1,udid2,udid3"
 
 # Remove devices from a group
-jamf-cli school dg remove-devices "Manual Group" --udids "udid1,udid2"
+jamf-cli school device-groups remove-devices "Manual Group" --udids "udid1,udid2"
 ```
 
 ## Users
@@ -186,28 +186,28 @@ jamf-cli school groups delete "Old Group" --yes
 
 ```bash
 # List all classes
-jamf-cli school cls list
+jamf-cli school classes list
 
 # Get a class by name
-jamf-cli school cls get "Math 101"
+jamf-cli school classes get "Math 101"
 
 # Create or update a class
-jamf-cli school cls apply --from-file class.json --yes
+jamf-cli school classes apply --from-file class.json --yes
 
 # Print a JSON scaffold template
-jamf-cli school cls apply --scaffold
+jamf-cli school classes apply --scaffold
 
 # Export a class
-jamf-cli school cls export "Math 101"
+jamf-cli school classes export "Math 101"
 
 # Delete a class
-jamf-cli school cls delete "Old Class" --yes
+jamf-cli school classes delete "Old Class" --yes
 
 # Assign users to a class
-jamf-cli school cls assign-users "Math 101" --students "id1,id2" --teachers "id3"
+jamf-cli school classes assign-users "Math 101" --students "id1,id2" --teachers "id3"
 
 # List devices in a class
-jamf-cli school cls devices "Math 101"
+jamf-cli school classes devices "Math 101"
 ```
 
 ### assign-users flags
@@ -254,10 +254,10 @@ jamf-cli school apps trash "Unused App" --yes
 
 ```bash
 # List all locations
-jamf-cli school loc list
+jamf-cli school locations list
 
 # Get a location by name
-jamf-cli school loc get "Main Campus"
+jamf-cli school locations get "Main Campus"
 ```
 
 > **Note:** Locations are read-only in the School API.
@@ -266,32 +266,32 @@ jamf-cli school loc get "Main Campus"
 
 ```bash
 # List all iBeacons
-jamf-cli school ib list
+jamf-cli school ibeacons list
 
 # Get an iBeacon by name
-jamf-cli school ib get "Library Beacon"
+jamf-cli school ibeacons get "Library Beacon"
 
 # Create or update an iBeacon
-jamf-cli school ib apply --from-file beacon.json --yes
+jamf-cli school ibeacons apply --from-file beacon.json --yes
 
 # Print a JSON scaffold template
-jamf-cli school ib apply --scaffold
+jamf-cli school ibeacons apply --scaffold
 
 # Export an iBeacon
-jamf-cli school ib export "Library Beacon"
+jamf-cli school ibeacons export "Library Beacon"
 
 # Delete an iBeacon
-jamf-cli school ib delete "Old Beacon" --yes
+jamf-cli school ibeacons delete "Old Beacon" --yes
 ```
 
 ## DEP Devices (`dep`)
 
 ```bash
 # List all DEP (Automated Device Enrollment) devices
-jamf-cli school dep list
+jamf-cli school dep-devices list
 
 # Get a DEP device by serial number
-jamf-cli school dep get "C02X1234"
+jamf-cli school dep-devices get "C02X1234"
 ```
 
 > **Note:** DEP devices are read-only. Enrollment management is handled through the Jamf School console.
@@ -304,13 +304,13 @@ Platform access requires separate credentials (client ID, client secret, tenant 
 
 ```bash
 # List blueprints (requires platform auth)
-jamf-cli school bp list
+jamf-cli school blueprints list
 
 # Get a blueprint by name
-jamf-cli school bp get "iPad Standard"
+jamf-cli school blueprints get "iPad Standard"
 
 # DDM declaration report for a device
-jamf-cli school ddm device C02X1234
+jamf-cli school ddm-reports device C02X1234
 ```
 
 For full Platform command documentation, see [[Platform API Commands]].

@@ -45,7 +45,7 @@ The wizard validates credentials against the gateway before saving. Once complet
 ```bash
 # Pro API commands work through the gateway
 jamf-cli pro computers list
-jamf-cli pro comp get --name "Neil's MacBook"
+jamf-cli pro computers get --name "Neil's MacBook"
 
 # Platform API commands are now available
 jamf-cli pro blueprints list
@@ -235,7 +235,7 @@ After setup, switch between instances with `--profile`:
 
 ```bash
 jamf-cli -p pro-school1 pro overview
-jamf-cli -p pro-school2 pro comp list
+jamf-cli -p pro-school2 pro computers list
 ```
 
 ### Idempotent setup

@@ -25,14 +25,14 @@ jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 | `config` | `cfg` |
 
 ```bash
-jamf-cli pro comp list          # same as: jamf-cli pro computers list
-jamf-cli pro md list -o table   # same as: jamf-cli pro mobile-devices list -o table
-jamf-cli pro scr list           # same as: jamf-cli pro scripts list
+jamf-cli pro computers list          # same as: jamf-cli pro comp list
+jamf-cli pro mobile-devices list -o table   # same as: jamf-cli pro md list -o table
+jamf-cli pro scripts list           # same as: jamf-cli pro scr list
 ```
 
 ## Overview
 
-The `overview` command fetches data from ~37 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. When platform gateway auth is active, it also includes Platform API data.
+The `overview` command fetches data from ~39 API endpoints in parallel and displays a consolidated summary of your Jamf Pro instance. When platform gateway auth is active, it also includes Platform API data.
 
 - **Health &amp; Alerts** -- Active alerts, server health, SLASA/CSA scopes
 - **Instance** -- Server URL, Jamf Pro version, gateway URL (platform auth)
@@ -50,48 +50,48 @@ jamf-cli pro overview -o json      # JSON for scripting
 ## Computers (`comp`)
 
 ```bash
-jamf-cli pro comp list --all -o table          # List all computers
-jamf-cli pro comp list --sort name:asc         # Sorted by name
-jamf-cli pro comp get 42 -o json               # Get a single computer by ID
-jamf-cli pro comp get --name "Neil's MacBook"  # Get by name
-jamf-cli pro comp get --serial C02X1234        # Get by serial number
-jamf-cli pro comp list --field name             # Just the names
+jamf-cli pro computers list --all -o table          # List all computers
+jamf-cli pro computers list --sort name:asc         # Sorted by name
+jamf-cli pro computers get 42 -o json               # Get a single computer by ID
+jamf-cli pro computers get --name "Neil's MacBook"  # Get by name
+jamf-cli pro computers get --serial C02X1234        # Get by serial number
+jamf-cli pro computers list --field name             # Just the names
 ```
 
 ## Mobile Devices (`md`)
 
 ```bash
-jamf-cli pro md list --all -o table            # List all mobile devices
-jamf-cli pro md get 7                          # Get a single device by ID
-jamf-cli pro md get --serial F4K3SER1AL        # Get by serial number
+jamf-cli pro mobile-devices list --all -o table            # List all mobile devices
+jamf-cli pro mobile-devices get 7                          # Get a single device by ID
+jamf-cli pro mobile-devices get --serial F4K3SER1AL        # Get by serial number
 ```
 
 ## Scripts (`scr`)
 
 ```bash
-jamf-cli pro scr list -o table                 # List scripts
-jamf-cli pro scr get 15 -o json                # Get a script by ID
-jamf-cli pro scr create --scaffold > s.json    # Generate template, edit, then create
-cat s.json | jamf-cli pro scr create
-jamf-cli pro scr delete 15 --yes               # Delete a script
+jamf-cli pro scripts list -o table                 # List scripts
+jamf-cli pro scripts get 15 -o json                # Get a script by ID
+jamf-cli pro scripts create --scaffold > s.json    # Generate template, edit, then create
+cat s.json | jamf-cli pro scripts create
+jamf-cli pro scripts delete 15 --yes               # Delete a script
 ```
 
 ## Buildings (`bld`), Categories (`cat`), Departments (`dept`)
 
 ```bash
-jamf-cli pro bld list -o table                 # List buildings
-jamf-cli pro bld get --name "HQ" -o yaml       # Get a building by name
-jamf-cli pro cat list --field name              # Category names only
-jamf-cli pro dept create --scaffold > d.json   # Scaffold a new department
-cat d.json | jamf-cli pro dept create
+jamf-cli pro buildings list -o table                 # List buildings
+jamf-cli pro buildings get --name "HQ" -o yaml       # Get a building by name
+jamf-cli pro categories list --field name              # Category names only
+jamf-cli pro departments create --scaffold > d.json   # Scaffold a new department
+cat d.json | jamf-cli pro departments create
 
 # Apply (upsert) — create or replace by name
-echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro bld apply --yes
-echo '{"name":"Security","priority":1}' | jamf-cli pro cat apply --yes
+echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
+echo '{"name":"Security","priority":1}' | jamf-cli pro categories apply --yes
 
 # Delete by name
-jamf-cli pro bld delete --name "Old Office" --yes
-jamf-cli pro cat delete --name "Unused Category" --yes
+jamf-cli pro buildings delete --name "Old Office" --yes
+jamf-cli pro categories delete --name "Unused Category" --yes
 ```
 
 ## Classic API Output Formats
@@ -249,7 +249,7 @@ The device can be identified by Jamf Pro ID, serial number, or name. Resolution 
 jamf-cli pro device C02X1234                          # By serial number
 jamf-cli pro device 42                                # By Jamf ID
 jamf-cli pro device "Neil's MacBook"                  # By name
-jamf-cli pro dev C02X1234 -o json                     # JSON output (alias: dev)
+jamf-cli pro device C02X1234 -o json                    # JSON output (alias: dev)
 ```
 
 MDM and policy history are fetched in parallel. When platform gateway auth is active, additional sections are included: blueprint assignments, compliance benchmark status, and DDM declaration state for the device. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
@@ -336,6 +336,31 @@ jamf-cli multi --filter 'pro-*' -- pro report patch-status
 jamf-cli multi --filter 'pro-*' --sequential -- pro report security
 ```
 
+## Group Tools
+
+`group-tools` provides analysis and inspection tools for computer groups — filtering, membership inspection, unused-group detection, and full export.
+
+```bash
+# List all computer groups with optional filters
+jamf-cli pro group-tools list
+jamf-cli pro group-tools list --type smart                    # Only smart groups
+jamf-cli pro group-tools list --type static                   # Only static groups
+jamf-cli pro group-tools list --empty                         # Groups with zero members
+jamf-cli pro group-tools list --name-pattern "test"           # Case-insensitive name filter
+
+# Show members of a computer group by name
+jamf-cli pro group-tools members "All Managed Clients"
+jamf-cli pro group-tools members "All Managed Clients" -o csv
+
+# Analyze computer groups for hygiene issues
+jamf-cli pro group-tools analyze
+jamf-cli pro group-tools analyze --unused                     # Groups not referenced by any policy
+
+# Export all computer group definitions
+jamf-cli pro group-tools export
+jamf-cli pro group-tools export --format yaml --out-file groups.yaml
+```
+
 ## Device Actions
 
 Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file — and include safety gates for destructive operations.
@@ -344,103 +369,103 @@ Device action commands live under `pro computers` and `pro mobile-devices`. They
 
 ```bash
 # Send a blank push to trigger check-in
-jamf-cli pro comp blank-push --serial C02X1234
+jamf-cli pro computers blank-push --serial C02X1234
 
 # Redeploy the Jamf management framework
-jamf-cli pro comp redeploy-framework --serial C02X1234
+jamf-cli pro computers redeploy-framework --serial C02X1234
 
 # Force a Declarative Device Management sync
-jamf-cli pro comp ddm-sync --serial C02X1234
+jamf-cli pro computers ddm-sync --serial C02X1234
 
 # Renew the MDM profile
-jamf-cli pro comp renew-mdm --serial C02X1234
+jamf-cli pro computers renew-mdm --serial C02X1234
 
 # Remove the MDM profile (destructive)
-jamf-cli pro comp remove-mdm --serial C02X1234 --yes
+jamf-cli pro computers remove-mdm --serial C02X1234 --yes
 
 # Erase a computer (destructive)
-jamf-cli pro comp erase --serial C02X1234 --yes
+jamf-cli pro computers erase --serial C02X1234 --yes
 
 # Erase with a Find My PIN (from a JSON body file)
-jamf-cli pro comp erase --serial C02X1234 --yes --body-file erase-body.json
+jamf-cli pro computers erase --serial C02X1234 --yes --body-file erase-body.json
 
 # Print the JSON template for erase body
-jamf-cli pro comp erase --scaffold
+jamf-cli pro computers erase --scaffold
 
 # Lock a computer (destructive)
-jamf-cli pro comp lock --serial C02X1234 --yes --confirm-destructive
+jamf-cli pro computers lock --serial C02X1234 --yes --confirm-destructive
 
 # Enable/disable Remote Desktop
-jamf-cli pro comp enable-remote-desktop --serial C02X1234 --yes
-jamf-cli pro comp disable-remote-desktop --serial C02X1234 --yes
+jamf-cli pro computers enable-remote-desktop --serial C02X1234 --yes
+jamf-cli pro computers disable-remote-desktop --serial C02X1234 --yes
 
 # Restart a computer
-jamf-cli pro comp restart --serial C02X1234 --yes
+jamf-cli pro computers restart --serial C02X1234 --yes
 
 # Shut down a computer
-jamf-cli pro comp shutdown --serial C02X1234 --yes
+jamf-cli pro computers shutdown --serial C02X1234 --yes
 
 # Set or clear the Recovery Lock password (Apple Silicon / T2)
-jamf-cli pro comp set-recovery-lock --serial C02X1234 --yes
+jamf-cli pro computers set-recovery-lock --serial C02X1234 --yes
 
 # Flush failed MDM commands (safe default — does not affect pending commands)
-jamf-cli pro comp flush-commands --serial C02X1234 --yes
+jamf-cli pro computers flush-commands --serial C02X1234 --yes
 
 # Flush both pending and failed commands
-jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+jamf-cli pro computers flush-commands --serial C02X1234 --status both --yes
 
 # Flush failed commands from all members of a group
-jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+jamf-cli pro computers flush-commands --group "Problem Devices" --yes
 
 # Preview without executing
-jamf-cli pro comp flush-commands --serial C02X1234 --dry-run
+jamf-cli pro computers flush-commands --serial C02X1234 --dry-run
 ```
 
 ### Mobile device actions
 
 ```bash
 # Erase a mobile device (destructive)
-jamf-cli pro md erase --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices erase --serial F4K3SER1AL --yes
 
 # Unmanage a mobile device (destructive)
-jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices unmanage --serial F4K3SER1AL --yes
 
 # Restart a mobile device
-jamf-cli pro md restart --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices restart --serial F4K3SER1AL --yes
 
 # Shut down a mobile device
-jamf-cli pro md shutdown --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices shutdown --serial F4K3SER1AL --yes
 
 # Request an inventory update (Classic API — no modern equivalent)
-jamf-cli pro md update-inventory --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices update-inventory --serial F4K3SER1AL --yes
 
 # Lock a mobile device (destructive)
-jamf-cli pro md lock --serial F4K3SER1AL --yes --confirm-destructive
+jamf-cli pro mobile-devices lock --serial F4K3SER1AL --yes --confirm-destructive
 
 # Clear the passcode
-jamf-cli pro md clear-passcode --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices clear-passcode --serial F4K3SER1AL --yes
 
 # Enable/disable Lost Mode
-jamf-cli pro md enable-lost-mode --serial F4K3SER1AL --yes
-jamf-cli pro md disable-lost-mode --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices enable-lost-mode --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices disable-lost-mode --serial F4K3SER1AL --yes
 
 # Play the Lost Mode sound
-jamf-cli pro md play-lost-mode-sound --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices play-lost-mode-sound --serial F4K3SER1AL --yes
 
 # Clear the restrictions password
-jamf-cli pro md clear-restrictions-password --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices clear-restrictions-password --serial F4K3SER1AL --yes
 
 # Flush failed MDM commands (safe default — does not affect pending commands)
-jamf-cli pro md flush-commands --serial F4GH5678 --yes
+jamf-cli pro mobile-devices flush-commands --serial F4GH5678 --yes
 
 # Flush both pending and failed commands
-jamf-cli pro md flush-commands --serial F4GH5678 --status both --yes
+jamf-cli pro mobile-devices flush-commands --serial F4GH5678 --status both --yes
 
 # Flush failed commands from all members of a group
-jamf-cli pro md flush-commands --group "Problem iPads" --yes
+jamf-cli pro mobile-devices flush-commands --group "Problem iPads" --yes
 
 # Preview without executing
-jamf-cli pro md flush-commands --serial F4GH5678 --dry-run
+jamf-cli pro mobile-devices flush-commands --serial F4GH5678 --dry-run
 ```
 
 ### Targeting flags
@@ -461,10 +486,10 @@ Exactly one targeting flag is required. They are mutually exclusive.
 
 ```bash
 # Blank push to all members of a group
-jamf-cli pro comp blank-push --group "All Macs" --yes
+jamf-cli pro computers blank-push --group "All Macs" --yes
 
 # Redeploy framework from a file of serials
-jamf-cli pro comp redeploy-framework --from-file devices.txt --yes
+jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 ```
 
 ### Safety gates for destructive bulk operations
@@ -473,14 +498,14 @@ Destructive actions (`erase`, `remove-mdm`, `unmanage`) in bulk mode require bot
 
 ```bash
 # This will be blocked — --confirm-destructive is required for bulk erase
-jamf-cli pro comp erase --group "Decommissioned" --yes
+jamf-cli pro computers erase --group "Decommissioned" --yes
 # ERROR: --confirm-destructive is required for bulk destructive operations
 
 # This works
-jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
+jamf-cli pro computers erase --group "Decommissioned" --yes --confirm-destructive
 
 # Unmanage retired iPads
-jamf-cli pro md unmanage --group "Retired iPads" --yes --confirm-destructive
+jamf-cli pro mobile-devices unmanage --group "Retired iPads" --yes --confirm-destructive
 ```
 
 ### Flush MDM Command Queue
@@ -502,16 +527,16 @@ Group flush requires `--yes` — no interactive prompt is offered because the bl
 In CI/CD (`--no-input`), `--yes` is always required:
 
 ```bash
-jamf-cli pro comp flush-commands --serial C02X1234 --no-input --yes
+jamf-cli pro computers flush-commands --serial C02X1234 --no-input --yes
 ```
 
 ## Multi-Instance Commands
 
 ```bash
 jamf-cli multi pro overview                                  # Interactive profile selection
-jamf-cli multi --filter 'pro-*' -- pro comp list -o table    # Glob filter
+jamf-cli multi --filter 'pro-*' -- pro computers list -o table    # Glob filter
 jamf-cli multi --profiles a,b,c -- pro overview              # Explicit list
-jamf-cli multi --from-file instances.txt -- pro comp list    # From file (names or URLs)
+jamf-cli multi --from-file instances.txt -- pro computers list    # From file (names or URLs)
 jamf-cli multi --filter 'pro-*' -- pro report patch-status   # Aggregated report across instances
 jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance output (no aggregation)
 ```
@@ -710,32 +735,32 @@ jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobile
 
 ```bash
 # Configure device settings (bluetooth, timezone, software update cadence)
-jamf-cli pro comp settings --serial C02X1234 --yes
+jamf-cli pro computers settings --serial C02X1234 --yes
 
 # Set the auto admin password (LAPS) — password via --password-file or interactive prompt
-jamf-cli pro comp set-auto-admin-password --serial C02X1234 --password-file /path/to/pw --yes
+jamf-cli pro computers set-auto-admin-password --serial C02X1234 --password-file /path/to/pw --yes
 ```
 
 ### Mobile device commands
 
 ```bash
 # Device settings (default browser, bluetooth, device name, roaming, timezone, etc.)
-jamf-cli pro md settings --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices settings --serial F4K3SER1AL --yes
 
 # AirPlay mirroring
-jamf-cli pro md request-mirroring --serial F4K3SER1AL --yes
-jamf-cli pro md stop-mirroring --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices request-mirroring --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices stop-mirroring --serial F4K3SER1AL --yes
 
 # eSIM management
-jamf-cli pro md refresh-cellular-plans --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices refresh-cellular-plans --serial F4K3SER1AL --yes
 
 # App Store
-jamf-cli pro md apply-redemption-code --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices apply-redemption-code --serial F4K3SER1AL --yes
 
 # Shared iPad user management
-jamf-cli pro md delete-user --serial F4K3SER1AL --yes
-jamf-cli pro md log-out-user --serial F4K3SER1AL --yes
-jamf-cli pro md unlock-user-account --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices delete-user --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices log-out-user --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices unlock-user-account --serial F4K3SER1AL --yes
 ```
 
 ## Classic API Commands

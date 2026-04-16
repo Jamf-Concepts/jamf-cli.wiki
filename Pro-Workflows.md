@@ -19,26 +19,26 @@ jamf-cli config list --status
 
 ```bash
 # List all computers (auto-paginates by default)
-jamf-cli pro comp list
+jamf-cli pro computers list
 
 # Export full computer inventory to CSV
-jamf-cli pro comp list -o csv --out-file computers.csv
+jamf-cli pro computers list -o csv --out-file computers.csv
 
 # Export mobile devices to CSV
-jamf-cli pro md list -o csv --out-file mobile-devices.csv
+jamf-cli pro mobile-devices list -o csv --out-file mobile-devices.csv
 
 # Extract just serial numbers (one per line)
-jamf-cli pro comp list --field serialNumber
+jamf-cli pro computers list --field serialNumber
 
 # Multi-field extraction via jq
-jamf-cli pro comp list -o json \
+jamf-cli pro computers list -o json \
   | jq -r '.[] | [.id, .name, .serialNumber] | @csv' > inventory.csv
 
 # Single page only (disable auto-pagination)
-jamf-cli pro comp list --all=false --page-size 50
+jamf-cli pro computers list --all=false --page-size 50
 
 # Wide table with all columns
-jamf-cli pro comp list -o table -w
+jamf-cli pro computers list -o table -w
 ```
 
 ## Find Stale Devices
@@ -46,21 +46,21 @@ jamf-cli pro comp list -o table -w
 ```bash
 # Computers that haven't checked in for 30+ days
 # Uses epoch comparison — works regardless of locale or date format
-jamf-cli pro comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+jamf-cli pro computers list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
   [ .[]
     | select(.lastContactTime != null)
     | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
   ]'
 
 # Just the count
-jamf-cli pro comp list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
+jamf-cli pro computers list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
   [ .[]
     | select(.lastContactTime != null)
     | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
   ] | length'
 
 # Stale device names only
-jamf-cli pro comp list -o json | jq -r --argjson cutoff "$(date -v-30d +%s)" '
+jamf-cli pro computers list -o json | jq -r --argjson cutoff "$(date -v-30d +%s)" '
   .[]
   | select(.lastContactTime != null)
   | select((.lastContactTime | sub("\\.[0-9]+.*";"") | strptime("%Y-%m-%dT%H:%M:%S") | mktime) < $cutoff)
@@ -89,7 +89,7 @@ jamf-cli pro classic-mobile-config-profiles list
 echo "Policies:        $(jamf-cli pro classic-policies list -o json --no-input | jq length)"
 echo "macOS Profiles:  $(jamf-cli pro classic-macos-config-profiles list -o json --no-input | jq length)"
 echo "Mobile Profiles: $(jamf-cli pro classic-mobile-config-profiles list -o json --no-input | jq length)"
-echo "Scripts:         $(jamf-cli pro scr list -o json --no-input | jq length)"
+echo "Scripts:         $(jamf-cli pro scripts list -o json --no-input | jq length)"
 echo "Packages:        $(jamf-cli pro packages list -o json --no-input | jq length)"
 
 # Find policies by name pattern
@@ -185,7 +185,7 @@ jamf-cli pro buildings apply --from-file building.json --dry-run
 ```bash
 # Safe to run repeatedly — creates only if missing, replaces if present
 for name in "Security" "Productivity" "Development" "Utilities"; do
-  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro cat apply --yes
+  echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro categories apply --yes
 done
 ```
 
@@ -224,10 +224,10 @@ jamf-cli pro classic-printers delete --name "Broken Printer" --dry-run
 jamf-cli pro buildings patch --name "HQ" --set city="Cupertino" --yes
 
 # Update a computer by serial number
-jamf-cli pro comp patch --serial C02X1234 --set general.assetTag=CORP-101
+jamf-cli pro computers patch --serial C02X1234 --set general.assetTag=CORP-101
 
 # Update multiple fields at once
-jamf-cli pro comp patch --serial C02X1234 \
+jamf-cli pro computers patch --serial C02X1234 \
   --set general.managed=true \
   --set general.assetTag=CORP-101
 
@@ -246,17 +246,17 @@ Use `--scaffold` to see the full list of patchable fields. Only the keys you sen
 
 ```bash
 # Delete scripts by ID — always dry-run first
-jamf-cli pro scr list --field id | while read id; do
-  jamf-cli pro scr delete "$id" --dry-run
+jamf-cli pro scripts list --field id | while read id; do
+  jamf-cli pro scripts delete "$id" --dry-run
 done
 
 # Execute deletes (--yes skips per-item confirmation)
-jamf-cli pro scr list --field id | while read id; do
-  jamf-cli pro scr delete "$id" --yes
+jamf-cli pro scripts list --field id | while read id; do
+  jamf-cli pro scripts delete "$id" --yes
 done
 
 # Or delete by name — no ID lookup needed
-jamf-cli pro scr delete --name "Old Script" --yes
+jamf-cli pro scripts delete --name "Old Script" --yes
 
 # Scaffold a building JSON template, edit it, then create
 jamf-cli pro buildings create --scaffold > building.json
@@ -275,22 +275,22 @@ Target devices by serial number, name, ID, group, or file. Destructive operation
 
 ```bash
 # Send a blank push to trigger check-in
-jamf-cli pro comp blank-push --serial C02X1234
+jamf-cli pro computers blank-push --serial C02X1234
 
 # Redeploy the Jamf management framework
-jamf-cli pro comp redeploy-framework --name "Neil's MacBook"
+jamf-cli pro computers redeploy-framework --name "Neil's MacBook"
 
 # Force a DDM sync
-jamf-cli pro comp ddm-sync --id 42
+jamf-cli pro computers ddm-sync --id 42
 
 # Renew MDM profile
-jamf-cli pro comp renew-mdm --serial C02X1234
+jamf-cli pro computers renew-mdm --serial C02X1234
 
 # Erase a computer (requires --yes)
-jamf-cli pro comp erase --serial C02X1234 --yes
+jamf-cli pro computers erase --serial C02X1234 --yes
 
 # Unmanage a mobile device (requires --yes)
-jamf-cli pro md unmanage --serial F4K3SER1AL --yes
+jamf-cli pro mobile-devices unmanage --serial F4K3SER1AL --yes
 ```
 
 ### Flush MDM command queue
@@ -299,30 +299,30 @@ When devices have stuck or failed MDM commands, `flush-commands` clears them wit
 
 ```bash
 # Flush failed commands from a computer (safe default)
-jamf-cli pro comp flush-commands --serial C02X1234 --yes
+jamf-cli pro computers flush-commands --serial C02X1234 --yes
 
 # Flush both pending and failed (clears entire queue — use with care)
-jamf-cli pro comp flush-commands --serial C02X1234 --status both --yes
+jamf-cli pro computers flush-commands --serial C02X1234 --status both --yes
 
 # Flush failed commands from an entire group (one API call)
-jamf-cli pro comp flush-commands --group "Problem Devices" --yes
+jamf-cli pro computers flush-commands --group "Problem Devices" --yes
 
 # Dry-run to preview what would be flushed
-jamf-cli pro comp flush-commands --serial C02X1234 --dry-run
+jamf-cli pro computers flush-commands --serial C02X1234 --dry-run
 ```
 
 ### Bulk targeting
 
 ```bash
 # Blank push to all members of a group
-jamf-cli pro comp blank-push --group "All Macs" --yes
+jamf-cli pro computers blank-push --group "All Macs" --yes
 
 # Redeploy framework on all listed devices from a file
-jamf-cli pro comp redeploy-framework --from-file devices.txt --yes
+jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 
 # Destructive bulk operations require both --yes and --confirm-destructive
-jamf-cli pro comp erase --group "Decommissioned" --dry-run
-jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
+jamf-cli pro computers erase --group "Decommissioned" --dry-run
+jamf-cli pro computers erase --group "Decommissioned" --yes --confirm-destructive
 ```
 
 ### Device deep-dive
@@ -330,8 +330,8 @@ jamf-cli pro comp erase --group "Decommissioned" --yes --confirm-destructive
 ```bash
 # By serial number, Jamf ID, or name
 jamf-cli pro device C02X1234
-jamf-cli pro dev 42
-jamf-cli pro dev "Neil's MacBook" -o json
+jamf-cli pro device 42
+jamf-cli pro device "Neil's MacBook" -o json
 ```
 
 Shows identity, hardware, OS, security posture (FileVault, SIP, Gatekeeper, firewall), user info, MDM command history, and policy execution logs. Data is fetched in parallel; partial failures appear as stderr warnings.
@@ -355,7 +355,7 @@ The `multi` command runs any command against multiple profiles in one shot. Prof
 jamf-cli multi pro overview
 
 # Run against all pro- profiles (glob pattern)
-jamf-cli multi --filter 'pro-*' -- pro comp list -o table
+jamf-cli multi --filter 'pro-*' -- pro computers list -o table
 
 # Explicit profile list
 jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
@@ -385,13 +385,13 @@ jamf-cli multi --filter 'pro-*' --sequential -- pro report patch-status
 ```bash
 # Compare device counts across environments
 for env in prod staging dev; do
-  count=$(jamf-cli pro comp list -p "$env" -o json --no-input 2>/dev/null | jq length)
+  count=$(jamf-cli pro computers list -p "$env" -o json --no-input 2>/dev/null | jq length)
   echo "$env: $count computers"
 done
 
 # Side-by-side category comparison
-diff <(jamf-cli pro cat list -p prod --field name | sort) \
-     <(jamf-cli pro cat list -p staging --field name | sort)
+diff <(jamf-cli pro categories list -p prod --field name | sort) \
+     <(jamf-cli pro categories list -p staging --field name | sort)
 ```
 
 ## Scripting Patterns
@@ -400,7 +400,7 @@ Recommended flags for unattended scripts: `--no-input --no-color -o json`
 
 ```bash
 # Exit code checking
-jamf-cli pro comp list -p prod -o json --no-input > /dev/null 2>&1
+jamf-cli pro computers list -p prod -o json --no-input > /dev/null 2>&1
 rc=$?
 case $rc in
   0) echo "OK" ;;

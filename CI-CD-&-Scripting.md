@@ -7,7 +7,7 @@ Patterns for using jamf-cli in automated environments.
 Always use `--no-input` in CI/CD to prevent the CLI from waiting for user input. Commands that require input will fail with an error instead of hanging.
 
 ```bash
-jamf-cli pro comp list --no-input -o json
+jamf-cli pro computers list --no-input -o json
 ```
 
 > **Important:** When `--no-input` is set, destructive operations (delete, erase, lock, wipe, etc.) will fail with an error unless `--yes` is also passed. This prevents accidental data loss in automated environments.
@@ -18,10 +18,10 @@ Destructive commands — `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `
 
 ```bash
 # Will fail: --no-input blocks the confirmation prompt
-jamf-cli pro scr delete 42 --no-input
+jamf-cli pro scripts delete 42 --no-input
 
 # Correct: --yes skips the confirmation
-jamf-cli pro scr delete 42 --no-input --yes
+jamf-cli pro scripts delete 42 --no-input --yes
 ```
 
 ## Authentication in CI
@@ -37,11 +37,11 @@ export JAMF_CLIENT_SECRET="your-client-secret"
 export JAMF_TENANT_ID="your-tenant-id"
 
 # Pro API commands work through the gateway
-jamf-cli pro comp list --no-input -o json
+jamf-cli pro computers list --no-input -o json
 
 # Platform API commands are also available
-jamf-cli pro bp list --no-input -o json
-jamf-cli pro ddm device C02X1234 --no-input -o json
+jamf-cli pro blueprints list --no-input -o json
+jamf-cli pro ddm-reports device C02X1234 --no-input -o json
 ```
 
 ### Environment variables (Jamf Pro — direct instance)
@@ -53,7 +53,7 @@ export JAMF_URL="https://jamf.company.com"
 export JAMF_CLIENT_ID="your-client-id"
 export JAMF_CLIENT_SECRET="your-client-secret"
 
-jamf-cli pro comp list --no-input -o json
+jamf-cli pro computers list --no-input -o json
 ```
 
 ### Environment variables (Jamf Protect)
@@ -85,7 +85,7 @@ jamf-cli school devices list --no-input -o json
 Read a token from a mounted secret file:
 
 ```bash
-jamf-cli pro comp list --token-file /run/secrets/jamf-token --no-input -o json
+jamf-cli pro computers list --token-file /run/secrets/jamf-token --no-input -o json
 ```
 
 ### Config file with env references
@@ -163,8 +163,8 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
-          jamf-cli pro comp list --all -o csv --out-file computers.csv
-          jamf-cli pro md list --all -o csv --out-file mobile-devices.csv
+          jamf-cli pro computers list --all -o csv --out-file computers.csv
+          jamf-cli pro mobile-devices list --all -o csv --out-file mobile-devices.csv
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -226,7 +226,7 @@ jobs:
           JAMF_CLIENT_ID: ${{ secrets.JAMF_CLIENT_ID }}
           JAMF_CLIENT_SECRET: ${{ secrets.JAMF_CLIENT_SECRET }}
         run: |
-          jamf-cli pro comp list --no-input -o json > /dev/null
+          jamf-cli pro computers list --no-input -o json > /dev/null
           echo "Jamf Pro connection verified"
 ```
 
@@ -330,9 +330,9 @@ jobs:
           mkdir -p backup
           jamf-cli protect plans list -o json > backup/plans.json
           jamf-cli protect analytics list -o json > backup/analytics.json
-          jamf-cli protect as list -o json > backup/analytic-sets.json
-          jamf-cli protect es list -o json > backup/exception-sets.json
-          jamf-cli protect rscs list -o json > backup/usb-control-sets.json
+          jamf-cli protect analytic-sets list -o json > backup/analytic-sets.json
+          jamf-cli protect exception-sets list -o json > backup/exception-sets.json
+          jamf-cli protect removable-storage-control-sets list -o json > backup/usb-control-sets.json
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -394,7 +394,7 @@ docker run --rm \
   -e JAMF_URL=https://jamf.company.com \
   -e JAMF_CLIENT_ID=abc123 \
   -e JAMF_CLIENT_SECRET=secret \
-  jamf-cli pro comp list --no-input -o json
+  jamf-cli pro computers list --no-input -o json
 
 # Jamf Protect
 docker run --rm \
@@ -424,7 +424,7 @@ docker run --rm \
   -v /path/to/config.yaml:/root/.config/jamf-cli/config.yaml:ro \
   -v /path/to/client-id:/run/secrets/jamf-client-id:ro \
   -v /path/to/client-secret:/run/secrets/jamf-client-secret:ro \
-  jamf-cli pro comp list --no-input -o json
+  jamf-cli pro computers list --no-input -o json
 ```
 
 In Kubernetes, mount the config as a ConfigMap and the secrets as a Secret volume at `/run/secrets/`.
@@ -454,7 +454,7 @@ export JAMF_CLI_ARGS='--no-input --no-color -o json'
 For parsing output programmatically, combine these flags:
 
 ```bash
-jamf-cli pro comp list \
+jamf-cli pro computers list \
   --no-input \     # never prompt
   --no-color \     # no ANSI escape codes
   -o json          # structured output
@@ -466,15 +466,15 @@ jamf-cli pro comp list \
 - **`--field`**: Extract a single field without `jq`. Ideal for piping IDs into loops:
 
 ```bash
-# Simpler than: jamf-cli pro scr list -o json | jq -r '.[].id'
-jamf-cli pro scr list --field id --no-input
+# Simpler than: jamf-cli pro scripts list -o json | jq -r '.[].id'
+jamf-cli pro scripts list --field id --no-input
 ```
 
 ### Suppress progress output
 
 ```bash
 # Quiet mode: suppress spinner and non-error messages
-jamf-cli pro comp list -q -o json
+jamf-cli pro computers list -q -o json
 ```
 
 ## Script Templates
@@ -491,7 +491,7 @@ set -euo pipefail
 : "${JAMF_CLIENT_SECRET:?JAMF_CLIENT_SECRET must be set}"
 
 # Fetch all computers
-computers=$(jamf-cli pro comp list --all --no-input --no-color -o json)
+computers=$(jamf-cli pro computers list --all --no-input --no-color -o json)
 
 # Process results
 count=$(echo "$computers" | jq length)
@@ -524,7 +524,7 @@ CLI="jamf-cli protect --no-input --no-color"
 # Fetch overview data
 plans=$($CLI plans list -o json)
 analytics=$($CLI analytics list -o json)
-computers=$($CLI comp list -o json)
+computers=$($CLI computers list -o json)
 
 echo "Plans:     $(echo "$plans" | jq length)"
 echo "Analytics: $(echo "$analytics" | jq length)"

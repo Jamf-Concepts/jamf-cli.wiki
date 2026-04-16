@@ -67,9 +67,9 @@ echo '{"name":"OpenClaw Detections","description":"OpenClaw agentic AI detection
   | jamf-cli protect analytic-sets apply
 
 # Add analytics one at a time
-jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawDirectoryCreated
-jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawGatewayPersistence
-jamf-cli protect as add-analytic "OpenClaw Detections" --analytic OpenClawInstallation
+jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic OpenClawDirectoryCreated
+jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic OpenClawGatewayPersistence
+jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic OpenClawInstallation
 ```
 
 > **Note:** Adding an analytic that already exists in the set is a no-op — safe to run repeatedly.
@@ -118,8 +118,8 @@ jamf-cli protect plans export "Production Plan" -o yaml > plan.yaml
 jamf-cli protect plans apply --from-file plan.json --yes -p protect-staging
 
 # Round-trip an analytic set — analytics referenced by name
-jamf-cli protect as export "Threat Detection" \
-  | jamf-cli protect as apply --yes -p protect-staging
+jamf-cli protect analytic-sets export "Threat Detection" \
+  | jamf-cli protect analytic-sets apply --yes -p protect-staging
 
 # Export all analytics as individual YAML files
 mkdir -p analytics
@@ -184,27 +184,27 @@ Build and update removable storage control policies from the command line.
 ```bash
 # Create a new USB control set
 echo '{"Name":"Corporate USB Policy","DefaultMountAction":"Prevented"}' \
-  | jamf-cli protect rscs apply
+  | jamf-cli protect removable-storage-control-sets apply
 
 # Add a vendor exception (allow SanDisk read-only)
-jamf-cli protect rscs add-rule "Corporate USB Policy" \
+jamf-cli protect removable-storage-control-sets add-rule "Corporate USB Policy" \
   --type vendor \
   --mount-action ReadOnly \
   --vendors "SanDisk"
 
 # Add an encryption rule (allow encrypted volumes full access)
-jamf-cli protect rscs add-rule "Corporate USB Policy" \
+jamf-cli protect removable-storage-control-sets add-rule "Corporate USB Policy" \
   --type encryption \
   --mount-action ReadWrite
 
 # Review the current state
-jamf-cli protect rscs get "Corporate USB Policy" -o json
+jamf-cli protect removable-storage-control-sets get "Corporate USB Policy" -o json
 
 # Remove the vendor rule
-jamf-cli protect rscs remove-rule "Corporate USB Policy" --type vendor
+jamf-cli protect removable-storage-control-sets remove-rule "Corporate USB Policy" --type vendor
 
 # Export the full set for version control
-jamf-cli protect rscs export "Corporate USB Policy" > usb-policy.json
+jamf-cli protect removable-storage-control-sets export "Corporate USB Policy" > usb-policy.json
 ```
 
 ## Manage Exception Sets
@@ -214,27 +214,27 @@ Create and modify exception sets to reduce false positives without editing analy
 ```bash
 # Create an exception set for development tools
 echo '{"Name":"Developer Tools","Description":"Exceptions for dev workflows"}' \
-  | jamf-cli protect es apply
+  | jamf-cli protect exception-sets apply
 
 # Add a path exception
-jamf-cli protect es add-exception "Developer Tools" \
+jamf-cli protect exception-sets add-exception "Developer Tools" \
   --type Path \
   --value "/usr/local/bin/my-tool" \
   --ignore-activity IGNORE_ACTIVITIES
 
 # Add another exception
-jamf-cli protect es add-exception "Developer Tools" \
+jamf-cli protect exception-sets add-exception "Developer Tools" \
   --type Path \
   --value "/opt/homebrew/bin/brew"
 
 # Review the exception set
-jamf-cli protect es get "Developer Tools" -o json
+jamf-cli protect exception-sets get "Developer Tools" -o json
 
 # Remove an exception
-jamf-cli protect es remove-exception "Developer Tools" \
+jamf-cli protect exception-sets remove-exception "Developer Tools" \
   --type Path \
   --value "/opt/homebrew/bin/brew"
 
 # Export for backup
-jamf-cli protect es export "Developer Tools" > dev-exceptions.json
+jamf-cli protect exception-sets export "Developer Tools" > dev-exceptions.json
 ```

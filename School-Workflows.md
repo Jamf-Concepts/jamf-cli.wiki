@@ -16,23 +16,23 @@ jamf-cli school overview -o json
 
 ```bash
 # List all devices
-jamf-cli school dev list
+jamf-cli school devices list
 
 # Export device inventory to CSV
-jamf-cli school dev list -o csv --out-file devices.csv
+jamf-cli school devices list -o csv --out-file devices.csv
 
 # Get a device by name or serial number
-jamf-cli school dev get "Student iPad 01"
-jamf-cli school dev get "C02X1234"
+jamf-cli school devices get "Student iPad 01"
+jamf-cli school devices get "C02X1234"
 
 # Restart a device and clear the passcode
-jamf-cli school dev restart "Student iPad 01" --yes --clear-passcode
+jamf-cli school devices restart "Student iPad 01" --yes --clear-passcode
 
 # Refresh device information
-jamf-cli school dev refresh "Student iPad 01"
+jamf-cli school devices refresh "Student iPad 01"
 
 # Erase a device and clear activation lock
-jamf-cli school dev erase "Decommissioned iPad" --yes --clear-activation-lock
+jamf-cli school devices erase "Decommissioned iPad" --yes --clear-activation-lock
 ```
 
 ### Soft Delete and Restore
@@ -41,35 +41,35 @@ School uses `trash` (soft delete) for devices. Trashed devices can be restored.
 
 ```bash
 # Move a device to trash
-jamf-cli school dev trash "Lost iPad" --yes
+jamf-cli school devices trash "Lost iPad" --yes
 
 # Restore a trashed device
-jamf-cli school dev restore "Lost iPad"
+jamf-cli school devices restore "Lost iPad"
 ```
 
 ## Device Group Management
 
 ```bash
 # List all device groups
-jamf-cli school dg list
+jamf-cli school device-groups list
 
 # Create a device group from a JSON scaffold
-jamf-cli school dg apply --scaffold > group.json
+jamf-cli school device-groups apply --scaffold > group.json
 # ... edit group.json ...
-jamf-cli school dg apply --from-file group.json
+jamf-cli school device-groups apply --from-file group.json
 
 # Add devices to a group by UDID
-jamf-cli school dg add-devices "Lab iPads" --udids "udid1,udid2,udid3"
+jamf-cli school device-groups add-devices "Lab iPads" --udids "udid1,udid2,udid3"
 
 # Remove devices from a group
-jamf-cli school dg remove-devices "Lab iPads" --udids "udid1"
+jamf-cli school device-groups remove-devices "Lab iPads" --udids "udid1"
 
 # List group members
-jamf-cli school dg members "Lab iPads"
+jamf-cli school device-groups members "Lab iPads"
 
 # Export / import round-trip
-jamf-cli school dg export "Lab iPads" > group.json
-jamf-cli school dg apply --from-file group.json --yes
+jamf-cli school device-groups export "Lab iPads" > group.json
+jamf-cli school device-groups apply --from-file group.json --yes
 ```
 
 ## User Management
@@ -96,31 +96,31 @@ jamf-cli school users delete "jsmith" --yes
 
 ```bash
 # List all classes
-jamf-cli school cls list
+jamf-cli school classes list
 
 # Create a class
-jamf-cli school cls apply --scaffold > class.json
+jamf-cli school classes apply --scaffold > class.json
 # ... edit class.json ...
-jamf-cli school cls apply --from-file class.json
+jamf-cli school classes apply --from-file class.json
 
 # Assign students and teachers to a class
-jamf-cli school cls assign-users "Math 101" --students "101,102,103" --teachers "42"
+jamf-cli school classes assign-users "Math 101" --students "101,102,103" --teachers "42"
 
 # List devices in a class
-jamf-cli school cls devices "Math 101"
+jamf-cli school classes devices "Math 101"
 
 # Export a class for backup
-jamf-cli school cls export "Math 101" > math101.json
+jamf-cli school classes export "Math 101" > math101.json
 ```
 
 ## DEP Enrollment
 
 ```bash
 # List all DEP devices
-jamf-cli school dep list
+jamf-cli school dep-devices list
 
 # Get a DEP device by serial number
-jamf-cli school dep get "C02X1234"
+jamf-cli school dep-devices get "C02X1234"
 ```
 
 ## Multi-Instance Operations
@@ -132,7 +132,7 @@ School profiles work with the `multi` command for managing multiple School insta
 jamf-cli multi --filter 'school-*' -- school overview
 
 # List devices across all school instances
-jamf-cli multi --filter 'school-*' -- school dev list -o table
+jamf-cli multi --filter 'school-*' -- school devices list -o table
 ```
 
 ## Platform API with School
@@ -141,14 +141,14 @@ When platform gateway credentials are configured alongside School credentials, P
 
 ```bash
 # List blueprints
-jamf-cli school bp list
+jamf-cli school blueprints list
 
 # DDM declaration report for a device
-jamf-cli school ddm device C02X1234
+jamf-cli school ddm-reports device C02X1234
 
 # Full blueprint management is available — see Platform Workflows
-jamf-cli school bp get "iPad Standard"
-jamf-cli school bp apply --from-file blueprint.json
+jamf-cli school blueprints get "iPad Standard"
+jamf-cli school blueprints apply --from-file blueprint.json
 ```
 
 See [[Platform Workflows]] for full blueprint and DDM report recipes.

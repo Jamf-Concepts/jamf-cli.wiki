@@ -45,7 +45,7 @@ For detailed usage of any command, append `--help`:
 
 ```bash
 jamf-cli pro computers --help           # See all computer actions
-jamf-cli pro comp list --help           # See flags for computer list
+jamf-cli pro computers list --help      # See flags for computer list
 jamf-cli protect plans --help           # See all plan actions
 ```
 
@@ -67,13 +67,13 @@ When `--all` is set and `--page` is not manually specified, the CLI fetches all 
 
 ```bash
 # Get ALL computers (auto-paginates through every page)
-jamf-cli pro comp list --all -o json
+jamf-cli pro computers list --all -o json
 
 # Get first 50 results
-jamf-cli pro comp list --page-size 50
+jamf-cli pro computers list --page-size 50
 
 # Get page 2 with 25 results per page
-jamf-cli pro comp list --page 2 --page-size 25
+jamf-cli pro computers list --page 2 --page-size 25
 ```
 
 ## Field Extraction
@@ -201,8 +201,8 @@ jamf-cli protect analytics export "Suspicious Login" > rule.yaml
 jamf-cli protect analytics apply --from-file rule.yaml --yes
 
 # Blueprint round-trip
-jamf-cli pro bp export "macOS Standard" -o yaml > bp.yaml
-jamf-cli pro bp apply --from-file bp.yaml --yes -p staging-platform
+jamf-cli pro blueprints export "macOS Standard" -o yaml > bp.yaml
+jamf-cli pro blueprints apply --from-file bp.yaml --yes -p staging-platform
 ```
 
 ## Name Lookup on get / update / delete
@@ -212,7 +212,7 @@ The `--name` flag is available directly on `get`, `update`, and `delete` command
 ```bash
 # Get by name
 jamf-cli pro buildings get --name "HQ"
-jamf-cli pro comp get --name "Neil's MacBook"
+jamf-cli pro computers get --name "Neil's MacBook"
 
 # Update by name (reads body from stdin or --from-file)
 jamf-cli pro buildings update --name "HQ" --from-file building.json
@@ -233,10 +233,10 @@ Per-resource lookup fields are also available where they make sense:
 
 ```bash
 # Get a computer by serial number
-jamf-cli pro comp get --serial C02X1234
+jamf-cli pro computers get --serial C02X1234
 
 # Delete a mobile device by UDID
-jamf-cli pro md delete --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" --yes
+jamf-cli pro mobile-devices delete --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" --yes
 ```
 
 Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
@@ -261,7 +261,7 @@ Resources with a PATCH endpoint get a `patch` subcommand that uses JSON Merge Pa
 jamf-cli pro buildings patch 42 --set streetAddress1="1 Infinite Loop"
 
 # Update multiple fields at once
-jamf-cli pro comp patch 101 --set general.managed=true --set general.assetTag=CORP-101
+jamf-cli pro computers patch 101 --set general.managed=true --set general.assetTag=CORP-101
 
 # Patch from a JSON file (pure merge-patch body)
 jamf-cli pro scripts patch 15 --from-file changes.json
@@ -273,8 +273,8 @@ jamf-cli pro buildings patch --scaffold
 jamf-cli pro buildings patch --name "HQ" --set city="Cupertino"
 
 # Per-resource lookup fields — computers and mobile devices also accept --serial and --udid
-jamf-cli pro comp patch --serial C02X1234 --set general.managed=false
-jamf-cli pro md patch --serial F4K3SER1AL --set general.assetTag=ASSET-001
+jamf-cli pro computers patch --serial C02X1234 --set general.managed=false
+jamf-cli pro mobile-devices patch --serial F4K3SER1AL --set general.assetTag=ASSET-001
 ```
 
 ### How JSON Merge Patch works
@@ -307,7 +307,7 @@ Shell completion for `--set` is baked in — tab-complete to see the available d
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
 
 ```bash
-$ echo '{"name":"Test Category","priority":1}' | jamf-cli pro cat create --dry-run
+$ echo '{"name":"Test Category","priority":1}' | jamf-cli pro categories create --dry-run
 [dry-run] POST /v1/categories
 [dry-run] Request body:
 {"name":"Test Category","priority":1}
@@ -346,16 +346,16 @@ When `--no-input` is set (e.g., in CI/CD), destructive operations **fail with an
 
 ```bash
 # Interactive: prompts for confirmation
-jamf-cli pro scr delete 42
+jamf-cli pro scripts delete 42
 
 # Non-interactive: skips confirmation
-jamf-cli pro scr delete 42 --yes
+jamf-cli pro scripts delete 42 --yes
 
 # CI/CD: --no-input without --yes = error
-jamf-cli pro scr delete 42 --no-input        # fails
+jamf-cli pro scripts delete 42 --no-input        # fails
 
 # CI/CD: --no-input with --yes = runs
-jamf-cli pro scr delete 42 --no-input --yes   # works
+jamf-cli pro scripts delete 42 --no-input --yes   # works
 ```
 
 ## Aliases

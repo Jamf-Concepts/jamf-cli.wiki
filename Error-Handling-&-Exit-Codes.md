@@ -66,7 +66,7 @@ Non-retryable errors (401, 403, 404, other 4xx) fail immediately without retryin
 #!/bin/bash
 
 # Check exit code directly
-jamf-cli pro comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null
+jamf-cli pro computers get 42 -o json --no-input > /tmp/computer.json 2>/dev/null
 case $? in
   0) echo "Success" ;;
   3) echo "Auth failed — run: jamf-cli config validate" ;;
@@ -77,13 +77,13 @@ case $? in
 esac
 
 # Guard clause pattern
-jamf-cli pro comp get 42 -o json --no-input > /tmp/computer.json 2>/dev/null || {
+jamf-cli pro computers get 42 -o json --no-input > /tmp/computer.json 2>/dev/null || {
   echo "Failed to fetch computer (exit code $?)"
   exit 1
 }
 
 # JSON error handling
-result=$(jamf-cli pro comp get 42 -o json --no-input 2>/dev/null)
+result=$(jamf-cli pro computers get 42 -o json --no-input 2>/dev/null)
 if [ $? -ne 0 ]; then
   echo "$result" | jq -r '.message'
   exit 1
