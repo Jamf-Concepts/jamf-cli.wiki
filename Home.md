@@ -57,6 +57,7 @@ Jamf community members are already building on jamf-cli — AutoPkg integrations
 
 - **[JamfCLI-Runner](Community-Showcase#jamfcli-runner)** by Graham Pugh — an AutoPkg processor that drives jamf-cli from AutoPkg recipes, bringing the CLI's full API coverage into packaging workflows.
 - **[jamf-reports-community](Community-Showcase#jamf-reports-community)** by Tony Young — a Python-based reporting tool that generates multi-sheet Excel workbooks (fleet overview, patch compliance, EA coverage, security posture) from live Jamf Pro data via jamf-cli.
+- **[JamfReport](Community-Showcase#jamfreport)** by Marco Devliegere — a bash script that produces a self-contained HTML snapshot of a Jamf Pro instance using jamf-cli, with security posture gauges, MDM failure tables, cleanup analysis, and an optional adoption timeline tracked across runs.
 
 If you've built something with jamf-cli, open an issue or PR to get it featured.
 
