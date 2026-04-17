@@ -105,7 +105,7 @@ Gateway regions:
 |--------|-----|
 | US | `https://us.apigw.jamf.com` |
 | EU | `https://eu.apigw.jamf.com` |
-| APAC | `https://ap.apigw.jamf.com` |
+| APAC | `https://apac.apigw.jamf.com` |
 
 Tokens are cached to disk and reused across invocations until they expire. Session-affinity cookies are also persisted.
 

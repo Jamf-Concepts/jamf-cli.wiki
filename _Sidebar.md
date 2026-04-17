@@ -1,6 +1,8 @@
 **jamf-cli Wiki**
 
 - [[Home]]
+- **Community**
+  - [[Community Showcase]]
 - **Getting Started**
   - [[Setup Guide]]
 - **CLI Reference**
@@ -19,8 +21,6 @@
 - **Configuration**
   - [[Configuration & Profiles]]
   - [[Secrets & Keychain]]
-- **Community**
-  - [[Community Showcase]]
 - **Reference**
   - [[Error Handling & Exit Codes]]
   - [[CI/CD & Scripting]]

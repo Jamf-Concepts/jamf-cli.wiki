@@ -49,21 +49,32 @@ jamf-cli pro overview -o json      # JSON for scripting
 
 ## Computers (`comp`)
 
+`list` and `get` hit the detail endpoint and return the `GENERAL` section by default. Use `--section` to include additional sections such as `HARDWARE`, `OPERATING_SYSTEM`, `SECURITY`, `USER_AND_LOCATION`, or `DISK_ENCRYPTION`. The flag is repeatable. Run `jamf-cli pro computers list --help` for the full section list supported by the Jamf API.
+
 ```bash
-jamf-cli pro computers list --all -o table          # List all computers
-jamf-cli pro computers list --sort name:asc         # Sorted by name
-jamf-cli pro computers get 42 -o json               # Get a single computer by ID
-jamf-cli pro computers get --name "Neil's MacBook"  # Get by name
-jamf-cli pro computers get --serial C02X1234        # Get by serial number
-jamf-cli pro computers list --field name             # Just the names
+jamf-cli pro computers list --all -o table                  # List all computers
+jamf-cli pro computers list --sort general.name:asc         # Sorted by name
+jamf-cli pro computers list --section HARDWARE --section OPERATING_SYSTEM  # Add hardware + OS columns
+jamf-cli pro computers get 42 -o json                       # Get a single computer by ID
+jamf-cli pro computers get --name "Neil's MacBook"          # Get by name
+jamf-cli pro computers get --serial C02X1234                # Get by serial number
+jamf-cli pro computers get 42 --section HARDWARE --section SECURITY  # Include hardware + security detail
+jamf-cli pro computers list --field general.name            # Just the names
 ```
+
+> **Note:** `computers` and `computers-inventory` are now aliases of the same resource. `comp` remains the short alias. Filter and sort fields live inside sections (e.g. `general.name`, `hardware.serialNumber`) — see `jamf-cli pro computers list --help` for the full list.
 
 ## Mobile Devices (`md`)
 
+`list` and `get` also use the detail endpoint with `--section` support. `list` shows serial number and model columns in the default table by fetching `HARDWARE` automatically. Common sections include `GENERAL`, `HARDWARE`, `USER_AND_LOCATION`, `SECURITY`, `APPLICATIONS`, `NETWORK`, and `CERTIFICATES`. Run `jamf-cli pro mobile-devices list --help` for the full list.
+
 ```bash
-jamf-cli pro mobile-devices list --all -o table            # List all mobile devices
+jamf-cli pro mobile-devices list --all -o table            # List all mobile devices (includes hardware by default)
+jamf-cli pro mobile-devices list --section USER_AND_LOCATION  # Include assigned user
 jamf-cli pro mobile-devices get 7                          # Get a single device by ID
 jamf-cli pro mobile-devices get --serial F4K3SER1AL        # Get by serial number
+jamf-cli pro mobile-devices get --udid XXXXXXXX-XXXX-...   # Get by UDID
+jamf-cli pro mobile-devices get 7 --section SECURITY --section NETWORK
 ```
 
 ## Scripts (`scr`)
@@ -153,21 +164,25 @@ jamf-cli pro classic-packages get --name "Firefox"     # Get by name
 
 ## Accounts (Classic API)
 
-List and manage Jamf Pro local accounts and groups via the Classic API.
+List and manage Jamf Pro local accounts and groups via the Classic API. Full CRUD is supported on both subcommands.
 
 ```bash
-# List all local user accounts
+# User accounts
 jamf-cli pro classic-account-users list
-
-# Get a specific user account by ID
 jamf-cli pro classic-account-users get 10
+cat user.xml | jamf-cli pro classic-account-users create
+cat user.xml | jamf-cli pro classic-account-users update 10
+jamf-cli pro classic-account-users delete 10 --yes
 
-# List all local groups
+# Local groups
 jamf-cli pro classic-account-groups list
-
-# Get a specific group by ID
 jamf-cli pro classic-account-groups get 5
+cat group.xml | jamf-cli pro classic-account-groups create
+cat group.xml | jamf-cli pro classic-account-groups update 5
+jamf-cli pro classic-account-groups delete 5 --yes
 ```
+
+> **Note:** Dedicated `classic-account-users` and `classic-account-groups` subcommands were added in v1.11.0. The combined `classic-accounts list` (which returns both users and groups in one payload) still works for the overview case.
 
 ## Patch Reports (Classic API)
 
@@ -560,7 +575,7 @@ jamf-cli pro backup --output ./jamf-backup --resources policies,scripts
 # Retain server-generated IDs in output
 jamf-cli pro backup --output ./jamf-backup --include-ids
 
-# Control concurrency (default: 10)
+# Control concurrency (default: 3, ceiling 10)
 jamf-cli pro backup --output ./jamf-backup --concurrency 5
 ```
 
@@ -572,7 +587,7 @@ jamf-cli pro backup --output ./jamf-backup --concurrency 5
 | `--format` | `yaml` | Output format: `yaml` or `json` |
 | `--resources` | (all) | Comma-separated resource filter (e.g., `policies,scripts`) |
 | `--include-ids` | false | Retain server-generated IDs in output |
-| `--concurrency` | `10` | Max parallel API requests |
+| `--concurrency` | `3` | Max parallel API requests (ceiling 10) |
 
 ## Diff
 
@@ -580,16 +595,16 @@ jamf-cli pro backup --output ./jamf-backup --concurrency 5
 
 ```bash
 # Compare two live instances
-jamf-cli diff --source staging --target production
+jamf-cli pro diff --source staging --target production
 
 # Compare a backup to a live instance
-jamf-cli diff --source ./backup-2026-01 --target production
+jamf-cli pro diff --source ./backup-2026-01 --target production
 
 # Compare two backup directories
-jamf-cli diff --source ./old-backup --target ./new-backup
+jamf-cli pro diff --source ./old-backup --target ./new-backup
 
 # Filter to specific resource types
-jamf-cli diff --source staging --target production --resources policies,scripts
+jamf-cli pro diff --source staging --target production --resources policies,scripts
 ```
 
 Output shows `added`, `removed`, and `modified` resources. Modified entries include the field name, old value, and new value.
@@ -680,11 +695,90 @@ jamf-cli pro bulk send-command --command BlankPush --group "All Macs" --yes
 jamf-cli pro bulk send-command --command EraseDevice --group "Decommissioned" --yes --confirm-destructive
 ```
 
-## Upload Commands
+## File Uploads
 
-Files can be uploaded directly to Jamf Pro using the `upload` subcommand on the relevant resource.
+Files are uploaded in two different ways, depending on the resource.
 
-### Package upload
+### File-based fields on create / update / apply
+
+Most file-carrying resources use a dedicated **file flag** on `create`, `update`, and `apply` — the file's contents populate a single body field, and you supply any metadata (name, category, scope, etc.) in the normal JSON/XML body. The CLI handles encoding, companion fields, and name fallback automatically. If the request body already contains the target field, the file flag wins; companion fields and name fallback only fill when absent.
+
+| Resource | Flag | Field populated |
+|----------|------|-----------------|
+| `scripts` | `--script-file` | `scriptContents` |
+| `computer-extension-attributes` | `--script-file` | `scriptContents` (only for `SCRIPT` inputType) |
+| `vpp-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON) |
+| `device-enrollment-instances` | `--token-file` | `encodedToken` + auto-fills `tokenFileName` |
+| `classic-macos-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
+| `classic-mobile-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
+| `classic-mac-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
+| `classic-mobile-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
+
+```bash
+# Create a script from a file (body optional — filename used as name if not supplied)
+jamf-cli pro scripts create --script-file /path/to/deploy.sh
+echo '{"name":"Deploy Agent","priority":"BEFORE"}' \
+  | jamf-cli pro scripts create --script-file /path/to/deploy.sh
+
+# Apply (upsert) a script by name
+echo '{"name":"Deploy Agent"}' \
+  | jamf-cli pro scripts apply --script-file /path/to/deploy.sh --yes
+
+# Update a script by ID or name
+jamf-cli pro scripts update --name "Deploy Agent" --script-file /path/to/deploy.sh
+
+# Extension attribute populated from a script file (SCRIPT inputType)
+jamf-cli pro computer-extension-attributes create \
+  --script-file /path/to/ea.sh \
+  --scaffold  # print the JSON template for the rest of the body
+
+# Create a VPP location with a token file
+jamf-cli pro vpp-locations create \
+  --token-file /path/to/acme.vpptoken \
+  --name "ACME Engineering"
+
+# Upload a DEP server token — body cannot carry a name, so use --rename
+jamf-cli pro device-enrollment-instances upload-token \
+  --token-file /path/to/server_token.p7m \
+  --rename "ACME Production"
+
+# Upload a replacement DEP token for an existing instance (by ID)
+jamf-cli pro device-enrollment-instances upload-token-by-id 20 \
+  --token-file /path/to/server_token.p7m \
+  --rename "ACME Production"
+
+# Apply (upsert) a macOS configuration profile from a .mobileconfig file
+# On replace, the existing PayloadUUID is preserved so the profile renews cleanly
+cat > profile-meta.xml <<EOF
+<os_x_configuration_profile>
+  <general>
+    <name>Wi-Fi Settings</name>
+    <category><name>Network</name></category>
+  </general>
+</os_x_configuration_profile>
+EOF
+jamf-cli pro classic-macos-config-profiles apply \
+  --from-file profile-meta.xml \
+  --mobileconfig-file /path/to/wifi.mobileconfig \
+  --yes
+
+# Or create directly (name falls back to filename without extension)
+jamf-cli pro classic-macos-config-profiles create \
+  --mobileconfig-file /path/to/wifi.mobileconfig
+
+# Update AppConfig for an existing Mac App by name — scope, category, and
+# every other attribute are preserved (fetch-merge-put)
+jamf-cli pro classic-mac-apps apply \
+  --name "Slack" \
+  --appconfig-file /path/to/slack-appconfig.plist \
+  --yes
+```
+
+The DEP `upload-token` endpoint rejects a `name` field in the request body, so use `--rename` to apply a display name via a follow-up PUT to `/v1/device-enrollments/{id}`. The final GET of the renamed record is what you see on stdout.
+
+### Upload subcommands (attachments and binary files)
+
+Resources with a dedicated upload endpoint still expose an `upload` subcommand. These upload a binary file to a separate upload URL, not a body field on the main resource.
 
 ```bash
 # Upload a package file
@@ -698,36 +792,18 @@ jamf-cli pro packages upload --file /path/to/app.pkg --category-id 5
 
 # Replace existing package with the same name (skip confirmation)
 jamf-cli pro packages upload --file /path/to/app.pkg --yes
+
+# Other file-bearing resources with dedicated upload endpoints
+jamf-cli pro icons upload --file /path/to/icon.png
+jamf-cli pro inventory-preloads upload --file /path/to/preload.csv
+jamf-cli pro computers-inventory upload --serial C02X1234 --file /path/to/attachment.pdf
+jamf-cli pro computer-extension-attributes upload --file /path/to/script.sh
+jamf-cli pro enrollment-customizations upload --file /path/to/branding.png
+jamf-cli pro mobile-device-prestages upload --name "Standard iPad" --file /path/to/image.png
+jamf-cli pro self-service-branding-images upload --file /path/to/logo.png
 ```
 
-### Script upload
-
-```bash
-# Upload a script file
-jamf-cli pro scripts upload --file /path/to/myscript.sh
-
-# Upload with a custom name and execution priority
-jamf-cli pro scripts upload --file /path/to/myscript.sh --name "Deploy Agent" --priority BEFORE
-
-# Replace existing script with the same name
-jamf-cli pro scripts upload --file /path/to/myscript.sh --yes
-```
-
-### Configuration profile upload
-
-```bash
-# Upload a macOS configuration profile (.mobileconfig)
-jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig
-
-# Upload a mobile device configuration profile
-jamf-cli pro classic-mobile-config-profiles upload --file /path/to/profile.mobileconfig
-
-# Upload with a custom name (defaults to filename without extension)
-jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig --name "Wi-Fi Settings"
-
-# Replace existing profile with the same name
-jamf-cli pro classic-macos-config-profiles upload --file /path/to/profile.mobileconfig --yes
-```
+> **Note:** The standalone `pro scripts upload` and `pro classic-*-config-profiles upload` subcommands were removed in v1.11.0. Use the file-based field flags (`--script-file`, `--mobileconfig-file`) on `create`/`update`/`apply` instead — they give you full control over all body fields (category, scope, priority, etc.) rather than the hard-coded upload behaviour.
 
 ## Additional MDM Commands
 

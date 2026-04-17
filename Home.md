@@ -51,6 +51,15 @@ jamf-cli school devices get C02X1234
 jamf-cli school classes list
 ```
 
+## Community Showcase
+
+Jamf community members are already building on jamf-cli — AutoPkg integrations, reporting tools, and more. See the **[[Community Showcase]]** for featured projects, including:
+
+- **[JamfCLI-Runner](Community-Showcase#jamfcli-runner)** by Graham Pugh — an AutoPkg processor that drives jamf-cli from AutoPkg recipes, bringing the CLI's full API coverage into packaging workflows.
+- **[jamf-reports-community](Community-Showcase#jamf-reports-community)** by Tony Young — a Python-based reporting tool that generates multi-sheet Excel workbooks (fleet overview, patch compliance, EA coverage, security posture) from live Jamf Pro data via jamf-cli.
+
+If you've built something with jamf-cli, open an issue or PR to get it featured.
+
 ## Getting Started
 
 New to jamf-cli? Start with the **[[Setup Guide]]** to go from zero to your first command.
@@ -60,6 +69,9 @@ For Jamf Pro, **platform gateway setup is the recommended path** — it routes a
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
 ## Contents
+
+### Community
+- **[[Community Showcase]]** — Projects, integrations, and write-ups from the Jamf community
 
 ### Getting Started
 - **[[Setup Guide]]** — Installation, interactive setup wizard, shell completion
@@ -83,9 +95,6 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 ### Configuration
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables
 - **[[Secrets & Keychain]]** — Secret formats (`env:`, `file:`, `keychain:`), macOS Keychain integration
-
-### Community
-- **[[Community Showcase]]** — Projects, integrations, and write-ups from the Jamf community
 
 ### Reference
 - **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, structured JSON errors, retry logic

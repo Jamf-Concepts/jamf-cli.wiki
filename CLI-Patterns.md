@@ -302,6 +302,36 @@ jamf-cli pro buildings patch 42 --set streetAddress2=null
 
 Shell completion for `--set` is baked in — tab-complete to see the available dot-notation field paths for each resource.
 
+## File-Based Fields (v1.11.0+)
+
+For resources that carry a file payload in a single body field (scripts, config profiles, VPP tokens, DEP tokens, AppConfig), the CLI exposes dedicated file flags on `create`, `update`, `apply`, and the relevant upload operations. You always supply normal resource metadata (name, category, scope) in the JSON or XML body — the file flag just populates one specific field, with encoding, companion fields, and name fallback handled for you.
+
+| Flag | Resources |
+|------|-----------|
+| `--script-file` | `scripts`, `computer-extension-attributes` (SCRIPT inputType) |
+| `--token-file` | `vpp-locations`, `device-enrollment-instances` |
+| `--mobileconfig-file` | `classic-macos-config-profiles`, `classic-mobile-config-profiles` |
+| `--appconfig-file` | `classic-mac-apps`, `classic-mobile-apps` |
+
+```bash
+# Metadata + payload together — both flag-driven
+echo '{"name":"Deploy Agent","priority":"BEFORE"}' \
+  | jamf-cli pro scripts apply --script-file /path/to/deploy.sh --yes
+
+# AppConfig update leaves scope, category, and all other app fields untouched
+jamf-cli pro classic-mac-apps apply \
+  --name "Slack" \
+  --appconfig-file /path/to/slack-appconfig.plist \
+  --yes
+
+# DEP tokens: endpoint body rejects "name", so rename via a follow-up PUT
+jamf-cli pro device-enrollment-instances upload-token \
+  --token-file /path/to/server_token.p7m \
+  --rename "ACME Production"
+```
+
+See [[Jamf Pro Commands#File Uploads]] for the full reference, including the separate `upload` subcommands used by `packages`, `icons`, `inventory-preloads`, and other resources that have a dedicated upload endpoint.
+
 ## Dry-Run Mode
 
 Use `--dry-run` / `-n` to preview what a mutating command would do without executing it. Read operations (`list`, `get`) pass through normally; write operations (`create`, `update`, `delete`) are intercepted.
