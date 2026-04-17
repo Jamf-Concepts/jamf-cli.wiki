@@ -67,6 +67,20 @@ jamf-cli pro blueprints components list
 jamf-cli pro blueprints components scaffold passcode-settings
 jamf-cli pro blueprints components scaffold software-update-settings
 jamf-cli pro blueprints components scaffold com.jamf.ddm.safari-settings
+
+# Convert a local .mobileconfig to a configuration-profile component
+jamf-cli pro blueprints components configuration-profile --from-file profile.mobileconfig
+
+# Download and convert a profile from Jamf Pro by name
+jamf-cli pro blueprints components configuration-profile --name "Firewall Settings"
+jamf-cli pro blueprints components configuration-profile --name "Managed Restrictions" --type mobile
+
+# Strip Apple-default keys before converting (fetches schemas from GitHub)
+jamf-cli pro blueprints components configuration-profile --from-file profile.mobileconfig --strip-defaults
+
+# Convert a raw preference-domain plist (no Apple payload metadata)
+jamf-cli pro blueprints components configuration-profile-plist \
+  --from-file com.apple.dock.plist --payload-type com.apple.dock
 ```
 
 ## Compliance Benchmarks
