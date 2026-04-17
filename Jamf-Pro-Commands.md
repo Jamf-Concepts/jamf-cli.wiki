@@ -82,9 +82,9 @@ jamf-cli pro mobile-devices get 7 --section SECURITY --section NETWORK
 ```bash
 jamf-cli pro scripts list -o table                 # List scripts
 jamf-cli pro scripts get 15 -o json                # Get a script by ID
-jamf-cli pro scripts create --scaffold > s.json    # Generate template, edit, then create
-cat s.json | jamf-cli pro scripts create
-jamf-cli pro scripts delete 15 --yes               # Delete a script
+jamf-cli pro scripts apply --scaffold > s.json     # Generate template, edit, then apply
+cat s.json | jamf-cli pro scripts apply --yes
+jamf-cli pro scripts delete --name "Deploy Agent" --yes  # Delete by name
 ```
 
 ## Buildings (`bld`), Categories (`cat`), Departments (`dept`)
@@ -92,13 +92,15 @@ jamf-cli pro scripts delete 15 --yes               # Delete a script
 ```bash
 jamf-cli pro buildings list -o table                 # List buildings
 jamf-cli pro buildings get --name "HQ" -o yaml       # Get a building by name
-jamf-cli pro categories list --field name              # Category names only
-jamf-cli pro departments create --scaffold > d.json   # Scaffold a new department
-cat d.json | jamf-cli pro departments create
+jamf-cli pro categories list --field name            # Category names only
 
 # Apply (upsert) — create or replace by name
 echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
 echo '{"name":"Security","priority":1}' | jamf-cli pro categories apply --yes
+
+# Scaffold → edit → apply
+jamf-cli pro departments apply --scaffold > d.json
+cat d.json | jamf-cli pro departments apply --yes
 
 # Delete by name
 jamf-cli pro buildings delete --name "Old Office" --yes
@@ -707,48 +709,38 @@ Most file-carrying resources use a dedicated **file flag** on `create`, `update`
 |----------|------|-----------------|
 | `scripts` | `--script-file` | `scriptContents` |
 | `computer-extension-attributes` | `--script-file` | `scriptContents` (only for `SCRIPT` inputType) |
-| `vpp-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON) |
-| `device-enrollment-instances` | `--token-file` | `encodedToken` + auto-fills `tokenFileName` |
+| `vpp-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON). Also works on `patch`. |
+| `device-enrollment-instances` | `--token-file` | `encodedToken` + auto-fills `tokenFileName`. Use `apply --name <name> --token-file <path>` to create or rotate a DEP token in one step — `apply` composes the token upload and the metadata PUT for you. |
 | `classic-macos-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
 | `classic-mobile-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
 | `classic-mac-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
 | `classic-mobile-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
 
-```bash
-# Create a script from a file (body optional — filename used as name if not supplied)
-jamf-cli pro scripts create --script-file /path/to/deploy.sh
-echo '{"name":"Deploy Agent","priority":"BEFORE"}' \
-  | jamf-cli pro scripts create --script-file /path/to/deploy.sh
+Prefer `apply` for file-field workflows — it creates or replaces by name in a single call, so you don't have to branch on whether the resource already exists.
 
-# Apply (upsert) a script by name
+```bash
+# Apply (upsert) a script by name — create or replace
 echo '{"name":"Deploy Agent"}' \
   | jamf-cli pro scripts apply --script-file /path/to/deploy.sh --yes
 
-# Update a script by ID or name
-jamf-cli pro scripts update --name "Deploy Agent" --script-file /path/to/deploy.sh
+# Extension attribute populated from a script file (SCRIPT inputType).
+# --scaffold prints the JSON template for the rest of the body.
+jamf-cli pro computer-extension-attributes apply --scaffold
 
-# Extension attribute populated from a script file (SCRIPT inputType)
-jamf-cli pro computer-extension-attributes create \
-  --script-file /path/to/ea.sh \
-  --scaffold  # print the JSON template for the rest of the body
+# Apply (upsert) a VPP location by name
+jamf-cli pro vpp-locations apply --name "ACME Engineering" \
+  --token-file /path/to/acme.vpptoken --yes
 
-# Create a VPP location with a token file
-jamf-cli pro vpp-locations create \
-  --token-file /path/to/acme.vpptoken \
-  --name "ACME Engineering"
+# Patch a VPP location's token (merge-patch — other fields untouched)
+jamf-cli pro vpp-locations patch --name "ACME Engineering" \
+  --token-file /path/to/acme.vpptoken
 
-# Upload a DEP server token — body cannot carry a name, so use --rename
-jamf-cli pro device-enrollment-instances upload-token \
-  --token-file /path/to/server_token.p7m \
-  --rename "ACME Production"
+# Create or rotate a DEP server token
+jamf-cli pro device-enrollment-instances apply --name "ACME Production" \
+  --token-file /path/to/server_token.p7m --yes
 
-# Upload a replacement DEP token for an existing instance (by ID)
-jamf-cli pro device-enrollment-instances upload-token-by-id 20 \
-  --token-file /path/to/server_token.p7m \
-  --rename "ACME Production"
-
-# Apply (upsert) a macOS configuration profile from a .mobileconfig file
-# On replace, the existing PayloadUUID is preserved so the profile renews cleanly
+# Apply (upsert) a macOS configuration profile from a .mobileconfig file.
+# On replace, the existing PayloadUUID is preserved so the profile renews cleanly.
 cat > profile-meta.xml <<EOF
 <os_x_configuration_profile>
   <general>
@@ -762,10 +754,6 @@ jamf-cli pro classic-macos-config-profiles apply \
   --mobileconfig-file /path/to/wifi.mobileconfig \
   --yes
 
-# Or create directly (name falls back to filename without extension)
-jamf-cli pro classic-macos-config-profiles create \
-  --mobileconfig-file /path/to/wifi.mobileconfig
-
 # Update AppConfig for an existing Mac App by name — scope, category, and
 # every other attribute are preserved (fetch-merge-put)
 jamf-cli pro classic-mac-apps apply \
@@ -774,7 +762,7 @@ jamf-cli pro classic-mac-apps apply \
   --yes
 ```
 
-The DEP `upload-token` endpoint rejects a `name` field in the request body, so use `--rename` to apply a display name via a follow-up PUT to `/v1/device-enrollments/{id}`. The final GET of the renamed record is what you see on stdout.
+If you need finer control, `create` and `update` are still generated for each of these resources. `patch` is useful when you want to change one field without re-submitting the whole body (e.g. rotating a VPP token without re-sending the location name, country code, etc.). The legacy `upload-token` / `upload-token-by-id` DEP subcommands and the `--rename` flag were removed in v1.12.0.
 
 ### Upload subcommands (attachments and binary files)
 

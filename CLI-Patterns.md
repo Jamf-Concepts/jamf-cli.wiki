@@ -123,6 +123,8 @@ Read-only fields (like `id`) are automatically excluded. Fields with example val
 
 Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly. Singleton resources do not have `apply` — there is only ever one instance, so upsert by name makes no sense.
 
+`apply` is also generated for resources that only expose `create` + `patch` (no full `update` / PUT). In that case the replace branch issues `PATCH` with `application/merge-patch+json` instead of `PUT`, so an idempotent upsert still works — field omissions just leave those fields unchanged instead of clearing them. Added in v1.12.0 for `vpp-locations`, `computers-inventory`, `adcs-settings`, `digi-cert-settings`, `mobile-device-groups-static-groups`, `patch-software-title-configurations`, `team-viewer-remote-administrations`, and `venafis`.
+
 Modern API `apply` (and `create`/`update`) commands accept both **JSON and YAML** input — the CLI tries JSON first, then falls back to YAML parsing.
 
 ```bash
@@ -324,11 +326,15 @@ jamf-cli pro classic-mac-apps apply \
   --appconfig-file /path/to/slack-appconfig.plist \
   --yes
 
-# DEP tokens: endpoint body rejects "name", so rename via a follow-up PUT
-jamf-cli pro device-enrollment-instances upload-token \
-  --token-file /path/to/server_token.p7m \
-  --rename "ACME Production"
+# DEP token: apply handles both the initial upload and token rotation
+jamf-cli pro device-enrollment-instances apply \
+  --name "ACME Production" \
+  --token-file /path/to/server_token.p7m --yes
 ```
+
+> **Changed in v1.12.0:** `device-enrollment-instances` now has the standard `apply` subcommand (plus `create` / `update`) that composes the token-upload endpoints internally — use `apply` to create or rotate DEP tokens. The old `upload-token` / `upload-token-by-id` subcommands and the `--rename` flag are gone.
+>
+> **Fixed in v1.11.1:** `patch` now honours file-field flags (`--token-file`, `--script-file`, etc.). Previously the flags were registered but the payload was silently dropped, so the gateway rejected the request with `415 Unsupported Media Type`. In practice only `vpp-locations patch` was affected, but the fix covers any future resource combining `FileFields` with a PATCH endpoint.
 
 See [[Jamf Pro Commands#File Uploads]] for the full reference, including the separate `upload` subcommands used by `packages`, `icons`, `inventory-preloads`, and other resources that have a dedicated upload endpoint.
 

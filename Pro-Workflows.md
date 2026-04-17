@@ -258,8 +258,8 @@ done
 # Or delete by name — no ID lookup needed
 jamf-cli pro scripts delete --name "Old Script" --yes
 
-# Scaffold a building JSON template, edit it, then create
-jamf-cli pro buildings create --scaffold > building.json
+# Scaffold a building JSON template, edit it, then apply
+jamf-cli pro buildings apply --scaffold > building.json
 # ... edit building.json ...
 cat building.json | jamf-cli pro buildings apply --yes
 

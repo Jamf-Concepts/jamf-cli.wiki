@@ -192,6 +192,8 @@ The Protect SDK manages token lifecycle internally — tokens are obtained, cach
 
 ## Profile Management
 
+> **Changed in v1.12.0:** `config show`, `config list`, and `config validate` now honour the global `-o` flag. All four structured formats (`table`, `json`, `yaml`, `csv`) are supported, making config state scriptable.
+
 ### List profiles
 
 ```bash
@@ -204,6 +206,16 @@ jamf-cli config list
 ```
 
 The `*` marks the active profile.
+
+Pipe profile rows into other tools via `-o`:
+
+```bash
+# JSON for scripts
+jamf-cli config list -o json
+
+# CSV for spreadsheets
+jamf-cli config list -o csv
+```
 
 ### List with health status
 
@@ -228,7 +240,12 @@ Health checks probe `/healthCheck.html` concurrently for all profiles. Status in
 jamf-cli config show
 ```
 
-Secret references (e.g., `keychain:jamf-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
+Output is a structured record: `config-file`, `default-profile`, `default-output`, and a `profiles[]` array. Secret references (e.g., `keychain:jamf-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
+
+```bash
+jamf-cli config show -o yaml        # human-readable YAML
+jamf-cli config show -o json | jq .  # pipe into jq
+```
 
 ### Print config file path
 
@@ -255,7 +272,13 @@ Automatically cleans up any associated keychain items (see [[Secrets & Keychain]
 ```bash
 jamf-cli config validate              # structure + secret resolution
 jamf-cli config validate --connectivity  # also test server reachability
+
+# Structured output: rows of { scope, name, status, message }
+jamf-cli config validate -o json
+jamf-cli config validate -o table
 ```
+
+`validate` returns exit code 0 when every check passes and non-zero on the first failure. The structured output makes it easy to wire into CI — e.g. fail a pipeline if any row has `status: error`.
 
 ## Active Profile Resolution
 
