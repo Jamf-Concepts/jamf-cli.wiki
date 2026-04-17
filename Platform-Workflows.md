@@ -67,12 +67,6 @@ jamf-cli pro blueprints components list
 jamf-cli pro blueprints components scaffold passcode-settings
 jamf-cli pro blueprints components scaffold software-update-settings
 jamf-cli pro blueprints components scaffold com.jamf.ddm.safari-settings
-
-# Convert a mobileconfig to a configuration-profile component for manual assembly
-jamf-cli pro blueprints components configuration-profile --from-file profile.mobileconfig
-
-# Download and convert a profile from Jamf Pro by name
-jamf-cli pro blueprints components configuration-profile --name "Firewall Settings"
 ```
 
 ## Compliance Benchmarks
