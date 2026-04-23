@@ -156,6 +156,66 @@ jamf-cli pro classic-mobile-config-profiles list      # Mobile config profiles
 jamf-cli pro classic-macos-config-profiles get 22     # Get by ID
 ```
 
+### Deploying from a .mobileconfig file
+
+Use `--mobileconfig-file` to inject a `.mobileconfig` file into the profile payload on `create`, `update`, or `apply`:
+
+```bash
+# Apply (upsert) a macOS config profile — create or replace by name
+cat > profile-meta.xml <<EOF
+<os_x_configuration_profile>
+  <general>
+    <name>Wi-Fi Settings</name>
+    <category><name>Network</name></category>
+  </general>
+</os_x_configuration_profile>
+EOF
+jamf-cli pro classic-macos-config-profiles apply \
+  --from-file profile-meta.xml \
+  --mobileconfig-file /path/to/wifi.mobileconfig \
+  --yes
+```
+
+> **Note:** On `update` and `apply` (replace), `<redeploy_on_update>All</redeploy_on_update>` is automatically injected so devices receive the updated profile without a re-enrol. The existing `PayloadUUID` and `PayloadIdentifier` are also preserved so the profile renews cleanly on device.
+
+### Deploying from a preference plist (custom payload)
+
+`--custom-payload-file` wraps a preference plist (XML or binary) into a `com.apple.ManagedClient.preferences` payload and injects it as the profile's mobileconfig payload. The preference domain is inferred from the filename by default.
+
+This flag is available on `create`, `update`, and `apply`. It is mutually exclusive with `--mobileconfig-file`.
+
+```bash
+# Create a profile from a plist — name defaults to the plist filename (without extension)
+jamf-cli pro classic-macos-config-profiles create \
+  --custom-payload-file /path/to/com.example.app.plist
+
+# Override the profile name
+jamf-cli pro classic-macos-config-profiles apply \
+  --custom-payload-file /path/to/com.example.app.plist \
+  --name "Example App Settings" \
+  --yes
+
+# Override the preference domain (useful when the filename doesn't match the bundle ID)
+jamf-cli pro classic-macos-config-profiles apply \
+  --custom-payload-file /path/to/settings.plist \
+  --custom-payload-domain com.example.app \
+  --name "Example App Settings" \
+  --yes
+
+# Bundle multiple plists into a single profile (domain inferred per file)
+jamf-cli pro classic-macos-config-profiles apply \
+  --custom-payload-file /path/to/com.example.app.plist \
+  --custom-payload-file /path/to/com.example.other.plist \
+  --name "Multi-domain Settings" \
+  --yes
+```
+
+| Flag | Description |
+|------|-------------|
+| `--custom-payload-file` | Path to a preference plist (XML or binary). Repeatable. Mutually exclusive with `--mobileconfig-file`. |
+| `--custom-payload-domain` | Preference domain override. Only valid with exactly one `--custom-payload-file`; inferred from filename when omitted. |
+| `--name` | Profile name override. Useful when the plist filename is not a meaningful profile name. |
+
 ## Packages (Classic API)
 
 ```bash
@@ -711,7 +771,7 @@ Most file-carrying resources use a dedicated **file flag** on `create`, `update`
 | `computer-extension-attributes` | `--script-file` | `scriptContents` (only for `SCRIPT` inputType) |
 | `vpp-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON). Also works on `patch`. |
 | `device-enrollment-instances` | `--token-file` | `encodedToken` + auto-fills `tokenFileName`. Use `apply --name <name> --token-file <path>` to create or rotate a DEP token in one step — `apply` composes the token upload and the metadata PUT for you. |
-| `classic-macos-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
+| `classic-macos-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update). Alternatively, use `--custom-payload-file` to build the payload from a preference plist — see [Configuration Profiles](#configuration-profiles-classic-api). |
 | `classic-mobile-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
 | `classic-mac-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
 | `classic-mobile-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
@@ -777,6 +837,9 @@ jamf-cli pro packages upload --file /path/to/app.pkg --name "My App 1.2"
 
 # Upload to a specific category
 jamf-cli pro packages upload --file /path/to/app.pkg --category-id 5
+
+# Set installation priority (1–20; default: 10)
+jamf-cli pro packages upload --file /path/to/app.pkg --priority 1
 
 # Replace existing package with the same name (skip confirmation)
 jamf-cli pro packages upload --file /path/to/app.pkg --yes
