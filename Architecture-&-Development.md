@@ -65,7 +65,7 @@ The `Client` wraps `http.Client` with:
 - **Authentication** — Injects `Authorization: Bearer <token>` using the active auth provider
 - **Retry logic** — 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` header for 429 responses.
 - **Error mapping** — HTTP 401→exit 3, 403→exit 5, 404→exit 4, 429→exit 6
-- **Verbose logging** — `-->` / `<--` lines on **stderr** when `--verbose` is set
+- **Verbose logging** — `-->` / `<--` lines on **stderr** when `--verbose` is set. Count flag: `-v` request/response lines, `-vv` adds headers, `-vvv` adds bodies (v1.14.0+)
 - **Path normalization** — Prepends `/api` to OpenAPI paths that don't have it
 
 ### Client Middleware Chain (`root.go`)
@@ -387,9 +387,17 @@ make verify-generated
 
 # Sync specs from jamf/jss repo (see docs/sync-specs.md for full process)
 make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server
+
+# OR sync from a consolidated /api/schema/ monolith (v1.14.0+)
+make sync-spec JAMF_MONOLITH_SPEC=./monolith.json
 ```
 
-Specs are sourced from the `jamf/jss` repository. They are scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`. The current spec version is tracked in `specs/VERSION`.
+Two sync pipelines:
+
+- **Per-resource specs** (`make sync-specs`) — sourced from the `jamf/jss` repository, scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`.
+- **Monolith splitter** (`make sync-spec`, v1.14.0+) — accepts a single consolidated OpenAPI document (the `/api/schema/` endpoint on any Jamf Pro instance, or any local/URL-hosted bundle) and routes each path into the `specs/*.yaml` file that currently owns it. Components are classified as **exclusive** (inlined into owning file) or **shared** (emitted to `specs/_MonolithLibrary.yaml` and referenced via external `$ref`). Knobs live in `generator/monolith/overrides.go`: `TagFilenameOverrides` (tag → filename), `DroppedTags` (legacy/preview tags to strip), `PreservedSpecs` (files sourced outside the public monolith, left untouched).
+
+The current spec version is tracked in `specs/VERSION`.
 
 ### Classic API generator
 
@@ -423,7 +431,8 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 | `make fmt` | Format code with `go fmt` and `gofumpt` |
 | `make generate` | Generate CLI commands from OpenAPI specs + Classic manifest (includes `go fmt`) |
 | `make verify-generated` | Regenerate from scratch and verify no diff — same check CI runs |
-| `make sync-specs` | Sync specs from Jamf Pro Server and regenerate |
+| `make sync-specs` | Sync per-resource specs from `jamf/jss` checkout and regenerate |
+| `make sync-spec` | Split a consolidated `/api/schema/` monolith into `specs/` and regenerate (v1.14.0+) |
 | `make site` | Build binary, generate `commands.json`, and serve the GitHub Pages site locally at `:8080` |
 | `make release` | Release with goreleaser |
 | `make release-snapshot` | Test release build (no publish) |
@@ -447,9 +456,23 @@ The client's path normalization skips the `/api` prefix for paths starting with 
 
 ### Syncing specs for a new Jamf Pro version
 
+Two pipelines — pick whichever source is available.
+
+**A. Monorepo checkout (per-resource specs):**
+
 1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server`
 2. Review: `git diff --stat -- internal/commands/pro/generated/`
 3. Run: `make test`
+
+**B. Consolidated `/api/schema/` monolith (v1.14.0+):**
+
+1. Fetch the monolith (needs auth):
+   `curl -H "Authorization: Bearer $JAMF_TOKEN" https://<instance>/api/schema/ -o monolith.json`
+2. `make sync-spec JAMF_MONOLITH_SPEC=./monolith.json`
+3. Review: `git diff --stat -- specs/ internal/commands/pro/generated/`
+4. Run: `make test`
+
+After either ingest, any **new tag** will surface as a new resource command and trip `TestApplyProGroups_AllCommandsGrouped` — wire the command into the correct `proGroupMap` entry in `internal/commands/groups.go`.
 
 ### Adding a new Jamf Pro hand-written command
 

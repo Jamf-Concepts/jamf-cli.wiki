@@ -304,7 +304,7 @@ These flags are available on every command.
 | `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
 | `--out-file` | | Write output to file instead of stdout |
 | `--quiet` | `-q` | Suppress non-error output |
-| `--verbose` | `-v` | Show debug info (`-->` request, `<--` response lines) |
+| `--verbose` | `-v` | Show HTTP requests/responses (`-vv` adds headers, `-vvv` adds bodies) |
 | `--no-input` | | Never prompt; fail if input required |
 | `--no-color` | | Disable colored output |
 | `--dry-run` | `-n` | Preview changes without executing |

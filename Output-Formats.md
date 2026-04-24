@@ -201,11 +201,17 @@ During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇�
 
 ## Verbose Mode
 
-Use `--verbose` / `-v` to see HTTP request/response details on **stderr**:
+Verbose is a **count flag** — repeat to add detail. Three levels (added in v1.14.0):
+
+| Flag | Shows |
+|------|-------|
+| `-v` | Request/response lines (`-->` / `<--`) |
+| `-vv` | `-v` + request and response headers |
+| `-vvv` | `-vv` + request and response bodies |
 
 ```
 --> GET https://jamf.company.com/api/preview/computers
 <-- 200 200 OK
 ```
 
-> **Note:** Verbose output (`-->` / `<--` lines) goes to stderr so it does not interfere with machine-parseable stdout output.
+> **Note:** Verbose output goes to **stderr** so it does not interfere with machine-parseable stdout. Use `-vvv` sparingly — bodies may contain sensitive data and are not redacted.
