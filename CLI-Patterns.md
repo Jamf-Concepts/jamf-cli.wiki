@@ -362,6 +362,48 @@ Commands that modify or remove resources require confirmation by default. The `-
 |------|-------------|
 | `--yes` | Skip confirmation prompts for destructive operations |
 
+### Bulk delete (`--from-file` and `--group`)
+
+All generated `delete` commands support bulk mode via two mutually exclusive flags:
+
+| Flag | Description |
+|------|-------------|
+| `--from-file` | Path to a file listing IDs, names, or alternate identifiers to delete (one per line; blank lines and `#` comments ignored) |
+| `--group` | Delete all members of a computer or mobile device group (available on `computers-inventory` and `mobile-devices`) |
+
+Both flags support all standard lookup identifiers — numeric IDs, names, serial numbers, UDIDs, and MAC addresses. Non-numeric entries are resolved via the resource's normal name-lookup path; entries not found are reported as errors.
+
+`--dry-run` previews what would be deleted without executing. In `--no-input` mode, `--yes` is required or the command fails.
+
+```bash
+# Delete computers from a file of serial numbers (one per line)
+jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+
+# Delete scripts by name from a file
+jamf-cli pro scripts delete --from-file old-scripts.txt --yes
+
+# Preview without deleting
+jamf-cli pro buildings delete --from-file buildings.txt --dry-run
+
+# Delete all members of a computer group (computers-inventory only)
+jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+
+# Delete all members of a mobile device group
+jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
+```
+
+File format — IDs, names, and alternate identifiers are all accepted:
+
+```text
+# Computers to decommission
+C02X1234
+C02Y5678
+42
+Neil's MacBook
+```
+
+`--from-file` and `--group` are mutually exclusive, and both are mutually exclusive with `--name`, `--serial`, and `--udid`.
+
 ### Destructive cooldown
 
 A configurable delay is enforced between consecutive destructive operations on the same profile. This protects against runaway loops — if a script accidentally deletes resources in a tight loop, the cooldown provides a window to interrupt.

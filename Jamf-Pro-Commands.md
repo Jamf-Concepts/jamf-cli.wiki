@@ -256,6 +256,33 @@ jamf-cli pro classic-patch-reports list
 jamf-cli pro classic-patch-reports get 3
 ```
 
+## App Installers
+
+`app-installer-deployments` and `app-installer-titles` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, and retry operations.
+
+```bash
+# List all App Installer deployments
+jamf-cli pro app-installer-deployments list
+
+# Get a deployment by name
+jamf-cli pro app-installer-deployments get --name "Slack"
+
+# Create or replace a deployment
+jamf-cli pro app-installer-deployments apply --from-file slack-deployment.json --yes
+
+# List computers in a deployment (by name or ID)
+jamf-cli pro app-installer-deployments computers --name "Slack"
+
+# Get installation summary for a deployment
+jamf-cli pro app-installer-deployments installation-summary --name "Slack"
+
+# Retry all failed installations for a deployment
+jamf-cli pro app-installer-deployments installation-retry --name "Slack" --yes
+
+# List available App Installer titles
+jamf-cli pro app-installer-titles list
+```
+
 ## Scope Management
 
 Classic API resources that support scope have a `scope` subcommand with `get`, `add`, and `remove` operations. This lets you view and modify scope without touching XML directly.
@@ -680,6 +707,41 @@ Output shows `added`, `removed`, and `modified` resources. Modified entries incl
 | `--source` | Source: config profile name or backup directory path (required) |
 | `--target` | Target: config profile name or backup directory path (required) |
 | `--resources` | Comma-separated resource filter (e.g., `policies,scripts`) |
+
+## Bulk Delete
+
+All generated `delete` commands support bulk mode via `--from-file` (a file of IDs, names, or alternate identifiers) or `--group` (computers-inventory and mobile-devices only).
+
+```bash
+# Delete computers from a file of serial numbers
+jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+
+# Delete all members of a computer group
+jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+
+# Delete all members of a mobile device group
+jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
+
+# Delete scripts by name from a file
+jamf-cli pro scripts delete --from-file old-scripts.txt --yes
+
+# Preview without executing
+jamf-cli pro buildings delete --from-file buildings.txt --dry-run
+```
+
+File format — IDs, names, and alternate identifiers are all accepted:
+
+```text
+# decommissioned.txt
+C02X1234
+C02Y5678
+42
+Neil's MacBook
+```
+
+For the full flag reference, see [[CLI Patterns#Bulk delete (--from-file and --group)]].
+
+> **Note:** `mobile-devices delete` uses the Classic API under the hood — the modern mobile devices API has no DELETE operation.
 
 ## Bulk Operations
 

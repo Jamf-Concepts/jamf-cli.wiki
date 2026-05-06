@@ -218,18 +218,32 @@ Platform commands are always registered (visible in `pro --help`) but check `req
 - Device groups → by name
 - Devices → serial number auto-detection (UUIDs contain hyphens, serials don't)
 
+### Code Generation for Platform Commands
+
+As of v1.15.0, Platform API CRUD and action operations are generated from OpenAPI specs using the same generator pipeline as Jamf Pro commands. Generated files live in `internal/commands/platform/generated/` and are created by `make generate`.
+
+Hand-written files own business logic only: `apply` (upsert), `export`, `import-profile`, `clone`, scope management, and any operation that orchestrates multiple API calls.
+
+```
+specs/platform/          ──► generator/platform/    ──► internal/commands/platform/generated/
+(OpenAPI specs)              template.go                 + registry.go
+```
+
+CI enforces `specs/platform/` and `internal/commands/platform/generated/` stay in sync — run `make sync-platform-specs && make generate` after any spec change.
+
 ### File Structure
 
 | File | Purpose |
 |------|---------|
 | `platform.go` | Platform setup wizard |
-| `pro_blueprints.go` | Blueprints CRUD, deploy/undeploy, report, clone, scope, components (scaffold/get/configuration-profile/plist), import-profile |
-| `pro_compliance_benchmarks.go` | Benchmarks, baselines, rules, stats, device-results, compliance, export, clone |
-| `pro_platform_devices.go` | Platform device inventory, actions (erase, restart, etc.) |
-| `pro_platform_device_groups.go` | Device groups CRUD, member management |
+| `pro_blueprints.go` | Blueprints business logic: apply, export, clone, scope, components, import-profile, report |
+| `pro_compliance_benchmarks.go` | Benchmarks business logic: baselines, rules, stats, device-results, compliance, export, clone |
+| `pro_platform_devices.go` | Platform device business logic: actions (erase, restart, etc.) |
+| `pro_platform_device_groups.go` | Device groups business logic: member management, apply, export |
 | `pro_ddm_reports.go` | DDM declaration status reports |
 | `pro_report_platform.go` | Platform-specific reports (blueprint-status, compliance, DDM) |
 | `pro_platform_helpers.go` | `requirePlatformClient()`, `printScaffold()` |
+| `internal/commands/platform/generated/` | Auto-generated Platform API CRUD + action commands (DO NOT EDIT) |
 | `internal/platform/resolve.go` | Name-to-ID resolver |
 
 ### Shared Helpers

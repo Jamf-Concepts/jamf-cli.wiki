@@ -267,6 +267,38 @@ cat building.json | jamf-cli pro buildings apply --yes
 jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-cli pro buildings apply
 ```
 
+## Bulk Delete from File or Group
+
+All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices).
+
+```bash
+# Build a list of decommissioned computers and delete them all
+jamf-cli pro computers-inventory delete --from-file decommissioned.txt --dry-run
+jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+
+# Delete all members of a computer group
+jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+
+# Delete retired mobile devices by group
+jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
+
+# Bulk delete stale config profiles by name
+jamf-cli pro classic-macos-config-profiles list -o json \
+  | jq -r '.[] | select(.name | test("^LEGACY")) | .name' \
+  > legacy-profiles.txt
+jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.txt --dry-run
+jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.txt --yes
+```
+
+File format accepts IDs, names, serial numbers, UDIDs, or any supported lookup identifier — one per line, `#` comments ignored:
+
+```text
+# decommissioned.txt
+C02X1234
+C02Y5678
+42
+```
+
 ## Device Actions
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
