@@ -299,6 +299,69 @@ C02Y5678
 42
 ```
 
+## Package Distribution Point Sync
+
+Mirror JCDS to a local file-share distribution point using `packages sync`. Runs unattended; SHA3-512 checksums detect remote updates so only changed files are re-downloaded.
+
+```bash
+# One-shot sync (safe — no deletion)
+jamf-cli pro packages sync --dir /Volumes/Packages
+
+# Full mirror: download new/changed files and delete orphans
+jamf-cli pro packages sync --dir /Volumes/Packages --delete
+
+# Preview before committing
+jamf-cli pro packages sync --dir /Volumes/Packages --delete --dry-run \
+  | jq '.summary'
+```
+
+### Scheduled sync via launchd
+
+```xml
+<!-- /Library/LaunchDaemons/com.example.jcds-sync.plist -->
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>            <string>com.example.jcds-sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/jamf-cli</string>
+    <string>pro</string>
+    <string>packages</string>
+    <string>sync</string>
+    <string>--dir</string>    <string>/Volumes/Packages</string>
+    <string>--delete</string>
+    <string>--no-input</string>
+    <string>--no-color</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>JAMF_URL</key>      <string>https://your-instance.jamfcloud.com</string>
+    <key>JAMF_CLIENT_ID</key>     <string>api-client-id</string>
+    <key>JAMF_CLIENT_SECRET</key> <string>api-client-secret</string>
+  </dict>
+  <key>StandardOutPath</key>  <string>/var/log/jcds-sync.log</string>
+  <key>StandardErrorPath</key><string>/var/log/jcds-sync.log</string>
+</dict>
+</plist>
+```
+
+### Alert on failures
+
+```bash
+result=$(jamf-cli pro packages sync --dir /Volumes/Packages --no-input --no-color)
+failed=$(echo "$result" | jq '.summary.failed')
+if [ "$failed" -gt 0 ]; then
+  echo "JCDS sync: $failed file(s) failed" >&2
+  echo "$result" | jq '[.files[] | select(.status == "failed")]' >&2
+  exit 1
+fi
+```
+
 ## Device Actions
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.

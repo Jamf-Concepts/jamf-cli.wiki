@@ -918,6 +918,44 @@ jamf-cli pro self-service-branding-images upload --file /path/to/logo.png
 
 > **Note:** The standalone `pro scripts upload` and `pro classic-*-config-profiles upload` subcommands were removed in v1.11.0. Use the file-based field flags (`--script-file`, `--mobileconfig-file`) on `create`/`update`/`apply` instead — they give you full control over all body fields (category, scope, priority, etc.) rather than the hard-coded upload behaviour.
 
+### Sync packages from cloud storage
+
+`packages sync` mirrors the Jamf Cloud Distribution Service (JCDS) to a local directory. Downloads missing files, re-downloads files whose SHA3-512 checksum has changed, and optionally removes local files no longer on JCDS. Designed for scheduled runs on file-share distribution points.
+
+```bash
+# Sync to /Volumes/Packages (safe — never deletes local files)
+jamf-cli pro packages sync --dir /Volumes/Packages
+
+# Sync and remove local files not present on JCDS
+jamf-cli pro packages sync --dir /Volumes/Packages --delete
+
+# Preview what would change without modifying anything
+jamf-cli pro packages sync --dir /Volumes/Packages --delete --dry-run
+
+# Increase parallel download concurrency (default: 4)
+jamf-cli pro packages sync --dir /Volumes/Packages --concurrency 8
+```
+
+Output is a JSON report with a `summary` and a `files` array:
+
+```bash
+# Show summary counts
+jamf-cli pro packages sync --dir /Volumes/Packages | jq '.summary'
+
+# Show only failed files
+jamf-cli pro packages sync --dir /Volumes/Packages \
+  | jq '[.files[] | select(.status == "failed")]'
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--dir` | _(required)_ | Local directory to sync into |
+| `--delete` | `false` | Delete local files not present on JCDS |
+| `--dry-run` / `-n` | `false` | Preview changes without executing |
+| `--concurrency` | `4` | Number of parallel downloads |
+
+File status values in the report: `downloaded`, `updated`, `skipped`, `deleted`, `failed` (live run); `would-download`, `would-update`, `would-delete` (dry run).
+
 ## Additional MDM Commands
 
 ### Computer settings &amp; admin password
