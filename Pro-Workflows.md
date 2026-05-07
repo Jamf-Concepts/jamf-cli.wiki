@@ -376,6 +376,74 @@ Then reference the profile with `-p` in the launch daemon — no credentials in 
 </plist>
 ```
 
+### Scheduled sync via systemd
+
+Same `file:` secret approach. Run as a dedicated service account rather than root.
+
+```bash
+# Create service account
+sudo useradd -r -s /usr/sbin/nologin jcds-sync
+
+# Store client secret — readable only by the service account
+sudo mkdir -p /etc/jamf-cli
+printf '%s' 'your-client-secret' | sudo tee /etc/jamf-cli/jcds-sync-secret > /dev/null
+sudo chmod 600 /etc/jamf-cli/jcds-sync-secret
+sudo chown jcds-sync:jcds-sync /etc/jamf-cli/jcds-sync-secret
+
+# Create the profile as the service account
+sudo -u jcds-sync jamf-cli config add-profile jcds-sync \
+  --url https://your-instance.jamfcloud.com --auth-method oauth2
+```
+
+Edit `/home/jcds-sync/.config/jamf-cli/config.yaml` and replace the generated `keychain:…` value:
+
+```yaml
+client-secret: "file:/etc/jamf-cli/jcds-sync-secret"
+```
+
+`/etc/systemd/system/jcds-sync.service`:
+
+```ini
+[Unit]
+Description=JCDS package sync
+After=network-online.target
+Wants=network-online.target
+ConditionPathIsMountPoint=/mnt/packages
+
+[Service]
+Type=oneshot
+User=jcds-sync
+ExecStart=jamf-cli -p jcds-sync pro packages sync \
+  --dir /mnt/packages --delete --no-input --no-color
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/jcds-sync.timer`:
+
+```ini
+[Unit]
+Description=Run JCDS sync daily at 02:00
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now jcds-sync.timer
+
+# View logs
+journalctl -u jcds-sync
+```
+
+Notable differences from launchd: `ConditionPathIsMountPoint=` skips the run if the volume isn't mounted (launchd has no equivalent); `Persistent=true` catches up on missed runs if the server was down at 02:00; logs go to journald with no log file to rotate.
+
 ### Alert on failures
 
 ```bash
