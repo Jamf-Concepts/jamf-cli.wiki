@@ -317,6 +317,27 @@ jamf-cli pro packages sync --dir /Volumes/Packages --delete --dry-run \
 
 ### Scheduled sync via launchd
 
+Launch daemons run without a user session, so Keychain is unavailable. Store the client secret in a root-only readable file instead, and reference it with `file:` in the config profile.
+
+```bash
+# 1. Store the client secret in a file only root can read
+sudo mkdir -p /private/etc/jamf-cli
+printf '%s' 'your-client-secret' | sudo tee /private/etc/jamf-cli/jcds-sync-secret > /dev/null
+sudo chmod 600 /private/etc/jamf-cli/jcds-sync-secret
+
+# 2. Create the profile as root (prompts for client ID and secret)
+sudo jamf-cli config add-profile jcds-sync \
+  --url https://your-instance.jamfcloud.com --auth-method oauth2
+```
+
+After setup, edit root's config (`sudo $EDITOR /var/root/.config/jamf-cli/config.yaml`) and replace the generated `keychain:…` secret value with the file reference:
+
+```yaml
+client-secret: "file:/private/etc/jamf-cli/jcds-sync-secret"
+```
+
+Then reference the profile with `-p` in the launch daemon — no credentials in the plist:
+
 ```xml
 <!-- /Library/LaunchDaemons/com.example.jcds-sync.plist -->
 <?xml version="1.0" encoding="UTF-8"?>
@@ -324,28 +345,33 @@ jamf-cli pro packages sync --dir /Volumes/Packages --delete --dry-run \
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key>            <string>com.example.jcds-sync</string>
+  <key>Label</key>
+  <string>com.example.jcds-sync</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/local/bin/jamf-cli</string>
+    <string>-p</string>
+    <string>jcds-sync</string>
     <string>pro</string>
     <string>packages</string>
     <string>sync</string>
-    <string>--dir</string>    <string>/Volumes/Packages</string>
+    <string>--dir</string>
+    <string>/Volumes/Packages</string>
     <string>--delete</string>
     <string>--no-input</string>
     <string>--no-color</string>
   </array>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
-  <key>EnvironmentVariables</key>
   <dict>
-    <key>JAMF_URL</key>      <string>https://your-instance.jamfcloud.com</string>
-    <key>JAMF_CLIENT_ID</key>     <string>api-client-id</string>
-    <key>JAMF_CLIENT_SECRET</key> <string>api-client-secret</string>
+    <key>Hour</key>
+    <integer>2</integer>
+    <key>Minute</key>
+    <integer>0</integer>
   </dict>
-  <key>StandardOutPath</key>  <string>/var/log/jcds-sync.log</string>
-  <key>StandardErrorPath</key><string>/var/log/jcds-sync.log</string>
+  <key>StandardOutPath</key>
+  <string>/var/log/jcds-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/jcds-sync.log</string>
 </dict>
 </plist>
 ```
