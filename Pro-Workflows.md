@@ -380,9 +380,11 @@ Then reference the profile with `-p` in the launch daemon — no credentials in 
 
 Same `file:` secret approach. Run as a dedicated service account rather than root.
 
+Headless servers have no D-Bus keychain daemon, so create the config directly rather than using `config add-profile` (which would try to store credentials in a keychain that doesn't exist).
+
 ```bash
-# Create service account
-sudo useradd -r -s /usr/sbin/nologin jcds-sync
+# Create service account with home directory
+sudo useradd -r -m -s /usr/sbin/nologin jcds-sync
 
 # Store client secret — readable only by the service account
 sudo mkdir -p /etc/jamf-cli
@@ -390,15 +392,19 @@ printf '%s' 'your-client-secret' | sudo tee /etc/jamf-cli/jcds-sync-secret > /de
 sudo chmod 600 /etc/jamf-cli/jcds-sync-secret
 sudo chown jcds-sync:jcds-sync /etc/jamf-cli/jcds-sync-secret
 
-# Create the profile as the service account
-sudo -u jcds-sync jamf-cli config add-profile jcds-sync \
-  --url https://your-instance.jamfcloud.com --auth-method oauth2
-```
-
-Edit `/home/jcds-sync/.config/jamf-cli/config.yaml` and replace the generated `keychain:…` value:
-
-```yaml
-client-secret: "file:/etc/jamf-cli/jcds-sync-secret"
+# Write config directly — client-id is not a secret, client-secret uses file: ref
+sudo -u jcds-sync mkdir -p /home/jcds-sync/.config/jamf-cli
+sudo tee /home/jcds-sync/.config/jamf-cli/config.yaml > /dev/null <<'EOF'
+default-profile: jcds-sync
+profiles:
+  jcds-sync:
+    url: https://your-instance.jamfcloud.com
+    auth-method: oauth2
+    client-id: your-client-id
+    client-secret: "file:/etc/jamf-cli/jcds-sync-secret"
+EOF
+sudo chmod 600 /home/jcds-sync/.config/jamf-cli/config.yaml
+sudo chown jcds-sync:jcds-sync /home/jcds-sync/.config/jamf-cli/config.yaml
 ```
 
 `/etc/systemd/system/jcds-sync.service`:
@@ -413,11 +419,8 @@ ConditionPathIsMountPoint=/mnt/packages
 [Service]
 Type=oneshot
 User=jcds-sync
-ExecStart=jamf-cli -p jcds-sync pro packages sync \
+ExecStart=/usr/local/bin/jamf-cli -p jcds-sync pro packages sync \
   --dir /mnt/packages --delete --no-input --no-color
-
-[Install]
-WantedBy=multi-user.target
 ```
 
 `/etc/systemd/system/jcds-sync.timer`:
