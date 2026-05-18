@@ -11,6 +11,8 @@ If you've built something with jamf-cli and would like it featured here, open an
 | [**JamfCLI-Runner**](#jamfcli-runner) | Graham Pugh | AutoPkg processor that drives jamf-cli from AutoPkg recipes — create, update, and manage Jamf Pro and Jamf Protect objects as part of automated packaging workflows. Supports file-based templates with variable substitution and multi-step recipes with output variable mapping. | [Blog post](https://grahamrpugh.com/2026/04/12/jamf-cli-runner.html), [GitHub](https://github.com/autopkg/grahampugh-recipes/tree/main/JamfCLI-Runner) |
 | [**jamf-reports-community**](#jamf-reports-community) | Tony Young | Configuration-driven reporting tool that generates multi-sheet Excel workbooks from Jamf Pro inventory data. Uses jamf-cli for live API access — fleet overview, security posture, EA coverage, patch compliance, software distribution, and more — with offline snapshot caching for report generation without live auth. | [GitHub](https://github.com/tonyyo11/jamf-reports-community) |
 | [**JamfReport**](#jamfreport) | Marco Devliegere | Bash script that generates a self-contained, single-file HTML snapshot of a Jamf Pro instance — security posture gauges, macOS version distribution, flagged devices, MDM/app failure tables, managed software update plan states, check-in compliance, cleanup analysis, and an optional adoption timeline tracked across runs. | [GitHub](https://github.com/DevliegereM/JamfReport) |
+| [**JamfDash**](#jamfdash) | Marco Devliegere | Native macOS app (Swift) that provides a full GUI dashboard across Jamf Pro, Jamf Protect, and Jamf School. Downloads and manages jamf-cli automatically — no manual CLI setup required. Covers 15+ Pro sections (fleet, security posture, blueprints, compliance, bulk actions), the full Protect surface (events, plans, alerts, telemetry), and School device/user management. | [GitHub](https://github.com/DevliegereM/JamfDash) |
+| [**Command-Line-User-Bridge**](#command-line-user-bridge) | Matt Jerome | SwiftDialog-based interactive launcher that wraps jamf-cli in a point-and-click UI. Presents menus and forms driven by swiftDialog so users can run jamf-cli commands without touching the terminal. | [GitHub](https://github.com/mattdjerome/Command-Line-User-Bridge) |
 
 ## JamfCLI-Runner
 
@@ -71,3 +73,23 @@ Opt-in sections:
 - `--device-compliance [--checkin-days N]` — check-in compliance with a configurable stale threshold
 
 Requires jamf-cli ≥ 1.9.0, `jq`, `bash`, and `sips`. `report-ui.zsh` additionally uses swiftDialog for an interactive wrapper.
+
+## JamfDash
+
+Marco Devliegere's [JamfDash](https://github.com/DevliegereM/JamfDash) is a native macOS app (Swift, macOS 14+) that puts a full GUI in front of jamf-cli. On first launch it downloads and manages the jamf-cli binary automatically, then walks through a product-selection and authentication flow — no manual CLI installation or profile setup needed.
+
+Supported products and sections:
+
+| Product | Sections |
+| ------- | ------- |
+| Jamf Pro | Overview · Security Posture · Fleet & Config · Devices · Mobile Devices · Device Lookup · Reports · Bulk Actions · Org Browser · Extension Attributes · Patch Management · Enrollment · Webhooks · Blueprints · Compliance Benchmarks |
+| Jamf Protect | Overview · Events · Computers · Plans · Alerts · Insights · Audit Logs · Removable Storage · Unified Logging · Action Configs · Telemetry · Prevent Lists · Roles · Users · Groups · API Clients |
+| Jamf School | Overview · Devices · Device Groups · Users · User Groups · Classes · Apps |
+
+Auth options cover local admin credentials (app creates a dedicated API client automatically), manual OAuth2 client credentials (for SSO/no-local-accounts instances), and the Platform API gateway (unlocks Blueprints and Compliance Benchmarks; requires jamf-cli ≥ 1.17). A Demo Mode lets you explore the UI without any credentials.
+
+## Command-Line-User-Bridge
+
+Matt Jerome's [Command-Line-User-Bridge](https://github.com/mattdjerome/Command-Line-User-Bridge) is a bash script that wraps jamf-cli in a swiftDialog-driven UI. It presents menus and forms so users can trigger jamf-cli commands through familiar point-and-click dialogs rather than the terminal — useful for teams that want CLI power without requiring command-line familiarity.
+
+Requires jamf-cli and swiftDialog (auto-installed if missing).
