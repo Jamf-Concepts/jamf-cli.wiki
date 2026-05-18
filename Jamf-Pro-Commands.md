@@ -287,7 +287,7 @@ jamf-cli pro app-installer-titles list
 
 Classic API resources that support scope have a `scope` subcommand with `get`, `add`, and `remove` operations. This lets you view and modify scope without touching XML directly.
 
-Scope is available on: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-restricted-software`, `classic-mac-apps`, `classic-mobile-apps`.
+Scope is available on: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-restricted-software`, `classic-mac-apps`, `classic-mobile-apps`, `classic-ebooks`, `classic-vpp-assignments`, `classic-vpp-invitations`, `classic-user-groups`.
 
 ```bash
 # View the current scope of a policy
@@ -330,16 +330,25 @@ jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion -
 
 Each scope item belongs to a **section** (`target`, `limitation`, or `exclusion`) and is identified by a type flag:
 
-| Flag | Target | Limitation | Exclusion |
-|------|--------|------------|-----------|
-| `--computer-group` | Yes | Yes | Yes |
-| `--mobile-device-group` | Yes | No | Yes |
-| `--building` | Yes | No | Yes |
-| `--department` | Yes | No | Yes |
-| `--network-segment` | No | Yes | Yes |
-| `--user-group` | No | Yes | Yes |
+| Flag | Target | Limitation | Exclusion | Notes |
+|------|--------|------------|-----------|-------|
+| `--computer` | Yes | No | Yes | Individual computer (id, name, or serial/UDID) |
+| `--computer-group` | Yes | No | Yes | |
+| `--mobile-device` | Yes | No | Yes | Individual mobile device (id, name, or UDID) |
+| `--mobile-device-group` | Yes | No | Yes | |
+| `--building` | Yes | No | Yes | |
+| `--department` | Yes | No | Yes | |
+| `--jss-user` | Yes | No | Yes | Individual JSS user (name) |
+| `--jss-user-group` | Yes | No | Yes | JSS user group |
+| `--network-segment` | No | Yes | Yes | |
+| `--user` | No | Yes | Yes | LDAP/directory user (free-text username) |
+| `--user-group` | No | Yes | Yes | LDAP/directory user group |
 
-> **Note:** Restricted software does not support limitations, and its exclusions are limited to `--computer-group`, `--building`, and `--department`.
+> **Note:** `--user-group` targets LDAP/directory groups and is only valid for limitations and exclusions. Use `--jss-user-group` to target a JSS user group in the `target` section.
+
+> **Note:** Restricted software accepts no limitations and only `--computer`, `--computer-group`, `--building`, and `--department` for targets and exclusions.
+
+After every `scope add` or `scope remove`, the CLI re-fetches the resource and verifies the change took effect — surfacing any server silent-drops as a clear error instead of a false-success message.
 
 Operations are idempotent: adding an item that already exists is a no-op, and removing an item that isn't present is a no-op. Both print a message to stderr and return success.
 
@@ -678,6 +687,30 @@ jamf-cli pro backup --output ./jamf-backup --concurrency 5
 | `--include-ids` | false | Retain server-generated IDs in output |
 | `--concurrency` | `3` | Max parallel API requests (ceiling 10) |
 
+### Backup resource filter names
+
+Common filter names for `--resources`:
+
+| Filter | What's backed up |
+|--------|-----------------|
+| `policies` | Classic policies |
+| `profiles` | macOS and iOS config profiles |
+| `scripts` | Scripts |
+| `extension-attributes` | Computer, mobile, and user extension attributes |
+| `smart-groups` | Smart computer and mobile device groups |
+| `static-groups` | Static computer and mobile device groups |
+| `categories` | Categories |
+| `buildings` | Buildings |
+| `departments` | Departments |
+| `mac-apps` | Mac App Store apps (`classic-mac-apps`) |
+| `mobile-apps` | Mobile App Store apps (`classic-mobile-apps`) |
+| `packages` | Classic packages metadata |
+| `inventory-preloads` | Inventory preload records (exported as a single CSV file) |
+| `blueprints` | Platform API blueprints (requires platform auth) |
+| `compliance-benchmarks` | Platform API compliance benchmarks (requires platform auth) |
+
+Run `jamf-cli pro backup --resources inventory-preloads` to export inventory preload data as `inventory-preloads/inventory-preload-all.csv`. Unlike JSON resources, inventory preloads are downloaded as a single CSV from `/v2/inventory-preload/csv`.
+
 ## Diff
 
 `diff` compares configuration objects between two sources. Each source can be a config profile name (live instance) or a local backup directory.
@@ -920,7 +953,7 @@ jamf-cli pro self-service-branding-images upload --file /path/to/logo.png
 
 ### Sync packages from cloud storage
 
-`packages sync` mirrors the Jamf Cloud Distribution Service (JCDS) to a local directory. Downloads missing files, re-downloads files whose SHA3-512 checksum has changed, and optionally removes local files no longer on JCDS. Designed for scheduled runs on file-share distribution points.
+`packages sync` (also available as `jcds sync`) mirrors the Jamf Cloud Distribution Service (JCDS) to a local directory. Downloads missing files, re-downloads files whose SHA3-512 checksum has changed, and optionally removes local files no longer on JCDS. Designed for scheduled runs on file-share distribution points.
 
 ```bash
 # Sync to /Volumes/Packages (safe — never deletes local files)
@@ -955,6 +988,26 @@ jamf-cli pro packages sync --dir /Volumes/Packages \
 | `--concurrency` | `4` | Number of parallel downloads |
 
 File status values in the report: `downloaded`, `updated`, `skipped`, `deleted`, `failed` (live run); `would-download`, `would-update`, `would-delete` (dry run).
+
+### Download a single JCDS file
+
+`jcds download` retrieves a single file from the Jamf Cloud Distribution Service by fetching a pre-signed URL and streaming it to disk.
+
+```bash
+# Download by filename (output path defaults to the filename)
+jamf-cli pro jcds download MyPackage.pkg
+
+# Download to an explicit output path
+jamf-cli pro jcds download MyPackage.pkg --output /tmp/MyPackage.pkg
+
+# Equivalent using --name
+jamf-cli pro jcds download --name MyPackage.pkg
+```
+
+| Flag | Description |
+|------|-------------|
+| `--name` | Name of the file to download (alternative to positional argument) |
+| `--output` / `-O` | Output file path (default: `<fileName>` in the current directory) |
 
 ## Additional MDM Commands
 
@@ -1017,6 +1070,52 @@ cat entry.xml | jamf-cli pro classic-removable-mac-addresses apply --yes
 jamf-cli pro classic-removable-mac-addresses delete --name "Old Dock" --yes
 ```
 
+## eBooks (Classic API)
+
+`classic-ebooks` exposes full CRUD plus scope management for eBook resources.
+
+```bash
+# List all eBooks
+jamf-cli pro classic-ebooks list -o table
+
+# Get an eBook by ID or name
+jamf-cli pro classic-ebooks get 5
+jamf-cli pro classic-ebooks get --name "iPad User Guide"
+
+# Create or replace by name
+cat ebook.xml | jamf-cli pro classic-ebooks apply --yes
+
+# Delete by name
+jamf-cli pro classic-ebooks delete --name "Outdated Guide" --yes
+
+# Scope management
+jamf-cli pro classic-ebooks scope get "iPad User Guide"
+jamf-cli pro classic-ebooks scope add "iPad User Guide" --mobile-device-group "All iPads"
+jamf-cli pro classic-ebooks scope remove "iPad User Guide" --section exclusion --building "London"
+```
+
+## JSS User Groups (Classic API)
+
+`classic-user-groups` manages JSS user groups. These groups are referenced in policy and eBook scope limitations.
+
+```bash
+# List all JSS user groups
+jamf-cli pro classic-user-groups list -o table
+
+# Get a group by ID or name
+jamf-cli pro classic-user-groups get 3
+jamf-cli pro classic-user-groups get --name "Staff"
+
+# Create or replace by name
+cat user-group.xml | jamf-cli pro classic-user-groups apply --yes
+
+# Delete by name
+jamf-cli pro classic-user-groups delete --name "Old Group" --yes
+
+# Scope management
+jamf-cli pro classic-user-groups scope get "Staff"
+```
+
 ## Optimistic Locking (Prestages)
 
 Prestage resources (`computer-prestages`, `mobile-device-prestages`) use optimistic locking via a `versionLock` field in their JSON body. The CLI handles this automatically — when you run `update` or `apply` on a prestage, the CLI fetches the current version lock from the server and injects it into your request before sending. You never need to manage `versionLock` values manually.
@@ -1064,6 +1163,29 @@ For `--auth-method token` (pre-existing bearer token), `expires_at` is omitted s
 |------|-------------|
 | `--refresh` | Force a new token exchange, ignoring any cached token |
 
+## Diagnostic Command
+
+`doctor` diagnoses local config, credentials, and server reachability without requiring auth — which makes it most useful when auth is broken.
+
+```bash
+# Diagnose the active profile
+jamf-cli doctor
+
+# Diagnose a specific profile by name
+jamf-cli doctor my-profile
+
+# Machine-readable output
+jamf-cli doctor -o json
+```
+
+Output sections:
+- **CONFIG** — path to the config file and whether it exists
+- **ACTIVE PROFILE** — name, URL, auth method, and credential references (secrets shown as `abcd••••` fingerprints only). Flags any credential shadowed by an environment variable at runtime.
+- **ENVIRONMENT** — all credential-related env vars and their state
+- **CONNECTIVITY** — unauthenticated HEAD probe of the profile URL with HTTP status and latency
+
+No auth is performed; the connectivity probe is a bare HEAD request to test DNS/TLS reachability.
+
 ## Utility Commands
 
 ```bash
@@ -1073,4 +1195,5 @@ jamf-cli pro setup                         # Bootstrap OAuth2 credentials
 jamf-cli platform setup                    # Configure platform gateway profile
 jamf-cli completion install                # Install shell completions
 jamf-cli version                           # Print version info
+jamf-cli version -v                        # Include spec provenance (which OpenAPI spec each command was generated from)
 ```

@@ -157,6 +157,41 @@ jamf-cli pro buildings list --field id | wc -l
 
 `--field` works with both array responses (`[{"id":1}, ...]`) and single objects (`{"id":1, "name":"HQ"}`). If the field doesn't exist on an object, that object is silently skipped. Non-JSON responses return an error.
 
+## Field Projection
+
+Two flags narrow output beyond `--field` — useful for AI agents, token-efficient pipelines, or extracting a few specific paths from a large response. Both are global flags available on all list and get commands.
+
+### `--compact`
+
+Drops all arrays and nested objects, keeping only top-level scalar fields. Produces a flat, minimal payload.
+
+```bash
+# Only ID, name, and other scalar fields — no nested objects or arrays
+jamf-cli pro computers list --all --compact -o json
+
+# Minimal payload for agent use
+jamf-cli pro computers get --serial C02X1234 --compact -o json
+```
+
+`--compact` is ignored when `--field` is also set — `--field` already reduces to a single value per object.
+
+### `--select`
+
+Projects output to a specific set of dot-path fields. Multiple fields are comma-separated.
+
+```bash
+# ID and name only
+jamf-cli pro computers list --all --select id,general.name -o json
+
+# ID, serial, and OS version
+jamf-cli pro computers list --all --select id,hardware.serialNumber,operatingSystemVersion -o json
+
+# Works on any resource
+jamf-cli pro scripts list --select id,name,categoryId -o json
+```
+
+Dot-path notation follows JSON key nesting (`general.name` → `{"general": {"name": "..."} }`). Fields not present on an object are silently skipped. `--select` is ignored when `--field` is also set.
+
 ## XML
 
 Classic API commands (`classic-*`) return pretty-printed XML by default — the native wire format for these endpoints. You can also request XML explicitly:
@@ -197,6 +232,7 @@ During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇�
 
 - Only appears when stderr is a TTY
 - Is suppressed by `--quiet` or `--verbose`
+- Is suppressed by the `NO_COLOR` environment variable or `--no-color` flag
 - Does not interfere with stdout output
 
 ## Verbose Mode
