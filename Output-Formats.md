@@ -235,6 +235,25 @@ During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇�
 - Is suppressed by the `NO_COLOR` environment variable or `--no-color` flag
 - Does not interfere with stdout output
 
+## Advisory Hints (v1.18.0+)
+
+When a list returns **50 or more** results, the CLI prints a one-line advisory hint to **stderr** suggesting how to narrow the output:
+
+```
+hint: 137 results returned. Narrow with --select=<fields>, --compact, or command-specific filter flags.
+```
+
+The hint is informational only — it goes to stderr and never touches stdout, so it's safe alongside machine-parseable output. It fires for `json`, `csv`, and `yaml` output, and is skipped for `table` (which already shows a row count) and below the 50-result threshold.
+
+Suppress it with the `--no-hints` flag or the `JAMF_CLI_NO_HINTS` environment variable:
+
+```bash
+jamf-cli pro computers list --no-hints
+export JAMF_CLI_NO_HINTS=1        # suppress for the whole session
+```
+
+`--no-hints` is narrower than `--quiet`: it silences only the advisory hint while keeping the spinner and progress output. `--quiet` suppresses the hint too (along with all other non-error output).
+
 ## Verbose Mode
 
 Verbose is a **count flag** — repeat to add detail. Three levels (added in v1.14.0):

@@ -246,6 +246,35 @@ jamf-cli pro classic-account-groups delete 5 --yes
 
 > **Note:** Dedicated `classic-account-users` and `classic-account-groups` subcommands were added in v1.11.0. The combined `classic-accounts list` (which returns both users and groups in one payload) still works for the overview case.
 
+## Groups (Classic API) — v1.18.0+
+
+`classic-computer-groups` and `classic-mobile-device-groups` manage both smart and static groups through the Classic API. Each supports the full CRUD set (`list`, `get`, `create`, `update`, `delete`) plus name-based `apply` (upsert). `get`, `update`, and `delete` accept `--name` in place of a numeric ID.
+
+```bash
+# Computer groups (smart + static)
+jamf-cli pro classic-computer-groups list
+jamf-cli pro classic-computer-groups get --name "All Managed Clients"
+cat group.xml | jamf-cli pro classic-computer-groups apply --yes   # create or replace by name
+jamf-cli pro classic-computer-groups delete --name "Old Group" --yes
+
+# Mobile device groups (smart + static)
+jamf-cli pro classic-mobile-device-groups list
+jamf-cli pro classic-mobile-device-groups get --name "All iPads"
+jamf-cli pro classic-mobile-device-groups apply --from-file ipads.xml --yes
+```
+
+> The Modern API equivalents — `computer-groups-smart-groups` (alias `smart-computer-groups`), `computer-groups-static-groups`, `mobile-device-groups-smart-groups`, and `mobile-device-groups-static-groups` — are also available and return JSON. Use the Classic commands when you need the XML group payload (e.g. smart-group criteria) or are managing groups alongside other Classic resources.
+
+## Advanced Searches (Classic API) — v1.18.0+
+
+`classic-advanced-mobile-device-searches` manages saved advanced mobile device searches via the Classic API, joining the existing `classic-advanced-computer-searches`. Full CRUD plus name-based `apply`, with `--name` lookup on `get`/`update`/`delete`.
+
+```bash
+jamf-cli pro classic-advanced-mobile-device-searches list
+jamf-cli pro classic-advanced-mobile-device-searches get --name "Out of Compliance"
+jamf-cli pro classic-advanced-mobile-device-searches apply --from-file search.xml --yes
+```
+
 ## Patch Reports (Classic API)
 
 ```bash
@@ -332,7 +361,7 @@ Each scope item belongs to a **section** (`target`, `limitation`, or `exclusion`
 
 | Flag | Target | Limitation | Exclusion | Notes |
 |------|--------|------------|-----------|-------|
-| `--computer` | Yes | No | Yes | Individual computer (id, name, or serial/UDID) |
+| `--computer` | Yes | No | Yes | Individual computer (id, name, or UDID) |
 | `--computer-group` | Yes | No | Yes | |
 | `--mobile-device` | Yes | No | Yes | Individual mobile device (id, name, or UDID) |
 | `--mobile-device-group` | Yes | No | Yes | |
@@ -347,6 +376,8 @@ Each scope item belongs to a **section** (`target`, `limitation`, or `exclusion`
 > **Note:** `--user-group` targets LDAP/directory groups and is only valid for limitations and exclusions. Use `--jss-user-group` to target a JSS user group in the `target` section.
 
 > **Note:** Restricted software accepts no limitations and only `--computer`, `--computer-group`, `--building`, and `--department` for targets and exclusions.
+
+> **v1.18.0:** Individual `--computer` and `--mobile-device` values are resolved by format — a 40-character hex string is treated as a UDID, a plain integer as a numeric Jamf Pro ID, and anything else as a device name. (Serial numbers are not resolved by the scope subcommand; use the name, UDID, or numeric ID.)
 
 After every `scope add` or `scope remove`, the CLI re-fetches the resource and verifies the change took effect — surfacing any server silent-drops as a clear error instead of a false-success message.
 
@@ -1195,5 +1226,18 @@ jamf-cli pro setup                         # Bootstrap OAuth2 credentials
 jamf-cli platform setup                    # Configure platform gateway profile
 jamf-cli completion install                # Install shell completions
 jamf-cli version                           # Print version info
-jamf-cli version -v                        # Include spec provenance (which OpenAPI spec each command was generated from)
+jamf-cli version -v                        # Include spec provenance (file + SHA256 for each generated command source)
+jamf-cli version -o json                   # Structured version report
 ```
+
+`version` reports the CLI version, build commit/date, and (v1.18.0+) the **Jamf Pro spec version** the commands were generated against (`specProVersion`, e.g. `11.28.0`). With `-v` it also prints spec provenance — the source file and SHA256 hash for each generated command group (`pro`, `proClassic`, `platform`) — useful for diagnosing why a command 404s against an older instance. Pass `-o json` or `-o yaml` for a structured, machine-readable report.
+
+### Tenant version compatibility check (v1.18.0+)
+
+On the first authenticated command against a profile, the CLI probes the tenant's Jamf Pro version endpoint (`/api/v1/jamf-pro-version`) and compares it against the spec version the binary was built from. If the tenant is running an **older** Jamf Pro than the spec version, it prints a one-line warning to **stderr**:
+
+```
+warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.28.0 — some commands may not be available
+```
+
+The result is cached for 24 hours per profile (`~/.config/jamf-cli/.version-cache.json`), so the probe costs at most one extra request per profile per day. The check is a non-blocking warning — commands still run — and it never affects stdout. Skip it entirely with `--no-version-check` or `JAMF_NO_VERSION_CHECK=1` (useful in CI/CD or against tenants that don't expose the version endpoint).

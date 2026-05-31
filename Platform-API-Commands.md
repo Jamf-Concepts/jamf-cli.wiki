@@ -257,7 +257,13 @@ jamf-cli pro platform-device-groups members "All macOS Devices"
 # Add/remove members from a static group
 jamf-cli pro platform-device-groups add-members "Manual Group" --from-file device-ids.json
 jamf-cli pro platform-device-groups remove-members "Manual Group" --from-file device-ids.json
+
+# Disambiguate by device type when a computer group and a mobile device group share a name (v1.18.0+)
+jamf-cli pro platform-device-groups get "Engineering" --device-type COMPUTER
+jamf-cli pro platform-device-groups get "Engineering" --device-type MOBILE
 ```
+
+> **`--device-type` (v1.18.0+):** A computer group and a mobile device group can have the same name, which makes a bare `--name`/positional lookup ambiguous. Pass `--device-type COMPUTER` or `--device-type MOBILE` to narrow the name lookup. The flag is available on the subcommands that resolve a group by name: `get`, `delete`, `members`, `add-members`, `remove-members`, `patch`, and `patch-members`.
 
 ## DDM Reports (`ddm`)
 

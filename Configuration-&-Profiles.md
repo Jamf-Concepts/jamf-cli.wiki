@@ -302,11 +302,15 @@ These flags are available on every command.
 | `--output` | `-o` | Output format: `table`, `json`, `csv`, `yaml`, `plain`, `xml` (pretty), `raw` (Classic API commands default to `xml`) |
 | `--wide` | `-w` | Show all columns in table output |
 | `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
+| `--compact` | | Drop arrays and nested objects, keep only scalar fields (smaller payloads for agents; ignored when `--field` is set) |
+| `--select` | | Project output to these dot-path fields only, e.g., `--select id,general.name,udid` (ignored when `--field` is set) |
 | `--out-file` | | Write output to file instead of stdout |
 | `--quiet` | `-q` | Suppress non-error output |
 | `--verbose` | `-v` | Show HTTP requests/responses (`-vv` adds headers, `-vvv` adds bodies) |
 | `--no-input` | | Never prompt; fail if input required |
 | `--no-color` | | Disable colored output |
+| `--no-hints` | | Suppress advisory hints (e.g. large-result narrowing tips); keeps spinner and progress output (or `JAMF_CLI_NO_HINTS` env) — v1.18.0+ |
+| `--no-version-check` | | Skip the tenant version compatibility probe (or `JAMF_NO_VERSION_CHECK` env) — v1.18.0+ |
 | `--dry-run` | `-n` | Preview changes without executing |
 
 ### Connection flags
@@ -329,6 +333,8 @@ Credentials are provided via environment variables (see below) or config profile
 |----------|-------------|
 | `JAMF_PROFILE` | Active profile name (overrides `default-profile`) |
 | `JAMF_CLI_ARGS` | Prepend default flags to every invocation (e.g., `--quiet --no-input`). Supports shell quoting for values with spaces (e.g., `--profile "My CI Profile"`). |
+| `JAMF_CLI_NO_HINTS` | Suppress advisory hints while keeping spinner and progress output (equivalent to `--no-hints`) — v1.18.0+ |
+| `JAMF_NO_VERSION_CHECK` | Skip the tenant version compatibility probe (equivalent to `--no-version-check`) — v1.18.0+ |
 | `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 
