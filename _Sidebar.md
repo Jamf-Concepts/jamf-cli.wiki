@@ -5,6 +5,7 @@
   - [[Community Showcase]]
 - **Getting Started**
   - [[Setup Guide]]
+  - [[Claude Code Skills]]
 - **CLI Reference**
   - [[CLI Patterns]]
   - [[Output Formats]]
