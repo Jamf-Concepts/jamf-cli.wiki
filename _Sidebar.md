@@ -6,6 +6,7 @@
 - **Getting Started**
   - [[Setup Guide]]
   - [[Claude Code Skills]]
+  - [[MCP Server]]
 - **CLI Reference**
   - [[CLI Patterns]]
   - [[Output Formats]]

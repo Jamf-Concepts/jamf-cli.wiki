@@ -76,6 +76,8 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 
 ### Getting Started
 - **[[Setup Guide]]** — Installation, interactive setup wizard, shell completion
+- **[[Claude Code Skills]]** — Administer Jamf through natural language with the Claude Code skills plugin
+- **[[MCP Server]]** — Expose the CLI to any MCP client (Claude Desktop, Cursor, custom agents) via `mcp serve`
 
 ### CLI Reference
 - **[[CLI Patterns]]** — Apply, scaffold, pagination, patch, name lookup, dry-run, destructive ops — shared patterns that work across all products
