@@ -287,7 +287,7 @@ jamf-cli pro classic-patch-reports get 3
 
 ## App Installers
 
-`app-installer-deployments` and `app-installer-titles` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, and retry operations.
+`app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, and retry operations.
 
 ```bash
 # List all App Installer deployments
@@ -310,6 +310,12 @@ jamf-cli pro app-installer-deployments installation-retry --name "Slack" --yes
 
 # List available App Installer titles
 jamf-cli pro app-installer-titles list
+
+# Get App Installer global settings (singleton — get/update only; added in v1.19.0)
+jamf-cli pro app-installer-global-settings get
+
+# Update App Installer global settings
+jamf-cli pro app-installer-global-settings update --from-file global-settings.json
 ```
 
 ## Scope Management

@@ -8,7 +8,9 @@ The config file is YAML and lives at an XDG-compliant path (see [[Setup Guide#Co
 # The profile to use when --profile / JAMF_PROFILE is not set
 default-profile: platform
 
-# Default output format when --output is not set (table, json, csv, yaml, plain)
+# Default output format when --output is not set (table, json, csv, yaml, plain).
+# Omit this key to let the format auto-resolve by destination (since v1.19.0):
+# table when stdout is a terminal, json when piped/redirected.
 default-output: table
 
 profiles:

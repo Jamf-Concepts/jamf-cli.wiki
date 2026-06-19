@@ -76,6 +76,8 @@ jamf-cli pro computers list --page-size 50
 jamf-cli pro computers list --page 2 --page-size 25
 ```
 
+> **Since v1.19.0:** auto-pagination is no longer limited to `list` commands. Any paginated GET — report and action endpoints that return the same `{totalCount, results}` collection, such as `patch-report`, patch-policy logs, site objects, VPP location content, and smart-group membership — accepts `--all` / `--limit` and pages through every result instead of capping at the first 100.
+
 ## Field Extraction
 
 The `--field` global flag extracts a single named field from each object in the JSON response, printing one value per line. This replaces common `jq` one-liners for simple field access.

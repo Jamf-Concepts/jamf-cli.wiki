@@ -477,6 +477,29 @@ jamf-cli pro scripts list --field id --no-input
 jamf-cli pro computers list -q -o json
 ```
 
+### Handling partial batch failures (exit 7)
+
+Since v1.19.0, batch commands (`pro bulk *`, `pro backup`, generated `bulk-delete`) return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure. In CI you can either treat 7 as a hard failure or tolerate it:
+
+```bash
+# Fail the job on any partial failure (default — exit 7 is non-zero)
+jamf-cli pro bulk enable-policies --category "Onboarding" --yes -o json
+
+# Best-effort: keep going and exit 0 even if a few items failed
+jamf-cli pro bulk enable-policies --category "Onboarding" --yes \
+  --allow-partial-failure -o json
+
+# Or branch on the code explicitly
+jamf-cli pro backup --output ./backup --no-input -o json
+case $? in
+  0) echo "All objects exported" ;;
+  7) echo "Partial export — some objects failed (see warnings)"; exit 1 ;;
+  *) echo "Backup failed entirely"; exit 1 ;;
+esac
+```
+
+The JSON envelope on a partial failure carries `succeeded` / `failed` counts alongside the standard error fields — see [[Error Handling & Exit Codes]].
+
 ## Script Templates
 
 ### Jamf Pro script template

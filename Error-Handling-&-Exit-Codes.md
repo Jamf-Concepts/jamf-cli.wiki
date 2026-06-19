@@ -11,6 +11,24 @@
 | 4 | `not_found` | Resource not found |
 | 5 | `permission_denied` | Insufficient privileges |
 | 6 | `rate_limited` | Rate limited by server |
+| 7 | `partial_failure` | A batch operation partially succeeded — some items succeeded and some failed |
+
+## Partial Failure (exit 7)
+
+Since v1.19.0, batch operations that touch many objects distinguish a *partial* failure from a *total* one. When some items succeed and some fail, the command returns exit code **7** (`partial_failure`) and reports per-item counts, rather than collapsing to a generic error. A total failure still propagates the underlying error code (e.g. 3, 5).
+
+Commands that emit exit 7:
+
+- `pro bulk` operations (group membership, policy enable/disable, MDM send-command)
+- `pro backup` (some objects export, some fail)
+- generated `bulk-delete` (`--from-file` / `--group`) — now continues past per-item failures, tallies results, then returns 7
+
+Pass `--allow-partial-failure` to downgrade a partial failure to a warning and exit `0` — useful in pipelines where best-effort completion is acceptable:
+
+```bash
+# Best-effort: don't fail the script if a few items error
+jamf-cli pro backup --output ./backup --allow-partial-failure
+```
 
 ## HTTP Status Mapping
 
@@ -31,14 +49,47 @@ When `-o json` is active, errors are emitted as JSON **on stdout** instead of pl
 ```json
 {
   "error": "authentication",
-  "message": "authentication failed (HTTP 401): ...",
-  "exitCode": 3
+  "message": "authentication failed (HTTP 401)",
+  "exitCode": 3,
+  "exitCodeName": "authentication",
+  "hint": "Check your credentials with: jamf-cli config validate"
 }
 ```
 
-The `error` field maps to: `general`, `usage`, `authentication`, `not_found`, `permission_denied`, `rate_limited`.
+Fields:
 
-Non-JSON output formats retain the default behavior (plain text on stderr).
+| Field | Always present | Description |
+|-------|----------------|-------------|
+| `error` | yes | Exit-code name: `general`, `usage`, `authentication`, `not_found`, `permission_denied`, `rate_limited`, `partial_failure` |
+| `message` | yes | Human-readable error text |
+| `exitCode` | yes | Numeric exit code (matches `$?`) |
+| `exitCodeName` | yes | Same value as `error`, included for clarity |
+| `hint` | when available | Actionable remediation suggestion (since v1.19.0) |
+| *(structured details)* | when available | Extra keys flattened into the envelope — e.g. `succeeded` / `failed` counts on a `partial_failure` |
+
+Non-JSON output formats retain the default behavior (plain text on stderr). For human output, the remediation hint is printed as a separate `hint:` line on stderr.
+
+## Usage Errors and Suggestions
+
+Since v1.19.0 the CLI classifies bad invocations as usage errors (exit `2`) and suggests the nearest valid token. An unknown flag adds a separate `hint:` line on stderr:
+
+```
+$ jamf-cli pro computers list --fld id
+unknown flag: --fld
+hint: did you mean --field?
+```
+
+An unknown command or subcommand surfaces cobra's suggestion inline:
+
+```
+$ jamf-cli pro buildings lst
+unknown command "lst" for "jamf-cli pro buildings"
+
+Did you mean this?
+	list
+```
+
+This applies to unknown flags, unknown commands, and unknown subcommands on any command group (a bare group invocation still just prints help). All of these exit `2`, so the exit code and the JSON envelope agree — when `-o json` is active (including the auto-resolved default for piped output) the same failure is emitted as the structured envelope on stdout.
 
 ## HTTP Retry Logic
 

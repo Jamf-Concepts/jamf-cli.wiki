@@ -1,8 +1,25 @@
 # Output Formats
 
-Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`. The global default is `json`. Classic API commands (`classic-*`) default to `xml` when no `-o` flag is set. To default to table output for all commands, add `default-output: table` to your config file.
+Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`.
 
 Available formats: `table`, `json`, `csv`, `yaml`, `plain`, `xml`, `raw`.
+
+## Default Format (TTY-aware)
+
+Since v1.19.0 the default format is **auto-resolved** from where output is going, so interactive use is readable and piped use is machine-parseable without extra flags. Resolution order:
+
+1. An explicit `--output` / `-o` flag always wins.
+2. Otherwise a `default-output` value from the config file.
+3. Otherwise **auto**: `table` when stdout is a terminal, `json` when stdout is piped or redirected.
+
+```bash
+jamf-cli pro computers list                 # terminal -> table
+jamf-cli pro computers list | jq '.[].name' # piped     -> json
+```
+
+To force one format everywhere regardless of TTY, set `default-output` in your config (e.g. `default-output: table`) or pass `-o` explicitly. Classic API commands (`classic-*`) default to `xml` when no `-o` flag is set.
+
+Color is also gated on the terminal: ANSI color is automatically disabled whenever stdout is not a terminal, so it never leaks into a pipe or file.
 
 ## Table
 
@@ -32,6 +49,22 @@ RESULTS (3 total)
  Test Plan        info       ○ false      Verbose Alerts    Full
  Minimal Plan     error      ● true       Standard Alerts   Minimal
 ```
+
+### Detail view for single objects
+
+Since v1.19.0, a single-object response (e.g. a `get`) rendered in table mode is shown as a vertical `FIELD` / `VALUE` layout instead of an unreadable one-row table:
+
+```
+$ jamf-cli pro buildings get 12
+FIELD          VALUE
+─────────────────────────────
+ id            12
+ name          HQ — London
+ streetAddress 1 Finsbury Avenue
+ city          London
+```
+
+Arrays still render as tables even when they contain a single element — the detail view applies only to a single object response.
 
 ### Smart columns
 
@@ -163,17 +196,20 @@ Two flags narrow output beyond `--field` — useful for AI agents, token-efficie
 
 ### `--compact`
 
-Drops all arrays and nested objects, keeping only top-level scalar fields. Produces a flat, minimal payload.
+Keeps only **high-signal scalar fields** and drops rare noise. As of v1.19.0 it is *semantic* rather than a blunt "drop all nested" filter:
+
+- In a list, it keeps an identity/allowlist of leaf fields (`id`, `name`, etc.) plus any scalar present in **≥ 80% of rows** — fields that appear on only a handful of objects are dropped as noise.
+- For a single object, it keeps scalars except a verbose blocklist.
 
 ```bash
-# Only ID, name, and other scalar fields — no nested objects or arrays
+# High-signal scalars only — smaller payload for agents
 jamf-cli pro computers list --all --compact -o json
 
-# Minimal payload for agent use
+# Single object, minus verbose fields
 jamf-cli pro computers get --serial C02X1234 --compact -o json
 ```
 
-`--compact` is ignored when `--field` is also set — `--field` already reduces to a single value per object.
+Need a specific rare field that `--compact` drops? Use `--select` to name it explicitly. `--compact` is ignored when `--field` is also set — `--field` already reduces to a single value per object.
 
 ### `--select`
 

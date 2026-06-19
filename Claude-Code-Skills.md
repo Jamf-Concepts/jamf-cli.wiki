@@ -9,13 +9,14 @@ jamf-cli ships a [Claude Code](https://claude.ai/code) skills plugin that lets y
 
 ## Installing the Skills Plugin
 
-The plugin is published to the [jamf-cli marketplace](https://github.com/Jamf-Concepts/jamf-cli). Install it from within Claude Code:
+The plugin is published as a [Claude Code marketplace](https://github.com/Jamf-Concepts/jamf-cli) plugin. Add the marketplace and install the plugin from within Claude Code:
 
 ```
-/add-plugin https://github.com/Jamf-Concepts/jamf-cli
+/plugin marketplace add Jamf-Concepts/jamf-cli
+/plugin install jamf-cli-skills@jamf-cli
 ```
 
-Select **jamf-cli-skills** from the plugin list. Once installed, the following skills are available:
+Once installed, the following skills are available:
 
 | Skill | Invoke with | What it does |
 |---|---|---|

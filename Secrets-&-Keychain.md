@@ -95,6 +95,14 @@ Profile "prod" removed.
 
 **Validating:** Run `config validate` to verify all secrets resolve correctly before deploying.
 
+### When a keychain write fails
+
+The system credential store can refuse a write — a locked login keychain on macOS surfaces as an opaque code like `exit status 154`. Since v1.19.0, setup and `config add-profile` wrap these failures with OS-specific guidance instead of just the raw code:
+
+- **macOS** — unlock the login keychain: `security unlock-keychain ~/Library/Keychains/login.keychain-db`, then retry.
+- **Linux** — ensure a Secret Service provider (e.g. GNOME Keyring / `gnome-keyring-daemon`) is running and unlocked.
+- **Anywhere** — fall back to a config profile with `env:` or `file:` secret references (see above), which never touch the keychain.
+
 ## One-Off Commands Without a Profile
 
 For quick one-off commands without a saved profile, use environment variables or `--token-file`. See [[CI/CD & Scripting#Authentication in CI]] for the full env var reference and CI pipeline examples.
