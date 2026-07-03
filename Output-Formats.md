@@ -2,7 +2,7 @@
 
 Set the output format with `--output` / `-o` or configure a default in the config file with `default-output`.
 
-Available formats: `table`, `json`, `csv`, `yaml`, `plain`, `xml`, `raw`.
+Available formats: `table`, `json`, `csv`, `yaml`, `plain`, `xml`, `raw`, `ndjson`.
 
 ## Default Format (TTY-aware)
 
@@ -159,6 +159,20 @@ jamf-cli pro computers list -o plain | cut -f1 | while read id; do
   jamf-cli pro computers get "$id" -o json
 done
 ```
+
+## NDJSON (v1.22.0+)
+
+`-o ndjson` prints one compact, newline-terminated JSON object per line — no enclosing `[]`. Unlike `-o json`, a list is never buffered into a single array, so a consumer can process records as they arrive:
+
+```bash
+# Stream computers one JSON object per line
+jamf-cli pro computers list --all -o ndjson
+
+# Pipe straight into jq without waiting for the whole array
+jamf-cli pro computers list --all -o ndjson | jq -c 'select(.isManaged == true)'
+```
+
+A `get` (single object) prints exactly one line. An empty list prints nothing at all — not a `null` line. List commands unwrap the API's `{"results": [...]}` envelope automatically, so `-o ndjson` always emits records, never the wrapper.
 
 ## Output to File
 

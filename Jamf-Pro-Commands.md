@@ -680,6 +680,53 @@ In CI/CD (`--no-input`), `--yes` is always required:
 jamf-cli pro computers flush-commands --serial C02X1234 --no-input --yes
 ```
 
+## Jamf Protect Deployment Tasks
+
+Jamf Protect deployment tasks are the per-computer install/verification records Jamf Pro creates when a Jamf Protect plan (configuration profile) is deployed to devices via the tenant's Cloud Services Connection to Jamf Protect.
+
+```bash
+# Find the deployment UUID for a Protect plan (the "uuid" field)
+jamf-cli pro jamf-protect-plans list
+
+# List raw deployment tasks for that deployment, all statuses
+jamf-cli pro jamf-protect-deployment-tasks tasks <deployment-uuid>
+```
+
+### retry-failed — v1.22.0+
+
+`retry-failed` retries failed install tasks for a deployment, resolving a target device (or the whole deployment) to task IDs for you — the raw generated `retry <deployment-id>` command takes task IDs directly and has no lookup logic of its own.
+
+```bash
+# Retry the failed task for one computer, by serial number
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --serial C02X1234ABCD
+
+# Retry by management ID or UDID
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --management-id 6f2c1e3a-...
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --udid 00008030-001A2D...
+
+# Retry every failed task in the deployment (requires --yes)
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --all-failed --yes
+
+# Retry specific deployment task IDs directly, skipping lookup
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --task-ids 82,83
+
+# Preview without executing
+jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --all-failed --dry-run
+```
+
+| Flag | Description |
+|------|-------------|
+| `--serial` | Target one computer by serial number |
+| `--management-id` | Target one computer by management ID (UUID) |
+| `--udid` | Target one computer by UDID |
+| `--all-failed` | Retry every failed task in the deployment — requires `--yes` |
+| `--task-ids` | Retry specific deployment task IDs directly (advanced; skips lookup) |
+| `--include-succeeded` | With `--serial`/`--management-id`/`--udid`, match that computer's task regardless of status |
+
+Exactly one of `--serial`, `--management-id`, `--udid`, `--all-failed`, or `--task-ids` is required. `<deployment-uuid>` is the Protect plan's deployment UUID (the `uuid` field from `jamf-protect-plans list`) — not the config profile's numeric ID. Only `--all-failed` requires `--yes`; single-device targeting and `--task-ids` run without confirmation.
+
+> **Note:** the Jamf Pro API's `status` filter on this endpoint returns HTTP 500 regardless of value, so `retry-failed` fetches every task for the deployment unfiltered and matches failed tasks (`status == GAVE_UP`) client-side.
+
 ## Multi-Instance Commands
 
 ```bash
@@ -743,10 +790,13 @@ Common filter names for `--resources`:
 | `mobile-apps` | Mobile App Store apps (`classic-mobile-apps`) |
 | `packages` | Classic packages metadata |
 | `inventory-preloads` | Inventory preload records (exported as a single CSV file) |
+| `prestages` | Computer and mobile device prestage enrollments, each with its device scope embedded (v1.21.0+) |
 | `blueprints` | Platform API blueprints (requires platform auth) |
 | `compliance-benchmarks` | Platform API compliance benchmarks (requires platform auth) |
 
 Run `jamf-cli pro backup --resources inventory-preloads` to export inventory preload data as `inventory-preloads/inventory-preload-all.csv`. Unlike JSON resources, inventory preloads are downloaded as a single CSV from `/v2/inventory-preload/csv`.
+
+> **Since v1.21.0:** `prestages` backs up computer and mobile device prestage enrollments and, for each one, fetches its per-ID device scope endpoint and embeds the sorted assigned serial numbers under a `scope` key — so a prestage's config and its device assignments travel together in one diff-friendly file instead of two.
 
 ## Diff
 
@@ -1151,6 +1201,25 @@ jamf-cli pro classic-user-groups delete --name "Old Group" --yes
 
 # Scope management
 jamf-cli pro classic-user-groups scope get "Staff"
+```
+
+## LDAP Servers (Classic API) — v1.21.0+
+
+`classic-ldap-servers` manages on-prem LDAP server connections (connection settings + attribute mappings) via the Classic API. This is the only way to create, update, or delete an LDAP server from the CLI — the modern `classic-ldaps get` command is a read-only mappings view and has no create/update/delete.
+
+```bash
+# List all LDAP servers
+jamf-cli pro classic-ldap-servers list -o table
+
+# Get by ID or name
+jamf-cli pro classic-ldap-servers get 3
+jamf-cli pro classic-ldap-servers get --name "Corporate AD"
+
+# Create or replace by name
+cat ldap-server.xml | jamf-cli pro classic-ldap-servers apply --yes
+
+# Delete by name
+jamf-cli pro classic-ldap-servers delete --name "Decommissioned LDAP" --yes
 ```
 
 ## Optimistic Locking (Prestages)

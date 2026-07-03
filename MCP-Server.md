@@ -18,7 +18,7 @@ The server speaks JSON-RPC over stdio and registers two tools:
 
 | Tool | What it does |
 |---|---|
-| `list_commands` | Returns the full command catalog (names, descriptions, flags) as JSON. The model calls this first to discover what it can run. Equivalent to `jamf-cli commands -o json`. |
+| `list_commands` | Returns the full command catalog (names, descriptions, flags, and — since v1.22.0 — `destructive`/`privileges` markers) as JSON. The model calls this first to discover what it can run. Equivalent to `jamf-cli commands -o json`. |
 | `run_command` | Executes any jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","policies","get","--name","My Policy"]`. Output defaults to JSON. |
 
 Each `run_command` call **re-invokes the same binary as a child process**. Auth, output formatting, gateway routing, and version checks all run in the child's normal startup path — there is no duplicated logic and no shared command state between calls.
@@ -26,8 +26,9 @@ Each `run_command` call **re-invokes the same binary as a child process**. Auth,
 ## Security Model
 
 - **Credentials never cross the protocol.** The server captures the profile it was launched with (`-p/--profile` or `JAMF_PROFILE`) and injects it into every child invocation. The connecting model only sees command output, never tokens or secrets.
-- **Children run with `--no-input`.** Commands that would prompt — `setup`, unconfirmed destructive operations — fail fast instead of hanging.
-- **Destructive commands require explicit `--yes`.** The model must pass `--yes` in the args array to confirm a `delete` or other destructive operation, or it will refuse to run.
+- **The server is pinned to its launch profile (hardened in v1.21.0).** `run_command` rejects any model-supplied instance/credential/output-destination flag in `args` — `--profile`/`-p` (including clustered short forms like `-pProd`), `--url`, `--token-file`, `--tenant-id`, and `--out-file` — rather than forwarding it to the child. A rejected call fails with an explicit error naming the disallowed flag, instead of silently redirecting the child to a different tenant or credential.
+- **Children run with `--no-input`.** Commands that would prompt — `setup`, unconfirmed destructive operations — fail fast instead of hanging. Any model-supplied `--no-input` override in `args` is stripped and re-enforced server-side.
+- **Destructive commands require explicit `--yes`.** The model must pass `--yes` in the args array to confirm a `delete` or other destructive operation, or it will refuse to run. Since v1.22.0, `list_commands` marks each destructive command with `"destructive": true` in the catalog, so the model can tell in advance which commands will need `--yes` instead of discovering it via a runtime failure.
 
 > **Note:** because the server runs against a single profile, scope what the connecting client can touch by pointing it at a profile with appropriately limited API privileges.
 
@@ -86,3 +87,4 @@ Output is returned as text (JSON by default). A non-zero exit is reported back t
 - [[Claude Code Skills]] — the curated Claude Code agent experience
 - [[Configuration & Profiles]] — profile and auth setup
 - [[CLI Patterns]] — apply, scaffold, name lookup, destructive ops
+- `jamf-cli agent-context` — a static operating guide covering the same auth/output/exit-code/destructive/MCP ground for any agent driving the CLI directly (not just over MCP); see [[CLI Patterns#Agent operating guide (v1.22.0+)]]

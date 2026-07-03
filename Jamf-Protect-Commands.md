@@ -566,12 +566,21 @@ jamf-cli protect downloads uninstaller
 # Download configuration profiles
 jamf-cli protect downloads pppc-profile
 jamf-cli protect downloads tamper-prevention-profile
+jamf-cli protect downloads network-content-filter-profile   # v1.21.0+
 
 # Download certificates
 jamf-cli protect downloads root-ca
 jamf-cli protect downloads csr
 jamf-cli protect downloads websocket-auth
 ```
+
+> **Since v1.21.0:** `pppc-profile`, `tamper-prevention-profile`, and `network-content-filter-profile` accept `--unsigned`, which strips the profile's signature envelope before writing it to disk:
+>
+> ```bash
+> jamf-cli protect downloads network-content-filter-profile --unsigned -O ./NetworkContentFilter.mobileconfig
+> ```
+>
+> Jamf Pro signs profiles itself on upload and rejects pre-signed input, so `--unsigned` is what you want before feeding the file into Jamf Pro (e.g. via `--mobileconfig-file` on `classic-macos-config-profiles apply` — see [[Jamf Pro Commands#Deploying from a .mobileconfig file]]). This is unrelated to `--sign` on `protect plans config-profile <name>`, which asks the Protect API to *add* a signature to an otherwise-unsigned profile — the opposite direction. `network-content-filter-profile` requires `jamfprotect-go-sdk` v0.7.0+ (bundled since v1.21.0) and errors if the tenant has no network content filter profile configured.
 
 ## Config Freeze (`cf`)
 

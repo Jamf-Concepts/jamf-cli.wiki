@@ -42,6 +42,8 @@ The CLI maps HTTP error responses to specific exit codes:
 | 429 Too Many Requests | 6 (`rate_limited`) | Server throttling requests |
 | Other 4xx/5xx | 1 (`general`) | Generic server error |
 
+> **Since v1.22.0:** for generated Pro commands whose spec declares `x-required-privileges`, a 403's hint is enriched with the specific privilege name(s) needed — e.g. `the authenticated account lacks the required API privileges; check its API role. Required privilege(s): Delete Accounts`. The same privileges are listed in the `jamf-cli commands -o json` catalog under a `privileges` field (see [[CLI Patterns#Required privileges and destructive markers (v1.22.0+)]]) so you can check requirements before running a command. This enrichment applies to Pro commands only — Classic, Protect, School, and Platform commands don't get the extra hint.
+
 ## Structured JSON Errors
 
 When `-o json` is active, errors are emitted as JSON **on stdout** instead of plain text on stderr. This keeps `jq` pipelines and AI agent integrations working even on failure.

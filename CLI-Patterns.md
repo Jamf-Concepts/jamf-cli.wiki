@@ -49,6 +49,31 @@ jamf-cli pro computers list --help      # See flags for computer list
 jamf-cli protect plans --help           # See all plan actions
 ```
 
+### Required privileges and destructive markers (v1.22.0+)
+
+Generated Pro and Platform commands carry two extra catalog fields, sourced from the OpenAPI spec:
+
+- `"destructive": true` — the command mutates or erases state and requires `--yes`.
+- `"privileges": [...]` — the Jamf API privileges the account needs (from the spec's `x-required-privileges`). Omitted when the operation declares none. Classic, Protect, and School commands don't carry privilege data.
+
+```json
+{
+  "command": "user-accounts delete",
+  "destructive": true,
+  "privileges": ["Delete Accounts"]
+}
+```
+
+On an HTTP 403, the error hint is enriched with the same privilege names, e.g. `the authenticated account lacks the required API privileges; check its API role. Required privilege(s): Delete Accounts`. See [[Error Handling & Exit Codes]].
+
+### Agent operating guide (v1.22.0+)
+
+`jamf-cli agent-context` prints a static markdown operating guide for AI agents driving the CLI — auth, global output/agent flags, exit codes, the destructive-command gate, and the `mcp serve` tools. It takes no flags, needs no profile or auth, and always prints markdown regardless of `-o`.
+
+```bash
+jamf-cli agent-context
+```
+
 ## Pagination
 
 List commands that return paginated results support these flags:
@@ -77,6 +102,16 @@ jamf-cli pro computers list --page 2 --page-size 25
 ```
 
 > **Since v1.19.0:** auto-pagination is no longer limited to `list` commands. Any paginated GET — report and action endpoints that return the same `{totalCount, results}` collection, such as `patch-report`, patch-policy logs, site objects, VPP location content, and smart-group membership — accepts `--all` / `--limit` and pages through every result instead of capping at the first 100.
+
+### Pagination progress (v1.22.0+)
+
+`--all` reports progress on stderr while it pages, instead of a plain per-request spinner:
+
+- **Interactive** (stderr is a TTY): an in-place counter — `Fetched 1200 / 4500` (or `Fetched 1200` if the API doesn't report a total).
+- **Non-interactive** (piped, redirected, or `--no-color`): one NDJSON line per page on stderr — `{"event":"page_fetch","fetched":1200,"total":4500}`.
+- **`--quiet`**: suppressed entirely.
+
+This only affects stderr progress reporting — stdout output is unchanged either way.
 
 ## Field Extraction
 
@@ -363,6 +398,8 @@ Commands that modify or remove resources require confirmation by default. The `-
 | Flag | Description |
 |------|-------------|
 | `--yes` | Skip confirmation prompts for destructive operations |
+
+Since v1.22.0, destructive commands are also marked `"destructive": true` in the `jamf-cli commands -o json` catalog and in the MCP `list_commands` tool (see [[MCP Server]]) — a client can tell in advance that `--yes` will be required, instead of discovering it via a runtime prompt/failure.
 
 ### Bulk delete (`--from-file` and `--group`)
 
