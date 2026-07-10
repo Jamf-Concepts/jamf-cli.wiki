@@ -89,19 +89,22 @@ Manage mSCP compliance benchmarks — create from baselines, monitor compliance,
 
 ```bash
 # List available mSCP baselines (starting points)
-jamf-cli pro compliance-benchmarks baselines
+jamf-cli pro baselines list
 
 # Create a benchmark from a baseline
 jamf-cli pro compliance-benchmarks apply --from-file benchmark.json
 
-# Show per-rule compliance stats
-jamf-cli pro compliance-benchmarks stats "CIS macOS 15"
+# List benchmarks to find the benchmark ID
+jamf-cli pro compliance-benchmarks list
 
-# Drill into device results for a specific rule
-jamf-cli pro compliance-benchmarks device-results "CIS macOS 15" rule-id-here
+# Show per-rule compliance stats for a benchmark (by ID)
+jamf-cli pro benchmark-reports rules <benchmark-id>
+
+# Drill into devices for a specific rule
+jamf-cli pro benchmark-reports devices <benchmark-id> --rule-id <rule-id>
 
 # Overall compliance percentage
-jamf-cli pro compliance-benchmarks compliance "CIS macOS 15"
+jamf-cli pro benchmark-reports compliance-percentage <benchmark-id>
 ```
 
 ### Scaffold from Baseline
@@ -110,7 +113,7 @@ Generate a pre-populated benchmark scaffold with all rules from a specific basel
 
 ```bash
 # List baselines to find the baseline ID
-jamf-cli pro compliance-benchmarks baselines
+jamf-cli pro baselines list
 
 # Generate a scaffold pre-populated with all rules from that baseline
 jamf-cli pro compliance-benchmarks apply --scaffold-from-baseline "<baseline-id>"
@@ -145,11 +148,11 @@ jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Test" \
 Check Declarative Device Management deployment status across your fleet.
 
 ```bash
-# Declaration report for a specific device
-jamf-cli pro ddm-reports device C02X1234
+# Declaration report for a specific device (by device ID)
+jamf-cli pro ddm-reports device declarations <device-id>
 
 # List all devices reporting a specific declaration
-jamf-cli pro ddm-reports declaration "com.apple.configuration.passcode"
+jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode"
 
 # Show only devices with failures and error reasons
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"

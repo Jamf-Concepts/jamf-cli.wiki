@@ -253,8 +253,10 @@ The `--name` flag is available directly on `get`, `update`, and `delete` command
 jamf-cli pro buildings get --name "HQ"
 jamf-cli pro computers get --name "Neil's MacBook"
 
-# Update by name (reads body from stdin or --from-file)
-jamf-cli pro buildings update --name "HQ" --from-file building.json
+# Update by name (targeted field changes with --set)
+jamf-cli pro buildings update --name "HQ" --set name="HQ West"
+# For a full-body update from a file, use apply (upsert):
+jamf-cli pro buildings apply --from-file building.json
 
 # Delete by name
 jamf-cli pro buildings delete --name "HQ" --yes
@@ -267,15 +269,20 @@ Per-resource lookup fields are also available where they make sense:
 | Flag | Resources |
 |------|-----------|
 | `--name` | All resources with a list endpoint |
-| `--serial` | `computers`, `mobile-devices` |
-| `--udid` | `computers`, `mobile-devices` |
+| `--serial` | `computers`, `mobile-devices` (on `get` and `patch`) |
+| `--udid` | `computers`, `mobile-devices` (on `get` and `patch`) |
+
+`--serial`/`--udid` resolve a target on `get` and `patch` only; `delete` looks up by `--name` (or `--group`).
 
 ```bash
 # Get a computer by serial number
 jamf-cli pro computers get --serial C02X1234
 
-# Delete a mobile device by UDID
-jamf-cli pro mobile-devices delete --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" --yes
+# Get a mobile device by UDID
+jamf-cli pro mobile-devices get --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
+
+# Delete a mobile device by name
+jamf-cli pro mobile-devices delete --name "Lab iPad 12" --yes
 ```
 
 Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
@@ -293,23 +300,23 @@ jamf-cli school classes get "Math 101"
 
 ## Patch (JSON Merge Patch)
 
-Resources with a PATCH endpoint get a `patch` subcommand that uses JSON Merge Patch semantics (RFC 7386): specify only the fields you want to change, omit everything else. To clear a field, set it to `null`.
+Resources whose API exposes a PATCH endpoint get a `patch` subcommand that uses JSON Merge Patch semantics (RFC 7386): specify only the fields you want to change, omit everything else. To clear a field, set it to `null`. Resources without a PATCH endpoint (e.g. `buildings`, `scripts`) don't get `patch` — use `update` or `apply` instead.
 
 ```bash
 # Update a single field by ID
-jamf-cli pro buildings patch 42 --set streetAddress1="1 Infinite Loop"
+jamf-cli pro computers patch 101 --set general.assetTag=CORP-101
 
 # Update multiple fields at once
 jamf-cli pro computers patch 101 --set general.managed=true --set general.assetTag=CORP-101
 
 # Patch from a JSON file (pure merge-patch body)
-jamf-cli pro scripts patch 15 --from-file changes.json
+jamf-cli pro computers patch 101 --from-file changes.json
 
 # Preview patchable fields for a resource
-jamf-cli pro buildings patch --scaffold
+jamf-cli pro computers patch --scaffold
 
 # Look up by name instead of ID (no ID argument needed)
-jamf-cli pro buildings patch --name "HQ" --set city="Cupertino"
+jamf-cli pro computers patch --name "Neil's MacBook" --set general.assetTag=CORP-101
 
 # Per-resource lookup fields — computers and mobile devices also accept --serial and --udid
 jamf-cli pro computers patch --serial C02X1234 --set general.managed=false
@@ -321,11 +328,11 @@ jamf-cli pro mobile-devices patch --serial F4K3SER1AL --set general.assetTag=ASS
 Only the keys you send are touched. The API leaves all other fields unchanged. Sending `null` for a key clears that field.
 
 ```bash
-# Only changes the city — all other fields remain
-echo '{"city":"San Francisco"}' | jamf-cli pro buildings patch 42 --from-file /dev/stdin
+# Only changes the asset tag — all other fields remain
+echo '{"general":{"assetTag":"CORP-9"}}' | jamf-cli pro computers patch 101 --from-file /dev/stdin
 
-# Clear the streetAddress2 field
-jamf-cli pro buildings patch 42 --set streetAddress2=null
+# Clear the asset tag field
+jamf-cli pro computers patch 101 --set general.assetTag=null
 ```
 
 ### Patch flags

@@ -50,7 +50,7 @@ jamf-cli pro computers get --name "Neil's MacBook"
 # Platform API commands are now available
 jamf-cli pro blueprints list
 jamf-cli pro compliance-benchmarks list
-jamf-cli pro ddm-reports device C02X1234
+jamf-cli pro ddm-reports device declarations <device-id>
 ```
 
 ### Platform setup flags

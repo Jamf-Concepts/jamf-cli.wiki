@@ -66,7 +66,7 @@ jamf-cli pro computers list --field general.name            # Just the names
 
 ## Mobile Devices (`md`)
 
-`list` and `get` also use the detail endpoint with `--section` support. `list` shows serial number and model columns in the default table by fetching `HARDWARE` automatically. Common sections include `GENERAL`, `HARDWARE`, `USER_AND_LOCATION`, `SECURITY`, `APPLICATIONS`, `NETWORK`, and `CERTIFICATES`. Run `jamf-cli pro mobile-devices list --help` for the full list.
+`list` uses the detail endpoint with `--section` support (`get` returns the full device record and does not take `--section`). `list` shows serial number and model columns in the default table by fetching `HARDWARE` automatically. Common sections include `GENERAL`, `HARDWARE`, `USER_AND_LOCATION`, `SECURITY`, `APPLICATIONS`, `NETWORK`, and `CERTIFICATES`. Run `jamf-cli pro mobile-devices list --help` for the full list.
 
 ```bash
 jamf-cli pro mobile-devices list --all -o table            # List all mobile devices (includes hardware by default)
@@ -74,7 +74,7 @@ jamf-cli pro mobile-devices list --section USER_AND_LOCATION  # Include assigned
 jamf-cli pro mobile-devices get 7                          # Get a single device by ID
 jamf-cli pro mobile-devices get --serial F4K3SER1AL        # Get by serial number
 jamf-cli pro mobile-devices get --udid XXXXXXXX-XXXX-...   # Get by UDID
-jamf-cli pro mobile-devices get 7 --section SECURITY --section NETWORK
+jamf-cli pro mobile-devices list --section SECURITY --section NETWORK  # Multiple detail sections (list only)
 ```
 
 ## Scripts (`scr`)
@@ -278,10 +278,8 @@ jamf-cli pro classic-advanced-mobile-device-searches apply --from-file search.xm
 ## Patch Reports (Classic API)
 
 ```bash
-# List patch reports
-jamf-cli pro classic-patch-reports list
-
-# Get a specific patch report by ID
+# Get a specific patch report by software title ID
+# (Classic API exposes no list endpoint — reports are fetched by ID)
 jamf-cli pro classic-patch-reports get 3
 ```
 
@@ -306,7 +304,7 @@ jamf-cli pro app-installer-deployments computers --name "Slack"
 jamf-cli pro app-installer-deployments installation-summary --name "Slack"
 
 # Retry all failed installations for a deployment
-jamf-cli pro app-installer-deployments installation-retry --name "Slack" --yes
+jamf-cli pro app-installer-deployments installation-retry --name "Slack"
 
 # List available App Installer titles
 jamf-cli pro app-installer-titles list
@@ -314,8 +312,8 @@ jamf-cli pro app-installer-titles list
 # Get App Installer global settings (singleton — get/update only; added in v1.19.0)
 jamf-cli pro app-installer-global-settings get
 
-# Update App Installer global settings
-jamf-cli pro app-installer-global-settings update --from-file global-settings.json
+# Update App Installer global settings (singleton — set individual fields with --set; run with --scaffold to see field paths)
+jamf-cli pro app-installer-global-settings update --set <key>=<value>
 ```
 
 ## Scope Management
@@ -1198,9 +1196,6 @@ cat user-group.xml | jamf-cli pro classic-user-groups apply --yes
 
 # Delete by name
 jamf-cli pro classic-user-groups delete --name "Old Group" --yes
-
-# Scope management
-jamf-cli pro classic-user-groups scope get "Staff"
 ```
 
 ## LDAP Servers (Classic API) — v1.21.0+

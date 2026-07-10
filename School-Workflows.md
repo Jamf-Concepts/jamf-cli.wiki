@@ -143,8 +143,8 @@ When platform gateway credentials are configured alongside School credentials, P
 # List blueprints
 jamf-cli school blueprints list
 
-# DDM declaration report for a device
-jamf-cli school ddm-reports device C02X1234
+# DDM declaration report for a device (by device ID)
+jamf-cli school ddm-reports device declarations <device-id>
 
 # Full blueprint management is available — see Platform Workflows
 jamf-cli school blueprints get "iPad Standard"

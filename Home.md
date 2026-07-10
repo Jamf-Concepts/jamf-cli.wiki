@@ -29,8 +29,8 @@ jamf-cli pro computers get --name "Neil's MacBook"
 # List blueprints (Platform API)
 jamf-cli pro blueprints list
 
-# Check compliance benchmark stats
-jamf-cli pro compliance-benchmarks stats "CIS macOS 15"
+# List compliance benchmarks
+jamf-cli pro compliance-benchmarks list
 
 # List Jamf Protect plans
 jamf-cli protect plans list

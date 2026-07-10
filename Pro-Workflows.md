@@ -217,11 +217,11 @@ jamf-cli pro classic-printers delete --name "Broken Printer" --dry-run
 
 ## Patch Individual Fields
 
-`patch` changes only the fields you specify, leaving everything else untouched. Use it when you need to update a field on an existing resource without touching the rest of its configuration.
+`patch` changes only the fields you specify, leaving everything else untouched. Use it when you need to update a field on an existing resource without touching the rest of its configuration. `patch` is only available on resources whose API exposes an HTTP PATCH endpoint (e.g. `computers`, `mobile-devices`, `blueprints`, `groups`, settings singletons); resources without one (e.g. `buildings`, `scripts`) use `update` or `apply` instead.
 
 ```bash
 # Update a single field by name
-jamf-cli pro buildings patch --name "HQ" --set city="Cupertino" --yes
+jamf-cli pro computers patch --name "Neil's MacBook" --set general.assetTag=CORP-101
 
 # Update a computer by serial number
 jamf-cli pro computers patch --serial C02X1234 --set general.assetTag=CORP-101
@@ -232,10 +232,10 @@ jamf-cli pro computers patch --serial C02X1234 \
   --set general.assetTag=CORP-101
 
 # Preview the patchable fields for a resource
-jamf-cli pro buildings patch --scaffold
+jamf-cli pro computers patch --scaffold
 
 # Patch from a JSON merge-patch file
-jamf-cli pro scripts patch 15 --from-file changes.json
+jamf-cli pro computers patch 101 --from-file changes.json
 ```
 
 Use `--scaffold` to see the full list of patchable fields. Only the keys you send are touched by the API.

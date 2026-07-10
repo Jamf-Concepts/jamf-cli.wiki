@@ -62,12 +62,12 @@ jamf-cli pro blueprints delete "macOS Standard" --yes
 jamf-cli pro blueprints scope list "macOS Standard"
 jamf-cli pro blueprints scope list --name "macOS Standard"
 
-# Add device groups to scope
-jamf-cli pro blueprints scope add "macOS Standard" --device-group "All Macs"
-jamf-cli pro blueprints scope add --name "macOS Standard" --device-group "All Macs"
+# Add device groups to scope (--computer-group / --mobile-device-group by name, or --group-id by UUID; all repeatable)
+jamf-cli pro blueprints scope add "macOS Standard" --computer-group "All Macs"
+jamf-cli pro blueprints scope add --name "macOS Standard" --computer-group "All Macs"
 
 # Remove device groups from scope
-jamf-cli pro blueprints scope remove "macOS Standard" --device-group "Test Devices"
+jamf-cli pro blueprints scope remove "macOS Standard" --computer-group "Test Devices"
 ```
 
 ### Blueprint Components
@@ -139,11 +139,11 @@ Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-prof
 
 ## Compliance Benchmarks (`cb`)
 
-Manage mSCP (macOS Security Compliance Project) compliance benchmarks. Create benchmarks from baselines, monitor rule compliance, and drill into per-device results.
+Manage mSCP (macOS Security Compliance Project) compliance benchmarks. `compliance-benchmarks` handles benchmark CRUD (create/apply, get, list, clone, delete, export). Baseline and rule reference data live under [`baselines`/`rules`](#compliance-baselines--rules-baselines-rules); compliance monitoring lives under [`benchmark-reports`](#benchmark-reports-benchmark-reports).
 
 ```bash
-# List available mSCP baselines (starting point for new benchmarks)
-jamf-cli pro compliance-benchmarks baselines
+# List available mSCP baselines (starting point for new benchmarks — see "Compliance Baselines & Rules" below)
+jamf-cli pro baselines list
 
 # List all benchmarks
 jamf-cli pro compliance-benchmarks list
@@ -175,21 +175,41 @@ jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Test" \
 
 # Delete a benchmark
 jamf-cli pro compliance-benchmarks delete "CIS macOS 15" --yes
-
-# List rules for a baseline
-jamf-cli pro compliance-benchmarks rules "CIS macOS 15 Baseline"
-
-# Show per-rule compliance stats
-jamf-cli pro compliance-benchmarks stats "CIS macOS 15"
-
-# Drill into device results for a specific rule
-jamf-cli pro compliance-benchmarks device-results "CIS macOS 15" rule-id-here
-
-# Show overall compliance percentage
-jamf-cli pro compliance-benchmarks compliance "CIS macOS 15"
 ```
 
 > **Note:** Benchmarks cannot be updated after creation — `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where device group IDs are replaced with names, making the output safe to apply to a different instance.
+
+## Compliance Baselines & Rules (`baselines`, `rules`)
+
+The mSCP baselines and their rules are read-only reference data, exposed as their own resources (not subcommands of `compliance-benchmarks`). Use a baseline ID when scaffolding a benchmark with `compliance-benchmarks apply --scaffold-from-baseline`.
+
+```bash
+# List available mSCP baselines
+jamf-cli pro baselines list
+
+# List all mSCP rules
+jamf-cli pro rules list
+
+# List the rules provided by a specific baseline
+jamf-cli pro rules list --baseline-id <baseline-id>
+```
+
+## Benchmark Reports (`benchmark-reports`)
+
+Compliance reporting for existing benchmarks. Each subcommand takes a benchmark **ID** (from `compliance-benchmarks list`), not a title.
+
+```bash
+# Per-rule compliance stats for a benchmark (passed / failed / unknown counts)
+jamf-cli pro benchmark-reports rules <benchmark-id>
+jamf-cli pro benchmark-reports rules <benchmark-id> --rule-search "firewall" --sort passed:desc
+
+# Devices for a benchmark, optionally filtered to a single rule
+jamf-cli pro benchmark-reports devices <benchmark-id>
+jamf-cli pro benchmark-reports devices <benchmark-id> --rule-id <rule-id> --sort deviceName:asc
+
+# Overall compliance percentage for a benchmark
+jamf-cli pro benchmark-reports compliance-percentage <benchmark-id>
+```
 
 ## Platform Devices (`pdev`)
 
@@ -211,7 +231,7 @@ jamf-cli pro platform-devices update C02X1234 --from-file device-update.json
 jamf-cli pro platform-devices delete C02X1234 --yes
 
 # List installed applications
-jamf-cli pro platform-devices apps C02X1234
+jamf-cli pro platform-devices applications C02X1234
 
 # List group memberships
 jamf-cli pro platform-devices groups C02X1234
@@ -219,8 +239,10 @@ jamf-cli pro platform-devices groups C02X1234
 # List devices for a user
 jamf-cli pro platform-devices user user-id-here
 
+# Request a device check-in (non-destructive)
+jamf-cli pro platform-devices check-in C02X1234
+
 # Device actions (destructive — require --yes)
-jamf-cli pro platform-devices check-in C02X1234 --yes
 jamf-cli pro platform-devices erase C02X1234 --yes
 jamf-cli pro platform-devices restart C02X1234 --yes
 jamf-cli pro platform-devices shutdown C02X1234 --yes
@@ -245,8 +267,8 @@ jamf-cli pro platform-device-groups apply --from-file group.json --yes
 # Print a JSON scaffold template
 jamf-cli pro platform-device-groups apply --scaffold
 
-# Export a group (round-trippable to apply)
-jamf-cli pro platform-device-groups export "All macOS Devices" -o yaml
+# Export a group as YAML (round-trippable to apply)
+jamf-cli pro platform-device-groups get "All macOS Devices" -o yaml
 
 # Delete a device group
 jamf-cli pro platform-device-groups delete "Test Group" --yes
@@ -254,9 +276,9 @@ jamf-cli pro platform-device-groups delete "Test Group" --yes
 # List group members
 jamf-cli pro platform-device-groups members "All macOS Devices"
 
-# Add/remove members from a static group
-jamf-cli pro platform-device-groups add-members "Manual Group" --from-file device-ids.json
-jamf-cli pro platform-device-groups remove-members "Manual Group" --from-file device-ids.json
+# Add/remove members from a static group (--id is repeatable)
+jamf-cli pro platform-device-groups add-members "Manual Group" --id <device-id-1> --id <device-id-2>
+jamf-cli pro platform-device-groups remove-members "Manual Group" --id <device-id-1>
 
 # Disambiguate by device type when a computer group and a mobile device group share a name (v1.18.0+)
 jamf-cli pro platform-device-groups get "Engineering" --device-type COMPUTER
@@ -270,11 +292,11 @@ jamf-cli pro platform-device-groups get "Engineering" --device-type MOBILE
 Declarative Device Management reporting — check declaration deployment status across your fleet.
 
 ```bash
-# Get the declaration report for a specific device (by serial or UUID)
-jamf-cli pro ddm-reports device C02X1234
+# Get the declaration report for a specific device (by device ID)
+jamf-cli pro ddm-reports device declarations <device-id>
 
 # List devices reporting a specific declaration
-jamf-cli pro ddm-reports declaration "com.apple.configuration.passcode" --sort deviceName:asc
+jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" --sort declarationType,asc
 
 # List devices with failed/invalid declarations and error reasons
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"

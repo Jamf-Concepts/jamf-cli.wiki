@@ -309,8 +309,8 @@ jamf-cli school blueprints list
 # Get a blueprint by name
 jamf-cli school blueprints get "iPad Standard"
 
-# DDM declaration report for a device
-jamf-cli school ddm-reports device C02X1234
+# DDM declaration report for a device (by device ID)
+jamf-cli school ddm-reports device declarations <device-id>
 ```
 
 For full Platform command documentation, see [[Platform API Commands]].

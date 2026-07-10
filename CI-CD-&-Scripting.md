@@ -41,7 +41,7 @@ jamf-cli pro computers list --no-input -o json
 
 # Platform API commands are also available
 jamf-cli pro blueprints list --no-input -o json
-jamf-cli pro ddm-reports device C02X1234 --no-input -o json
+jamf-cli pro ddm-reports device declarations <device-id> --no-input -o json
 ```
 
 ### Environment variables (Jamf Pro — direct instance)
