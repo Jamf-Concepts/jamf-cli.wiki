@@ -285,7 +285,7 @@ jamf-cli pro classic-patch-reports get 3
 
 ## App Installers
 
-`app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, and retry operations.
+`app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, history, version updates, and retry operations.
 
 ```bash
 # List all App Installer deployments
@@ -297,15 +297,58 @@ jamf-cli pro app-installer-deployments get --name "Slack"
 # Create or replace a deployment
 jamf-cli pro app-installer-deployments apply --from-file slack-deployment.json --yes
 
+# Update a deployment's fields in place (fetch-merge-put with --set)
+jamf-cli pro app-installer-deployments update --name "Slack" --set <key>=<value>
+
+# Delete a deployment
+jamf-cli pro app-installer-deployments delete --name "Slack" --yes
+
+# Export all deployment configurations as CSV
+jamf-cli pro app-installer-deployments export --out-file deployments.csv
+
 # List computers in a deployment (by name or ID)
 jamf-cli pro app-installer-deployments computers --name "Slack"
 
 # Get installation summary for a deployment
 jamf-cli pro app-installer-deployments installation-summary --name "Slack"
+```
 
-# Retry all failed installations for a deployment
+### Object history
+
+```bash
+# Get a deployment's object history (notes + change details, paginated)
+jamf-cli pro app-installer-deployments history --name "Slack"
+
+# Filter history with RSQL over username, date, note, details
+jamf-cli pro app-installer-deployments history --name "Slack" --filter 'username=="admin"'
+
+# Add a note to a deployment's object history (body piped via stdin)
+jamf-cli pro app-installer-deployments add-history-note --name "Slack" --scaffold   # show the body template: {"note":""}
+echo '{"note":"Approved for production"}' | jamf-cli pro app-installer-deployments add-history-note --name "Slack"
+```
+
+### Version updates and retries (v1.23.0)
+
+```bash
+# Trigger a version update for a deployment's app title
+jamf-cli pro app-installer-deployments version-update --name "Slack"
+
+# Retry all failed installations for one deployment
 jamf-cli pro app-installer-deployments installation-retry --name "Slack"
 
+# Retry failed installations across EVERY deployment in a single server-side call
+jamf-cli pro app-installer-deployments installation-retry --all --yes
+
+# Retry a failed installation on a single computer within a deployment
+#   args: <deployment-id> <computerId>
+jamf-cli pro app-installer-deployments installation-retry-by-computer-id 12 345
+```
+
+> **Note:** `installation-retry --all` hits the collection-level retry endpoint, retrying failures across all deployments in one request instead of iterating per deployment. `--yes` skips its confirmation prompt.
+
+### Titles and global settings
+
+```bash
 # List available App Installer titles
 jamf-cli pro app-installer-titles list
 
@@ -401,6 +444,8 @@ jamf-cli pro device C02X1234 -o json                    # JSON output (alias: de
 ```
 
 MDM and policy history are fetched in parallel. When platform gateway auth is active, additional sections are included: blueprint assignments, compliance benchmark status, and DDM declaration state for the device. Partial failures (e.g., missing Classic API privileges) are shown as warnings on stderr without blocking the rest of the report.
+
+> **Since v1.23.0:** MDM command history and policy execution rows show a completion timestamp (`dateCompleted`) alongside status, so you can see when each command or policy actually finished.
 
 ## Reports
 
@@ -757,6 +802,9 @@ jamf-cli pro backup --output ./jamf-backup --include-ids
 
 # Control concurrency (default: 3, ceiling 10)
 jamf-cli pro backup --output ./jamf-backup --concurrency 5
+
+# Also download JCDS-hosted package binaries (not just metadata)
+jamf-cli pro backup --output ./jamf-backup --download-packages
 ```
 
 ### Backup flags
@@ -768,6 +816,7 @@ jamf-cli pro backup --output ./jamf-backup --concurrency 5
 | `--resources` | (all) | Comma-separated resource filter (e.g., `policies,scripts`) |
 | `--include-ids` | false | Retain server-generated IDs in output |
 | `--concurrency` | `3` | Max parallel API requests (ceiling 10) |
+| `--download-packages` | false | Also download package binaries hosted on JCDS to `packages/files/` (v1.23.0+) |
 
 ### Backup resource filter names
 
@@ -795,6 +844,8 @@ Common filter names for `--resources`:
 Run `jamf-cli pro backup --resources inventory-preloads` to export inventory preload data as `inventory-preloads/inventory-preload-all.csv`. Unlike JSON resources, inventory preloads are downloaded as a single CSV from `/v2/inventory-preload/csv`.
 
 > **Since v1.21.0:** `prestages` backs up computer and mobile device prestage enrollments and, for each one, fetches its per-ID device scope endpoint and embeds the sorted assigned serial numbers under a `scope` key — so a prestage's config and its device assignments travel together in one diff-friendly file instead of two.
+
+> **Since v1.23.0:** `--download-packages` additionally downloads the package binaries backing the `packages` resource, saved to `packages/files/`. Only packages hosted on the Jamf Cloud Distribution Service (JCDS) can be downloaded this way — packages on other distribution points (on-prem file share, third-party cloud) have no reliable download path and are skipped with a warning.
 
 ## Diff
 

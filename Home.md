@@ -1,6 +1,6 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, and Jamf School, giving admins direct access to 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, and Jamf School device and user administration from the terminal — no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School, and Jamf Security Cloud, giving admins direct access to 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud device risk, device lifecycle, and Shared Signals & Events — all from the terminal, no scripting against raw REST calls, no Postman, no guesswork.
 
 ## See It in Action
 
@@ -49,6 +49,12 @@ jamf-cli school devices get C02X1234
 
 # List School classes
 jamf-cli school classes list
+
+# List device risk status (Jamf Security Cloud)
+jamf-cli security risk list
+
+# Get the SSE stream configuration (Jamf Security Cloud)
+jamf-cli security stream get
 ```
 
 ## Community Showcase
@@ -88,12 +94,14 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 - **[[Platform API Commands]]** — Blueprints, compliance benchmarks, DDM reports, platform devices and groups
 - **[[Jamf Protect Commands]]** — Plans, analytics, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads
 - **[[Jamf School Commands]]** — Devices, device groups, users, classes, apps, profiles, locations, iBeacons, DEP devices
+- **[[Jamf Security Cloud Commands]]** — Device risk, device lifecycle, Shared Signals & Events (SSE) stream configuration
 
 ### Product Workflows
 - **[[Pro Workflows]]** — Daily fleet checks, inventory exports, scope management, device actions, multi-instance operations
 - **[[Platform Workflows]]** — Blueprint management, profile import, compliance benchmarks, DDM reports
 - **[[Protect Workflows]]** — Community analytics import, detection sets, export/import round-trip, USB control, downloads
 - **[[School Workflows]]** — Device management, class administration, user management, DEP enrollment
+- **[[Security Cloud Workflows]]** — Device risk reporting, risk overrides, device purge, SSE stream configuration
 
 ### Configuration
 - **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables

@@ -190,6 +190,57 @@ jamf-cli school blueprints list
 
 > **Note:** `JAMFSCHOOL_URL` falls back to `JAMF_URL` if not set. Platform credentials use the shared `JAMF_*` variables.
 
+## Jamf Security Cloud Quick Start
+
+Jamf Security Cloud (Radar) provisions a **separate application ID/secret pair per API** — Risk, Device Lifecycle, and Shared Signals & Events (SSE) each have their own "Security Integration" under **Settings > Security Integrations** in the Radar portal. Create integrations for whichever APIs you need before running setup.
+
+```bash
+jamf-cli security setup
+```
+
+You'll be guided through:
+1. **Profile name** (default: `security`)
+2. **Risk API** — application ID and secret (leave the application ID blank to skip)
+3. **Device Lifecycle API** — application ID and secret (leave blank to skip)
+4. **Shared Signals & Events API** — application ID and secret (leave blank to skip)
+
+At least one pair is required. Secrets are stored in the system keychain. There is **no URL to configure** — all three APIs share Jamf's global production host, and tenancy is carried inside the credentials. Once complete:
+
+```bash
+jamf-cli security risk list
+jamf-cli security stream get
+```
+
+### Setup flags
+
+| Flag | Description |
+|------|-------------|
+| `--profile-name` | Profile name (default: `security`) |
+
+Credentials are always collected via interactive prompts with hidden input. `security setup` requires interactive input and cannot be run with `--no-input`. For CI/CD environments, use environment variables directly.
+
+### Environment variable authentication
+
+For CI pipelines, skip profiles entirely by setting the credential pair(s) for the API(s) you use:
+
+```bash
+# Risk API
+export JAMFSECURITY_RISK_CLIENT_ID="your-risk-application-id"
+export JAMFSECURITY_RISK_CLIENT_SECRET="your-risk-application-secret"
+
+# Device Lifecycle API
+export JAMFSECURITY_LIFECYCLE_CLIENT_ID="your-lifecycle-application-id"
+export JAMFSECURITY_LIFECYCLE_CLIENT_SECRET="your-lifecycle-application-secret"
+
+# Shared Signals & Events API
+export JAMFSECURITY_SSE_CLIENT_ID="your-sse-application-id"
+export JAMFSECURITY_SSE_CLIENT_SECRET="your-sse-application-secret"
+
+jamf-cli security risk list
+```
+
+> **Note:** Each API's client ID and secret must both come from the same source — set both via env or neither. Configure only the API(s) you need; commands for an unconfigured API fail with a "run `security setup`" hint. See [[Configuration & Profiles#Jamf Security Cloud]] for the full variable list, including the optional `JAMFSECURITY_URL` / `JAMFSECURITY_SSE_URL` host overrides.
+
 ## Jamf Pro Setup Details
 
 ### Setup flags

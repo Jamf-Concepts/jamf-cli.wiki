@@ -285,7 +285,9 @@ jamf-cli pro mobile-devices get --udid "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX"
 jamf-cli pro mobile-devices delete --name "Lab iPad 12" --yes
 ```
 
-Collision detection works the same as `apply` — if multiple resources share the same name, you'll be prompted to pick one interactively (or get an error in `--no-input` mode).
+Collision detection works the same as `apply` — if a `--name`, `--serial`, or `--udid` value matches more than one record, you're prompted to pick one interactively. Under `--no-input` (or a non-terminal stdin) the lookup fails fast with a `usage` exit code (2) rather than silently resolving to an arbitrary match.
+
+> **Since v1.23.0:** duplicate computer serial numbers (e.g. after a logic-board swap) are surfaced instead of silently resolved. When a serial-based lookup is ambiguous, re-run against a specific `<id>`, or run `jamf-cli pro report duplicate-serials` to list the colliding records.
 
 Classic API resources also support `--name` on `get` and `delete` — they resolve via URL-based name paths (e.g., `/JSSResource/policies/name/<value>`).
 
@@ -297,6 +299,25 @@ jamf-cli protect analytics delete "Old Rule" --yes
 jamf-cli school devices get "MacBook-Pro"
 jamf-cli school classes get "Math 101"
 ```
+
+## Update with `--set` (fetch-merge-replace)
+
+`update --set key=value` lets you change individual fields on resources whose API only exposes a full-record PUT (no PATCH). The CLI fetches the current record, merges your `--set` changes in, drops read-only fields, and writes the whole record back — omitted fields keep their current values. This means you get targeted, single-field edits even on resources that don't support `patch`.
+
+```bash
+# Change one field on a PUT-only resource (fetch-merge-replace)
+jamf-cli pro buildings update 1 --set name="HQ West"
+
+# Multiple fields at once
+jamf-cli pro buildings update --name "HQ" --set city="London" --set zipPostalCode="EC1A 1BB"
+
+# Without --set, pipe a full JSON document to stdin to replace the record entirely
+echo '{"name":"HQ West"}' | jamf-cli pro buildings update 1
+```
+
+Tab-completion for `--set` lists the mergeable field paths for each resource.
+
+> **Since v1.23.0:** `update --set` performs the fetch-merge-put automatically for PUT endpoints. For resources that expose a PATCH endpoint, prefer `patch` (below) — it sends only the changed fields rather than the whole record.
 
 ## Patch (JSON Merge Patch)
 

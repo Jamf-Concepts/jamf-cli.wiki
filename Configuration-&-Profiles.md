@@ -68,9 +68,22 @@ profiles:
     client-id: keychain:jamf-cli/school/client-id
     client-secret: keychain:jamf-cli/school/client-secret
     tenant-id: your-tenant-id
+
+  # Jamf Security Cloud profiles require product: security
+  # Each API (Risk, Device Lifecycle, SSE) has its own credential pair;
+  # configure only the ones you have — omit the rest.
+  security:
+    product: security
+    auth-method: security
+    risk-client-id: keychain:jamf-cli/security/risk-client-id
+    risk-client-secret: keychain:jamf-cli/security/risk-client-secret
+    lifecycle-client-id: keychain:jamf-cli/security/lifecycle-client-id
+    lifecycle-client-secret: keychain:jamf-cli/security/lifecycle-client-secret
+    sse-client-id: keychain:jamf-cli/security/sse-client-id
+    sse-client-secret: keychain:jamf-cli/security/sse-client-secret
 ```
 
-> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. Set `product: school` for Jamf School. The CLI uses this field to select the correct auth flow and client. Platform gateway profiles (`auth-method: platform`) enable both Pro API and Platform API commands on a single profile. School profiles with `platform-url` configured also gain access to Platform API commands (blueprints, DDM reports).
+> **Note:** The `product` field determines which API the profile connects to. Omit it (or set `product: pro`) for Jamf Pro. Set `product: protect` for Jamf Protect. Set `product: school` for Jamf School. Set `product: security` for Jamf Security Cloud. The CLI uses this field to select the correct auth flow and client. Platform gateway profiles (`auth-method: platform`) enable both Pro API and Platform API commands on a single profile. School profiles with `platform-url` configured also gain access to Platform API commands (blueprints, DDM reports).
 
 ## Authentication Methods
 
@@ -191,6 +204,30 @@ profiles:
 ```
 
 The Protect SDK manages token lifecycle internally — tokens are obtained, cached to disk, and refreshed automatically. Cached tokens are reused across invocations until they expire, so repeated CLI calls don't re-authenticate each time.
+
+### Jamf Security Cloud Authentication
+
+Jamf Security Cloud (Radar) uses a distinct auth model: a Basic-login-for-JWT exchange, with a **separate application ID/secret pair per API** — Risk, Device Lifecycle, and Shared Signals & Events (SSE). Each is its own "Security Integration" under **Settings > Security Integrations** in the Radar portal, and the resulting token is scoped to that one API. Create the integrations you need, then configure a profile:
+
+```bash
+jamf-cli security setup
+# Prompts for each API's application ID/secret — leave an ID blank to skip that API
+```
+
+Or add a profile manually with the `product: security` field in the config file:
+
+```yaml
+profiles:
+  security:
+    product: security
+    auth-method: security
+    risk-client-id: keychain:jamf-cli/security/risk-client-id
+    risk-client-secret: keychain:jamf-cli/security/risk-client-secret
+    sse-client-id: keychain:jamf-cli/security/sse-client-id
+    sse-client-secret: keychain:jamf-cli/security/sse-client-secret
+```
+
+Configure only the API pairs you have — at least one is required. There is no `url` field: all three APIs share Jamf's global production host, and tenancy is carried inside the credentials. Commands for an API whose credentials aren't configured fail with a "run `security setup`" hint rather than blocking the whole namespace.
 
 ## Profile Management
 
@@ -375,6 +412,21 @@ Credentials are provided via environment variables (see below) or config profile
 | `JAMF_CLIENT_ID` | Platform OAuth2 client ID (shared) |
 | `JAMF_CLIENT_SECRET` | Platform OAuth2 client secret (shared) |
 | `JAMF_TENANT_ID` | Jamf tenant ID (shared) |
+
+### Jamf Security Cloud
+
+Each API has its own credential pair; configure only the ones you use. A pair's ID and secret must both come from the same source (both env, or both profile).
+
+| Variable | Description |
+|----------|-------------|
+| `JAMFSECURITY_RISK_CLIENT_ID` | Risk API application ID |
+| `JAMFSECURITY_RISK_CLIENT_SECRET` | Risk API application secret |
+| `JAMFSECURITY_LIFECYCLE_CLIENT_ID` | Device Lifecycle API application ID |
+| `JAMFSECURITY_LIFECYCLE_CLIENT_SECRET` | Device Lifecycle API application secret |
+| `JAMFSECURITY_SSE_CLIENT_ID` | Shared Signals & Events API application ID |
+| `JAMFSECURITY_SSE_CLIENT_SECRET` | Shared Signals & Events API application secret |
+| `JAMFSECURITY_URL` | Override the Risk/Device Lifecycle host (optional; defaults to Jamf's global host) |
+| `JAMFSECURITY_SSE_URL` | Override the SSE host (optional; defaults to Jamf's global SSE host) |
 
 ### Jamf Platform Gateway
 

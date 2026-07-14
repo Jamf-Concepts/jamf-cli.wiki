@@ -179,6 +179,27 @@ jamf-cli pro compliance-benchmarks delete "CIS macOS 15" --yes
 
 > **Note:** Benchmarks cannot be updated after creation — `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where device group IDs are replaced with names, making the output safe to apply to a different instance.
 
+### Targeting OS versions (v1.23.0+)
+
+A benchmark definition can pin the OS versions it applies to via a `selectedOsVersions` list. Each entry has an `osType` and `osVersion`. This appears in `apply --scaffold` output and is preserved by `export`/`clone`:
+
+```json
+{
+  "title": "My Benchmark",
+  "sourceBaselineId": "<baseline-id>",
+  "rules": [ { "enabled": true, "id": "<rule-id>" } ],
+  "selectedOsVersions": [
+    { "osType": "MAC_OS", "osVersion": 26 }
+  ],
+  "target": {
+    "deviceGroups": [
+      { "name": "<device-group-name>", "deviceType": "COMPUTER", "groupType": "SMART" }
+    ]
+  },
+  "enforcementMode": "MONITOR"
+}
+```
+
 ## Compliance Baselines & Rules (`baselines`, `rules`)
 
 The mSCP baselines and their rules are read-only reference data, exposed as their own resources (not subcommands of `compliance-benchmarks`). Use a baseline ID when scaffolding a benchmark with `compliance-benchmarks apply --scaffold-from-baseline`.
