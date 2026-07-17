@@ -10,7 +10,7 @@ This is the protocol-level counterpart to the [[Claude Code Skills]] plugin: the
 
 - jamf-cli **v1.20.0+** installed and on your `PATH`
 - At least one profile configured (see [[Setup Guide]])
-- An MCP-capable client (Claude Desktop, Cursor, etc.)
+- An MCP-capable **stdio** client (Claude Desktop, Cursor, OpenAI Codex CLI, etc.). ChatGPT is not a direct fit — see [ChatGPT (not a direct fit)](#chatgpt-not-a-direct-fit) below.
 
 ## How It Works
 
@@ -32,6 +32,17 @@ Each `run_command` call **re-invokes the same binary as a child process**. Auth,
 
 > **Note:** because the server runs against a single profile, scope what the connecting client can touch by pointing it at a profile with appropriately limited API privileges.
 
+## Is there a read-only mode?
+
+There is **no dedicated read-only flag** on `mcp serve`. The server exposes the whole command tree, and the built-in guardrails only gate *destructive* operations (`delete`, `erase`, etc.) behind an explicit `--yes` — non-destructive mutations like `create`, `update`, and `apply` are not blocked by the server itself.
+
+If you want a genuinely read-only session, enforce it at the **credential layer**, which is the real security boundary: point the server at a profile whose Jamf API role / account has read-only privileges. The MCP server inherits exactly the permissions of the profile it was launched with, so a read-only role means every `run_command` — however the model composes it — can only read. This is more robust than any CLI-side allowlist because it's enforced server-side by Jamf Pro, not by the client or the tool.
+
+```bash
+# Launch the server against a profile backed by a read-only API role
+jamf-cli -p my-readonly-profile mcp serve
+```
+
 ## Configuration
 
 ### Claude Desktop
@@ -51,6 +62,24 @@ Add jamf-cli to your `claude_desktop_config.json`:
 
 Replace `my-profile` with the profile name you want the client to target. Restart the client to pick up the new server.
 
+### OpenAI Codex CLI
+
+Codex CLI is a stdio MCP client, so it drives `jamf-cli mcp serve` the same way Claude Desktop does. Add a server block to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.jamf-cli]
+command = "jamf-cli"
+args = ["-p", "my-profile", "mcp", "serve"]
+```
+
+Or register it from the terminal (Codex writes the same config entry for you):
+
+```bash
+codex mcp add jamf-cli -- jamf-cli -p my-profile mcp serve
+```
+
+The tokens after `--` are the launch command exactly as you'd type it. Start Codex and it will discover the `list_commands` and `run_command` tools. (Codex distinguishes stdio servers, configured with `command`/`args` as above, from remote `streamable_http` servers configured with a `url` — jamf-cli is a stdio server.)
+
 ### Other MCP clients
 
 Any client that supports stdio MCP servers works the same way — configure it to run:
@@ -60,6 +89,12 @@ jamf-cli -p my-profile mcp serve
 ```
 
 The `-p/--profile` flag (or the `JAMF_PROFILE` environment variable) selects the instance. If you omit it, the server uses the default profile resolution from [[Configuration & Profiles]].
+
+### ChatGPT (not a direct fit)
+
+ChatGPT's [Developer mode](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt) (available on Pro, Plus, Business, Enterprise, and Education accounts on the web) can use custom MCP servers, but only **remote** ones: the server must be reachable over **HTTPS** using the **Streamable HTTP or SSE** transport. `jamf-cli mcp serve` speaks **stdio only**, so ChatGPT cannot launch or connect to it directly the way Claude Desktop, Cursor, or Codex CLI can.
+
+To use it with ChatGPT you'd have to put a stdio-to-HTTP bridge (e.g. [`mcp-proxy`](https://github.com/sparfenyuk/mcp-proxy)) in front of `mcp serve` and expose that HTTPS endpoint publicly (via a tunnel such as ngrok or Cloudflare Tunnel). **This is not recommended:** it publishes a server holding live Jamf credentials to the public internet, and ChatGPT Developer mode itself warns that write actions "can inadvertently destroy, alter, or share data." If you pursue it anyway, at minimum put the bridge behind authentication and point `mcp serve` at a **read-only** profile (see [Is there a read-only mode?](#is-there-a-read-only-mode) above). For an interactive assistant, a local stdio client (Claude Desktop, Cursor, or Codex CLI) is the safer and simpler path.
 
 ## Example Session
 

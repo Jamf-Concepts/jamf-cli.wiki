@@ -53,7 +53,12 @@ jamf-cli pro blueprints import-profile "My Restrictions" --legacy
 
 # Override the blueprint name
 jamf-cli pro blueprints import-profile "FileVault Settings" --blueprint-name "FileVault Blueprint"
+
+# Set the blueprint scope explicitly — required when the profile isn't scoped to any device group
+jamf-cli pro blueprints import-profile "Software Update" --computer-group "All Managed Macs"
 ```
+
+> **Since v1.24.0:** import-profile sends almost every Apple payload type to the API (only a fixed set of hard-disabled types is skipped with a warning; `--include-unsupported` overrides), unwraps Custom Settings (MCX) payloads whose inner domain is a recognized Apple payload, and requires the resulting scope to include at least one device group — use `--computer-group` / `--mobile-device-group` to set or override it. See [[Platform API Commands#Import Classic Profile as Blueprint]] for details.
 
 ## Blueprint Component Scaffolds
 
@@ -97,14 +102,15 @@ jamf-cli pro compliance-benchmarks apply --from-file benchmark.json
 # List benchmarks to find the benchmark ID
 jamf-cli pro compliance-benchmarks list
 
-# Show per-rule compliance stats for a benchmark (by ID)
+# Show per-rule compliance stats for a benchmark (by ID, or by title with --name since v1.24.0)
 jamf-cli pro benchmark-reports rules <benchmark-id>
+jamf-cli pro benchmark-reports rules --name "CIS macOS 15"
 
 # Drill into devices for a specific rule
 jamf-cli pro benchmark-reports devices <benchmark-id> --rule-id <rule-id>
 
 # Overall compliance percentage
-jamf-cli pro benchmark-reports compliance-percentage <benchmark-id>
+jamf-cli pro benchmark-reports compliance-percentage --name "CIS macOS 15"
 ```
 
 ### Scaffold from Baseline
@@ -148,15 +154,17 @@ jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Test" \
 Check Declarative Device Management deployment status across your fleet.
 
 ```bash
-# Declaration report for a specific device (by device ID)
-jamf-cli pro ddm-reports device declarations <device-id>
+# Declaration report for a specific device (by device ID) — --filter is required
+jamf-cli pro ddm-reports device declarations <device-id> --filter 'active==true'
 
-# List all devices reporting a specific declaration
-jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode"
+# List all devices reporting a specific declaration — --filter is required
+jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" --filter 'active==true'
 
 # Show only devices with failures and error reasons
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
+
+> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL) — without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
 
 ## Platform Reports and Audit
 

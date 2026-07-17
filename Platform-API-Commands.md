@@ -121,7 +121,11 @@ jamf-cli pro blueprints import-profile "My Restrictions" --strip-defaults
 # Skip DDM conversion — wrap everything in a single configuration-profile component
 jamf-cli pro blueprints import-profile "My Restrictions" --legacy
 
-# Include payload types not natively supported by the Platform API
+# Set (or override) the blueprint scope — blueprints require at least one device group (repeatable)
+jamf-cli pro blueprints import-profile "Software Update" --computer-group "All Managed Macs"
+jamf-cli pro blueprints import-profile "Managed Restrictions" --type mobile --mobile-device-group "Student iPads"
+
+# Send payloads that blueprints hard-disables anyway (the API will reject them)
 jamf-cli pro blueprints import-profile "My Restrictions" --include-unsupported
 ```
 
@@ -135,7 +139,13 @@ jamf-cli pro blueprints import-profile "My Restrictions" --include-unsupported
 | `com.apple.applicationaccess` (RSR keys) | `com.jamf.ddm.software-update-settings` |
 | `com.apple.SoftwareUpdate` | `com.jamf.ddm.software-update-settings` |
 
-Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Scope is carried over (target device groups only — individual computers, buildings, departments, limitations, and exclusions are not importable to blueprints).
+Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Some of these "Legacy payload" components can only be managed through the blueprints API — they appear read-only in the Jamf Pro UI. Scope is carried over (target device groups only — individual computers, buildings, departments, limitations, and exclusions are not importable to blueprints).
+
+> **Since v1.24.0:** import-profile now models what the blueprints API actually accepts rather than a narrow allowlist:
+>
+> - **Wider payload support.** The API schema-validates almost every Apple payload type itself and hard-disables only a fixed set (certificates, VPN, SSO, web clips, fonts, etc.). Those disabled types are skipped by default with a warning; everything else — dock, Wi-Fi, and so on — now imports. `--include-unsupported` sends the disabled ones anyway (the API will still reject them). System Policy – Kernel Extensions (`com.apple.syspolicy.kernel-extension-policy`) is now supported.
+> - **Smart Custom Settings (MCX) handling.** Application & Custom Settings payloads are unwrapped when their inner preference domain is a recognized Apple payload — one with a converter, or one Apple publishes a schema for (checked live from GitHub) — so converters run and the API validates the result. Third-party domains stay wrapped as opaque Custom Settings. `--legacy` keeps MCX fully intact.
+> - **Scope override + empty-scope guard.** `--computer-group` / `--mobile-device-group` (both repeatable) set the blueprint scope, overriding the profile's own. Because blueprints require at least one device group, a profile whose scope resolves to no groups (all computers, individual devices, buildings, or departments) now fails fast with an actionable error instead of a 400 from the API — supply one of these flags to fix it.
 
 ## Compliance Benchmarks (`cb`)
 
@@ -217,19 +227,21 @@ jamf-cli pro rules list --baseline-id <baseline-id>
 
 ## Benchmark Reports (`benchmark-reports`)
 
-Compliance reporting for existing benchmarks. Each subcommand takes a benchmark **ID** (from `compliance-benchmarks list`), not a title.
+Compliance reporting for existing benchmarks. Each subcommand takes a benchmark **ID** (from `compliance-benchmarks list`) as a positional argument, or — since v1.24.0 — a benchmark **title** via `--name` (resolved against `compliance-benchmarks`), so you no longer have to look the ID up first.
 
 ```bash
 # Per-rule compliance stats for a benchmark (passed / failed / unknown counts)
 jamf-cli pro benchmark-reports rules <benchmark-id>
+jamf-cli pro benchmark-reports rules --name "CIS macOS 15"
 jamf-cli pro benchmark-reports rules <benchmark-id> --rule-search "firewall" --sort passed:desc
 
 # Devices for a benchmark, optionally filtered to a single rule
 jamf-cli pro benchmark-reports devices <benchmark-id>
-jamf-cli pro benchmark-reports devices <benchmark-id> --rule-id <rule-id> --sort deviceName:asc
+jamf-cli pro benchmark-reports devices --name "CIS macOS 15" --rule-id <rule-id> --sort deviceName:asc
 
 # Overall compliance percentage for a benchmark
 jamf-cli pro benchmark-reports compliance-percentage <benchmark-id>
+jamf-cli pro benchmark-reports compliance-percentage --name "CIS macOS 15"
 ```
 
 ## Platform Devices (`pdev`)
@@ -313,15 +325,22 @@ jamf-cli pro platform-device-groups get "Engineering" --device-type MOBILE
 Declarative Device Management reporting — check declaration deployment status across your fleet.
 
 ```bash
-# Get the declaration report for a specific device (by device ID)
-jamf-cli pro ddm-reports device declarations <device-id>
+# Get the declaration report for a specific device (by device ID) — --filter is required
+jamf-cli pro ddm-reports device declarations <device-id> --filter 'active==true'
 
-# List devices reporting a specific declaration
-jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" --sort declarationType,asc
+# List devices reporting a specific declaration — --filter is required
+jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" --filter 'active==true' --sort declarationType,asc
 
 # List devices with failed/invalid declarations and error reasons
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
+
+> **`--filter` is required** on `device declarations` and `declaration devices` — the API has no "return everything" mode for these reports, so running them without `--filter` fails with `required flag(s) "filter" not set`. Filters use RSQL and apply only to declarations already on the device (PENDING declarations are excluded). Allowed fields:
+>
+> - `device declarations`: `declarationIdentifier`, `active`, `validityState`, `declarationType`, `dateUpdated`, `channel`
+> - `declaration devices`: `deviceId`, `channel`, `lastReportTime`, `active`, `validityState`, `declarationType`, `dateUpdated`
+>
+> For example, `--filter 'validityState=="INVALID"'` returns only the failing declarations. The `errors` subcommand takes no `--filter` — it already scopes to failed/invalid declarations.
 
 ## Platform Reports
 

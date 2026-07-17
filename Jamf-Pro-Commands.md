@@ -283,6 +283,29 @@ jamf-cli pro classic-advanced-mobile-device-searches apply --from-file search.xm
 jamf-cli pro classic-patch-reports get 3
 ```
 
+## Device History (Classic API) — v1.24.0+
+
+`classic-computer-history` and `classic-mobile-history` fetch a device's Classic API history record — management commands, policy logs, audits, user/location history, and more. Both are `get`-only (no `list`); `get` looks up a device by `id`, `--name`, `--serialnumber` (or its new `--serial` alias), `--macaddress`, or `--udid`.
+
+```bash
+# Get a computer's full history by ID
+jamf-cli pro classic-computer-history get 42
+
+# Look up by serial number (--serial is an alias for --serialnumber)
+jamf-cli pro classic-computer-history get --serial C02X1234
+
+# Return only one section of the record, server-side, with --subset (tab-completable)
+jamf-cli pro classic-computer-history get --serial C02X1234 --subset Commands
+jamf-cli pro classic-mobile-history get --name "Lab iPad 12" --subset ManagementCommands
+```
+
+`--subset` narrows the response to a single section server-side (one value — the API's `&`-combined multi-subset syntax isn't supported here yet). Tab-complete to see the valid sections:
+
+- **Computer history:** `General`, `ComputerUsageLogs`, `Audits`, `PolicyLogs`, `CasperRemoteLogs`, `ScreenSharingLogs`, `CasperImagingLogs`, `Commands`, `UserLocation`, `MacAppStoreApplications`
+- **Mobile device history:** `General`, `ManagementCommands`, `UserLocation`, `Audits`, `Applications`, `Ebooks`
+
+> **Note:** When `--subset` is combined with a non-ID lookup (e.g. `--serial`), the CLI first resolves the record's ID, then requests the subset by ID — the only form the Platform Gateway's Classic proxy allows. The `--serial` alias for `--serialnumber` is also available on `classic-mobile-devices get`.
+
 ## App Installers
 
 `app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, history, version updates, and retry operations.
@@ -1183,7 +1206,7 @@ jamf-cli pro mobile-devices unlock-user-account --serial F4K3SER1AL --yes
 
 Resources that have no modern API equivalent are available via the Classic API (`/JSSResource/`). All classic commands use the `classic-` prefix.
 
-Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) with `--name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources (e.g., `classic-accounts`, `classic-computer-history`) only support `list` and `get`.
+Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) with `--name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources support only a subset of these — e.g. `classic-accounts` is `list`-only, while `classic-computer-history` and `classic-mobile-history` are `get`-only.
 
 Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, removable MAC addresses, and administration. Run `jamf-cli commands -o table` to see the full list.
 
