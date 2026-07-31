@@ -20,6 +20,19 @@ Download pre-built binaries from [GitHub Releases](https://github.com/Jamf-Conce
 go install github.com/Jamf-Concepts/jamf-cli/cmd/jamf-cli@latest
 ```
 
+### Staying current
+
+Releases land roughly weekly, and a stale binary is the usual cause of "that command doesn't exist" against endpoints a newer build already generates. Since **v1.26.0** an interactive release build checks once a day whether a newer version exists and prints a one-line hint naming the upgrade command for *your* install channel:
+
+```
+hint: new jamf-cli release: v1.25.2 → v1.26.0 (brew upgrade jamf-cli)
+      https://github.com/Jamf-Concepts/jamf-cli/releases/tag/v1.26.0
+```
+
+It never runs in CI, when output is piped, or under `--quiet` / `--no-hints`, and the CLI never updates itself. To silence it, see [[Configuration & Profiles#Release Update Notice (v1.26.0+)]].
+
+> A `go install` build now reports its real module version rather than `dev`, so bug reports from that channel are traceable and the notice works there too.
+
 ## Jamf Pro Quick Start — Platform Gateway (Recommended)
 
 For **Jamf Cloud** instances, the **platform gateway** is the recommended setup path. A single profile routes all Pro API traffic through the Jamf Platform Gateway and unlocks additional **Platform API commands** — blueprints, compliance benchmarks, device groups, and DDM reports.

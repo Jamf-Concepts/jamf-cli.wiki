@@ -306,8 +306,8 @@ Platform access requires separate credentials (client ID, client secret, tenant 
 # List blueprints (requires platform auth)
 jamf-cli school blueprints list
 
-# Get a blueprint by name
-jamf-cli school blueprints get "iPad Standard"
+# Get a blueprint — Platform commands take a positional <id>, so look up by --name
+jamf-cli school blueprints get --name "iPad Standard"
 
 # DDM declaration report for a device (by device ID) — --filter is required
 jamf-cli school ddm-reports device declarations <device-id> --filter 'active==true'

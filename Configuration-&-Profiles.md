@@ -13,6 +13,11 @@ default-profile: platform
 # table when stdout is a terminal, json when piped/redirected.
 default-output: table
 
+# Gates the once-a-day "a newer jamf-cli is available" notice (since v1.26.0).
+# Omit the key to leave it enabled; set false to silence it for every
+# invocation — e.g. on a fleet that upgrades via a deployed package.
+update-check: true
+
 profiles:
   # Platform gateway profile (recommended — enables Pro API + Platform API commands)
   platform:
@@ -279,7 +284,7 @@ Health checks probe `/healthCheck.html` concurrently for all profiles. Status in
 jamf-cli config show
 ```
 
-Output is a structured record: `config-file`, `default-profile`, `default-output`, and a `profiles[]` array. Secret references (e.g., `keychain:jamf-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
+Output is a structured record: `config-file`, `default-profile`, `default-output`, `update-check` (v1.26.0+), and a `profiles[]` array. Secret references (e.g., `keychain:jamf-cli/prod/client-secret`) are displayed as-is since they don't contain the actual secret value.
 
 ```bash
 jamf-cli config show -o yaml        # human-readable YAML
@@ -350,6 +355,7 @@ These flags are available on every command.
 | `--no-color` | | Disable colored output |
 | `--no-hints` | | Suppress advisory hints (e.g. large-result narrowing tips); keeps spinner and progress output (or `JAMF_CLI_NO_HINTS` env) — v1.18.0+ |
 | `--no-version-check` | | Skip the tenant version compatibility probe (or `JAMF_NO_VERSION_CHECK` env) — v1.18.0+ |
+| `--no-update-check` | | Skip the daily check for a newer jamf-cli release (or `JAMF_CLI_NO_UPDATE_CHECK` env, or `update-check: false` in config) — v1.26.0+ |
 | `--dry-run` | `-n` | Preview changes without executing |
 
 ### Connection flags
@@ -374,6 +380,7 @@ Credentials are provided via environment variables (see below) or config profile
 | `JAMF_CLI_ARGS` | Prepend default flags to every invocation (e.g., `--quiet --no-input`). Supports shell quoting for values with spaces (e.g., `--profile "My CI Profile"`). |
 | `JAMF_CLI_NO_HINTS` | Suppress advisory hints while keeping spinner and progress output (equivalent to `--no-hints`) — v1.18.0+ |
 | `JAMF_NO_VERSION_CHECK` | Skip the tenant version compatibility probe (equivalent to `--no-version-check`) — v1.18.0+ |
+| `JAMF_CLI_NO_UPDATE_CHECK` | Skip the daily newer-release check (equivalent to `--no-update-check`). Value-parsed, so `=0` leaves the check on — v1.26.0+ |
 | `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 
@@ -468,3 +475,52 @@ Set to `0` to disable:
 ```
 
 The cooldown is **automatically skipped** when `--no-input` is set, so CI/CD pipelines are never affected. It is also skipped when using environment variable auth (no profile name).
+
+## Release Update Notice (v1.26.0+)
+
+jamf-cli installs through four channels (Homebrew tap, `.pkg`, release tarball, `go install`) and none of them tells you when your copy is stale — which is how admins end up hitting "that command doesn't exist" for endpoints a newer build already generates. Since v1.26.0, an interactive release build checks **at most once per 24 hours** whether a newer release exists and prints a one-line advisory to **stderr** after the command succeeds:
+
+```
+hint: new jamf-cli release: v1.25.2 → v1.26.0 (brew upgrade jamf-cli)
+      https://github.com/Jamf-Concepts/jamf-cli/releases/tag/v1.26.0
+```
+
+The upgrade command shown matches how *your* binary was installed — `brew upgrade jamf-cli` for a Homebrew install, `go install github.com/Jamf-Concepts/jamf-cli/cmd/jamf-cli@latest` for a `go install` build, and the releases URL otherwise. The CLI never self-updates: a Homebrew-managed or `.pkg`-deployed binary often lives in a path the invoking user cannot write, and swapping it out from under Homebrew's manifest would break `brew doctor`.
+
+### Opt out
+
+Three equivalent switches, in resolution order:
+
+```bash
+jamf-cli pro computers list --no-update-check   # this invocation
+export JAMF_CLI_NO_UPDATE_CHECK=1               # this shell session
+```
+
+```yaml
+# ~/.config/jamf-cli/config.yaml — every invocation on this machine
+update-check: false
+```
+
+The config key is the fleet-wide switch: set it once for an estate that upgrades through a deployed package rather than by hand.
+
+### When it never runs
+
+The notice targets a human at a terminal running a release build, and nothing else. Every one of these is a veto:
+
+| Condition | Why |
+|---|---|
+| `--no-update-check`, `JAMF_CLI_NO_UPDATE_CHECK`, `update-check: false` | Explicit opt-out |
+| `--quiet` or `--no-hints` | The notice is an advisory hint |
+| stdout **or** stderr is not a TTY | Piped stdout means a script is consuming output; redirected stderr means someone is capturing logs |
+| `CI`, `CONTINUOUS_INTEGRATION`, `BUILD_NUMBER`, `RUN_ID`, `GITHUB_ACTIONS`, `GITLAB_CI`, or `TF_BUILD` is set | Automated run |
+| `mcp`, `completion`, `agent-context`, `version`, `help` | Output is consumed by a machine (`mcp serve` speaks JSON-RPC over stdio) or already answers a question about this binary |
+| The command failed | Printed on the success path only |
+| Non-release version (`dev`, a `git describe` suffix, `-dirty`, a prerelease) | No defined upgrade target |
+
+### Cost and caching
+
+The probe runs in a background goroutine with a hard **2-second** deadline, and the result is cached in `~/.config/jamf-cli/.update-cache.json` (mode 0600, beside the config file) for **24 hours** — a failed probe is cached for **1 hour**, so an offline machine stops paying the timeout on every command. The notice is rendered in the post-run phase, so it can neither delay nor interleave with the command's own output, and it never touches stdout.
+
+The latest version comes from the **Go module proxy** (`proxy.golang.org`), with the `github.com/Jamf-Concepts/jamf-cli/releases/latest` redirect as a fallback. Neither is rate-limited per IP — unlike the GitHub API, whose 60-requests-per-hour unauthenticated budget is shared by every client behind one corporate NAT.
+
+> **Homebrew grace period:** the tap is bumped shortly *after* the GitHub release, so Homebrew installs stay quiet for the first 24 hours of a release's life rather than pointing at a version `brew upgrade` cannot resolve yet.

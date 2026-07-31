@@ -12,6 +12,8 @@ jamf-cli pro computers list --no-input -o json
 
 > **Important:** When `--no-input` is set, destructive operations (delete, erase, lock, wipe, etc.) will fail with an error unless `--yes` is also passed. This prevents accidental data loss in automated environments.
 
+> **Since v1.26.0:** the daily "new jamf-cli release" advisory (see [[Configuration & Profiles#Release Update Notice (v1.26.0+)]]) never fires in a pipeline — it is vetoed by any of `CI`, `CONTINUOUS_INTEGRATION`, `BUILD_NUMBER`, `RUN_ID`, `GITHUB_ACTIONS`, `GITLAB_CI`, or `TF_BUILD`, and again by stdout or stderr not being a terminal. No flag is needed. If you run jamf-cli from an interactive shell inside a container that sets none of those markers and want it off anyway, pass `--no-update-check` or export `JAMF_CLI_NO_UPDATE_CHECK=1`.
+
 ### Destructive Operations in CI
 
 Destructive commands — `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown` — require explicit confirmation. In CI/CD, pass both `--no-input` and `--yes` to run them unattended:

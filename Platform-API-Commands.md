@@ -10,6 +10,8 @@ For shared CLI patterns (apply, scaffold, pagination, dry-run), see [[CLI Patter
 
 Platform commands are always visible in `pro --help`, but return a clear error with setup instructions when platform auth is not configured.
 
+> **Identifiers: positional `<id>`, names via `--name`.** Unlike Protect and School (which take a positional `<name>`), Platform commands take the resource **ID** positionally and resolve names through a `--name` flag. Passing a name positionally sends it to the API as an ID and 404s; passing both `<id>` and `--name` is rejected. The exceptions are `blueprints clone <source-name> <new-name>`, `compliance-benchmarks export <title>` / `clone <source-title> <new-title>`, and `platform-device-groups add-members` / `remove-members <name>` (all names positionally), `platform-devices get`/`delete <id|serial>` (either, auto-detected), and `ddm-reports device <deviceId>` (ID only, no `--name`).
+
 ## Aliases
 
 | Command | Alias |
@@ -29,8 +31,9 @@ Manage deployment blueprints — define configurations and deploy them to device
 jamf-cli pro blueprints list
 jamf-cli pro blueprints list --sort name:asc --search "staging"
 
-# Get a blueprint by name
-jamf-cli pro blueprints get "macOS Standard"
+# Get a blueprint — by UUID, or by name with --name
+jamf-cli pro blueprints get 0f0e6b0c-1f2a-4c3d-9e8f-7a6b5c4d3e2f
+jamf-cli pro blueprints get --name "macOS Standard"
 
 # Create or update a blueprint
 jamf-cli pro blueprints apply --from-file blueprint.json --yes
@@ -39,35 +42,34 @@ jamf-cli pro blueprints apply --from-file blueprint.json --yes
 jamf-cli pro blueprints apply --scaffold
 
 # Export a blueprint (round-trippable to apply)
-jamf-cli pro blueprints export "macOS Standard" -o yaml > blueprint.yaml
+jamf-cli pro blueprints export --name "macOS Standard" -o yaml > blueprint.yaml
 
-# Clone a blueprint
+# Clone a blueprint (the one command that takes names positionally)
 jamf-cli pro blueprints clone "macOS Standard" "macOS Standard - Test"
 
 # Deploy / undeploy
-jamf-cli pro blueprints deploy "macOS Standard"
-jamf-cli pro blueprints undeploy "macOS Standard"
+jamf-cli pro blueprints deploy --name "macOS Standard"
+jamf-cli pro blueprints undeploy --name "macOS Standard"
 
 # Get deployment status report
-jamf-cli pro blueprints report "macOS Standard"
+jamf-cli pro blueprints report --name "macOS Standard"
 
 # Delete a blueprint
-jamf-cli pro blueprints delete "macOS Standard" --yes
+jamf-cli pro blueprints delete --name "macOS Standard" --yes
 ```
 
 ### Blueprint Scope Management
 
 ```bash
-# List device groups in a blueprint's scope (by name or ID)
-jamf-cli pro blueprints scope list "macOS Standard"
+# List device groups in a blueprint's scope (positional UUID, or --name)
+jamf-cli pro blueprints scope list 0f0e6b0c-1f2a-4c3d-9e8f-7a6b5c4d3e2f
 jamf-cli pro blueprints scope list --name "macOS Standard"
 
 # Add device groups to scope (--computer-group / --mobile-device-group by name, or --group-id by UUID; all repeatable)
-jamf-cli pro blueprints scope add "macOS Standard" --computer-group "All Macs"
 jamf-cli pro blueprints scope add --name "macOS Standard" --computer-group "All Macs"
 
 # Remove device groups from scope
-jamf-cli pro blueprints scope remove "macOS Standard" --computer-group "Test Devices"
+jamf-cli pro blueprints scope remove --name "macOS Standard" --computer-group "Test Devices"
 ```
 
 ### Blueprint Components
@@ -141,11 +143,32 @@ jamf-cli pro blueprints import-profile "My Restrictions" --include-unsupported
 
 Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Some of these "Legacy payload" components can only be managed through the blueprints API — they appear read-only in the Jamf Pro UI. Scope is carried over (target device groups only — individual computers, buildings, departments, limitations, and exclusions are not importable to blueprints).
 
-> **Since v1.24.0:** import-profile now models what the blueprints API actually accepts rather than a narrow allowlist:
+> **Since v1.24.0:**
 >
-> - **Wider payload support.** The API schema-validates almost every Apple payload type itself and hard-disables only a fixed set (certificates, VPN, SSO, web clips, fonts, etc.). Those disabled types are skipped by default with a warning; everything else — dock, Wi-Fi, and so on — now imports. `--include-unsupported` sends the disabled ones anyway (the API will still reject them). System Policy – Kernel Extensions (`com.apple.syspolicy.kernel-extension-policy`) is now supported.
-> - **Smart Custom Settings (MCX) handling.** Application & Custom Settings payloads are unwrapped when their inner preference domain is a recognized Apple payload — one with a converter, or one Apple publishes a schema for (checked live from GitHub) — so converters run and the API validates the result. Third-party domains stay wrapped as opaque Custom Settings. `--legacy` keeps MCX fully intact.
-> - **Scope override + empty-scope guard.** `--computer-group` / `--mobile-device-group` (both repeatable) set the blueprint scope, overriding the profile's own. Because blueprints require at least one device group, a profile whose scope resolves to no groups (all computers, individual devices, buildings, or departments) now fails fast with an actionable error instead of a 400 from the API — supply one of these flags to fix it.
+> - **Scope override + empty-scope guard.** `--computer-group` / `--mobile-device-group` (both repeatable) set the blueprint scope, overriding the profile's own. Because blueprints require at least one device group, a profile whose scope resolves to no groups (all computers, individual devices, buildings, or departments) fails fast with an actionable error instead of a 400 from the API — supply one of these flags to fix it.
+> - **Disabled payload types are skipped, not sent.** Blueprints hard-disables a fixed set (certificates, VPN, SSO, web clips, fonts, and others); those are dropped with a warning. `--include-unsupported` sends them anyway, and the API will reject them.
+
+### How payload types are actually delivered — v1.25.2+
+
+The `com.jamf.ddm-configuration-profile` component does **not** accept any Apple payload, despite what the API reference says: it matches `payloadType` against a **fixed registry** of types it will take standalone. A type outside that registry is rejected with a message that names only the whole component and no payload, key, or reason:
+
+```json
+{"httpStatus":400,"errors":[{"code":"VALIDATION_FAILURE",
+  "field":"steps[0].components[2].configuration",
+  "description":"Failed to validate configuration."}]}
+```
+
+Before v1.25.2 that meant several stock Jamf Pro profiles — a stock **Restrictions** profile, a stock **Login Window** profile — failed outright and created nothing. Wire-probing every payload type Apple publishes (plus Jamf's own spellings) found 74 accepted standalone, 22 explicitly disabled, and 40 unknown to the registry, including well-documented ones: `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, `com.apple.TimeMachine`, `com.apple.systemuiserver`, `com.apple.mail.managed`, `.GlobalPreferences`. Apple publishing a schema says nothing about what the registry knows.
+
+Since v1.25.2 `import-profile` (and `components configuration-profile`) models that reality:
+
+- **Out-of-registry types are wrapped, not dropped.** A payload whose type the registry doesn't know is delivered as `com.apple.ManagedClient.preferences` (Application & Custom Settings), which the API accepts for **every** domain probed — including third-party ones like `com.microsoft.Word` — and which is the correct legacy delivery for those domains anyway. No settings are lost.
+- **Jamf's non-canonical spelling is rewritten.** Jamf Pro writes its User Preferences payload as `com.apple.preferences.users` (Apple's *filename*); the registry only knows `com.apple.preference.users`. One character used to fail a whole profile.
+- **MCX unwrapping is narrower and now offline.** An Application & Custom Settings payload is unwrapped to a standalone payload only when a DDM converter will consume its inner domain, or the registry accepts that domain. The previous rule — "Apple publishes a schema for it", checked live from GitHub — turned importable profiles into rejected ones for `com.apple.Safari` and friends. Classification is now deterministic and needs no network call. `--legacy` still keeps MCX fully intact.
+
+Result: both previously-failing stock profiles import cleanly (Restrictions wraps 4 payloads and rewrites 1 spelling; Login Window wraps 3).
+
+> **Note:** Missing a type from the registry is benign — it gets MCX-wrapped and still delivered. Guessing one *in* is not, so the CLI's list is deliberately conservative.
 
 ## Compliance Benchmarks (`cb`)
 
@@ -158,8 +181,9 @@ jamf-cli pro baselines list
 # List all benchmarks
 jamf-cli pro compliance-benchmarks list
 
-# Get a benchmark by title
-jamf-cli pro compliance-benchmarks get "CIS macOS 15"
+# Get a benchmark — by ID, or by title with --name
+jamf-cli pro compliance-benchmarks get <benchmark-id>
+jamf-cli pro compliance-benchmarks get --name "CIS macOS 15"
 
 # Create a benchmark from a portable JSON/YAML file (group names, not IDs)
 jamf-cli pro compliance-benchmarks apply --from-file benchmark.json
@@ -173,6 +197,7 @@ jamf-cli pro compliance-benchmarks apply --scaffold
 jamf-cli pro compliance-benchmarks apply --scaffold-from-baseline "<baseline-id>"
 
 # Export a benchmark as portable JSON/YAML (group IDs replaced with names)
+# export/clone are the exceptions — they take titles positionally
 jamf-cli pro compliance-benchmarks export "CIS macOS 15"
 jamf-cli pro compliance-benchmarks export "CIS macOS 15" -o yaml > benchmark.yaml
 
@@ -183,8 +208,8 @@ jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Staging"
 jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Test" \
   --computer-group "Test Devices"
 
-# Delete a benchmark
-jamf-cli pro compliance-benchmarks delete "CIS macOS 15" --yes
+# Delete a benchmark (positional ID, or --name for the title)
+jamf-cli pro compliance-benchmarks delete --name "CIS macOS 15" --yes
 ```
 
 > **Note:** Benchmarks cannot be updated after creation — `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where device group IDs are replaced with names, making the output safe to apply to a different instance.
@@ -291,8 +316,9 @@ Manage device groups via the Platform API. Static groups support member manageme
 jamf-cli pro platform-device-groups list
 jamf-cli pro platform-device-groups list --sort name:asc
 
-# Get a device group by name
-jamf-cli pro platform-device-groups get "All macOS Devices"
+# Get a device group — by ID, or by name with --name
+jamf-cli pro platform-device-groups get <group-id>
+jamf-cli pro platform-device-groups get --name "All macOS Devices"
 
 # Create or update a device group
 jamf-cli pro platform-device-groups apply --from-file group.json --yes
@@ -301,24 +327,27 @@ jamf-cli pro platform-device-groups apply --from-file group.json --yes
 jamf-cli pro platform-device-groups apply --scaffold
 
 # Export a group as YAML (round-trippable to apply)
-jamf-cli pro platform-device-groups get "All macOS Devices" -o yaml
+jamf-cli pro platform-device-groups get --name "All macOS Devices" -o yaml
 
 # Delete a device group
-jamf-cli pro platform-device-groups delete "Test Group" --yes
+jamf-cli pro platform-device-groups delete --name "Test Group" --yes
 
-# List group members
-jamf-cli pro platform-device-groups members "All macOS Devices"
+# List group members (positional <id>, or --name)
+jamf-cli pro platform-device-groups members --name "All macOS Devices"
 
-# Add/remove members from a static group (--id is repeatable)
+# Add/remove members from a static group — these two take the group NAME
+# positionally; --id is the repeatable device ID
 jamf-cli pro platform-device-groups add-members "Manual Group" --id <device-id-1> --id <device-id-2>
 jamf-cli pro platform-device-groups remove-members "Manual Group" --id <device-id-1>
 
 # Disambiguate by device type when a computer group and a mobile device group share a name (v1.18.0+)
-jamf-cli pro platform-device-groups get "Engineering" --device-type COMPUTER
-jamf-cli pro platform-device-groups get "Engineering" --device-type MOBILE
+jamf-cli pro platform-device-groups get --name "Engineering" --device-type COMPUTER
+jamf-cli pro platform-device-groups get --name "Engineering" --device-type MOBILE
 ```
 
-> **`--device-type` (v1.18.0+):** A computer group and a mobile device group can have the same name, which makes a bare `--name`/positional lookup ambiguous. Pass `--device-type COMPUTER` or `--device-type MOBILE` to narrow the name lookup. The flag is available on the subcommands that resolve a group by name: `get`, `delete`, `members`, `add-members`, `remove-members`, `patch`, and `patch-members`.
+> **`--device-type` (v1.18.0+):** A computer group and a mobile device group can have the same name, which makes a bare name lookup ambiguous. Pass `--device-type COMPUTER` or `--device-type MOBILE` to narrow it. The flag is available on the subcommands that resolve a group by name: `get`, `delete`, `members`, `add-members`, `remove-members`, `patch`, and `patch-members`.
+>
+> Identifier shapes differ within this group: `get`, `delete`, `members`, `patch`, and `patch-members` take a positional `<id>` with `--name` for lookup; `add-members` and `remove-members` take the group `<name>` positionally.
 
 ## DDM Reports (`ddm`)
 

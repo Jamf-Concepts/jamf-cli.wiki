@@ -17,19 +17,20 @@ jamf-cli pro blueprints apply --scaffold > blueprint.json
 jamf-cli pro blueprints apply --from-file blueprint.json
 
 # Deploy a blueprint to its target groups
-jamf-cli pro blueprints deploy "macOS Standard"
+# (Platform commands take a positional <id> — use --name to look up by name)
+jamf-cli pro blueprints deploy --name "macOS Standard"
 
 # Check deployment status
-jamf-cli pro blueprints report "macOS Standard"
+jamf-cli pro blueprints report --name "macOS Standard"
 
 # Undeploy (remove from devices)
-jamf-cli pro blueprints undeploy "macOS Standard"
+jamf-cli pro blueprints undeploy --name "macOS Standard"
 
-# Clone a blueprint for testing
+# Clone a blueprint for testing (clone is the exception — names positionally)
 jamf-cli pro blueprints clone "macOS Standard" "macOS Standard - Staging"
 
 # Export / import round-trip
-jamf-cli pro blueprints export "macOS Standard" -o yaml > bp.yaml
+jamf-cli pro blueprints export --name "macOS Standard" -o yaml > bp.yaml
 # ... edit, transfer to another tenant ...
 jamf-cli pro blueprints apply --from-file bp.yaml --yes
 ```
@@ -58,7 +59,9 @@ jamf-cli pro blueprints import-profile "FileVault Settings" --blueprint-name "Fi
 jamf-cli pro blueprints import-profile "Software Update" --computer-group "All Managed Macs"
 ```
 
-> **Since v1.24.0:** import-profile sends almost every Apple payload type to the API (only a fixed set of hard-disabled types is skipped with a warning; `--include-unsupported` overrides), unwraps Custom Settings (MCX) payloads whose inner domain is a recognized Apple payload, and requires the resulting scope to include at least one device group — use `--computer-group` / `--mobile-device-group` to set or override it. See [[Platform API Commands#Import Classic Profile as Blueprint]] for details.
+> **Since v1.24.0:** import-profile skips the payload types blueprints hard-disables (with a warning; `--include-unsupported` sends them anyway) and requires the resulting scope to include at least one device group — use `--computer-group` / `--mobile-device-group` to set or override it.
+>
+> **Since v1.25.2:** a payload whose type the blueprints API doesn't accept standalone — `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others — is now delivered as Application & Custom Settings (MCX) instead of failing the whole import with an opaque `Failed to validate configuration.` 400. Stock Restrictions and Login Window profiles that previously created nothing now import cleanly. MCX unwrapping is also narrower and no longer makes a live GitHub call. See [[Platform API Commands#How payload types are actually delivered — v1.25.2+]] for the full model.
 
 ## Blueprint Component Scaffolds
 

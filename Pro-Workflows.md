@@ -538,6 +538,26 @@ jamf-cli pro report security -o table
 jamf-cli pro report security -o json
 ```
 
+### Application usage for one device — v1.25.0+
+
+`classic-computer-app-usage` answers "what has this Mac actually been running?" over a date range — useful for licence reclaim and for checking whether a deployed app is being used at all.
+
+```bash
+# Last 30 days for one machine, as a spreadsheet
+jamf-cli pro classic-computer-app-usage --serial C02XL0ABCDEF --last 30d \
+  -o csv --out-file app-usage.csv
+
+# Top 10 apps by foreground minutes last month
+# (rows are already flat — one per date + app — so jq needs no unnesting)
+jamf-cli pro classic-computer-app-usage --id 42 --start 2026-06-01 --end 2026-06-30 \
+  -o json --no-input \
+  | jq 'group_by(.name)
+        | map({app: .[0].name, minutes: (map(.foreground) | add)})
+        | sort_by(-.minutes) | .[:10]'
+```
+
+Identify the computer with exactly one of `--id`, `--serial`, `--udid`, or `--name`, and give the range as `--start`+`--end` (`yyyy-mm-dd`) or `--last` (`30d`, `2w`). See [[Jamf Pro Commands#Application Usage (Classic API) — v1.25.0+]] for the output columns.
+
 ## Multi-Instance Operations
 
 The `multi` command runs any command against multiple profiles in one shot. Profiles can be selected by glob pattern, explicit list, file, or interactively.

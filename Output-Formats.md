@@ -304,6 +304,8 @@ export JAMF_CLI_NO_HINTS=1        # suppress for the whole session
 
 `--no-hints` is narrower than `--quiet`: it silences only the advisory hint while keeping the spinner and progress output. `--quiet` suppresses the hint too (along with all other non-error output).
 
+> **Since v1.26.0:** the once-a-day "new jamf-cli release" notice counts as an advisory hint, so `--no-hints`, `JAMF_CLI_NO_HINTS`, and `--quiet` all suppress it as well. It also never fires unless both stdout and stderr are terminals. See [[Configuration & Profiles#Release Update Notice (v1.26.0+)]] for its own opt-outs.
+
 ## Verbose Mode
 
 Verbose is a **count flag** — repeat to add detail. Three levels (added in v1.14.0):

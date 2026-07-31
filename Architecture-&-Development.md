@@ -80,6 +80,18 @@ cliClient (real HTTP) → dryRunClient (intercepts writes) → spinnerClient (sh
 - **`dryRunClient`** — Active when `--dry-run`. GET/HEAD pass through; POST/PUT/PATCH/DELETE print `[dry-run]` to stderr and return `{}`.
 - **`spinnerClient`** — Active when not `--quiet` and not `--verbose`. Shows braille spinner animation on stderr during requests.
 
+### Release Update Notifier (`internal/commands/update_check.go`, v1.26.0+)
+
+Started in `PersistentPreRunE` (before the auth-skip return, so auth-free commands are covered) and printed in `PersistentPostRunE` on the success path only, so it can neither delay nor interleave with the command's own output. Worth knowing if you add another background probe:
+
+- **Every suppression rule lives in one place** — `updateCheckGate` holds the policy as plain data (version shape, three opt-outs, `--quiet`, `--no-hints`, TTY on *both* stdout and stderr, CI markers, skipped commands), so it is testable without a terminal, a network, or a command tree. `mcp` must stay in the skip set: it speaks JSON-RPC over stdio.
+- **The latest version comes from the Go module proxy**, with the GitHub `releases/latest` redirect as fallback. The GitHub **API** must not be added as a source — its 60-req/hour unauthenticated budget is per IP, so one corporate NAT exhausts it. Version comparison uses `golang.org/x/mod/semver`; `compareProVersions` in `root.go` is not reusable (it truncates to three ints and ignores prerelease ordering).
+- **Notify, never self-update.** `detectInstallKind` classifies the install path and prints the upgrade command that actually works for it. Homebrew installs get a 24-hour grace period after a release because the tap is bumped afterwards.
+- Probe runs in a goroutine with a 2s deadline; result cached in `.update-cache.json` beside the config file (0600, temp-file-then-rename, mirroring `writeVersionCache`) for 24h, or 1h after a failure so an offline machine stops paying the timeout.
+- `main.resolveVersion` falls back to `debug.ReadBuildInfo` — without it every `go install` build reports `dev` and silently opts out of the check.
+
+Design rationale is recorded in `docs/solutions/design-patterns/release-update-notifier-2026-07-29.md`. User-facing documentation: [[Configuration & Profiles#Release Update Notice (v1.26.0+)]].
+
 ### Output Formatter (`internal/output/`)
 
 The `Formatter` handles five output formats:
@@ -432,6 +444,10 @@ The manifest (`specs/classic/resources.yaml`) defines each resource with:
 The Classic generator produces commands under the `classic-` prefix and handles the Classic API's JSON envelope format (response unwrapping). Commands are registered via `RegisterClassicCommands()` in `root.go`.
 
 The client's path normalization skips the `/api` prefix for paths starting with `/JSSResource/`.
+
+Since **v1.26.0** the classic registry template also owns the configuration-profile `<payloads>` wire format: `normalizeClassicProfilePayloadsForSend` is the final body transform on create/update/apply for the two profile resources, and `verifyClassicProfileStored` re-reads the stored payload afterwards and warns on any value the server changed. The behaviour and the server model behind it (Jamf PI-827, wire-verified per payload type) are recorded in `docs/solutions/conventions/classic-profile-payload-ampersand-escaping-2026-07-30.md` — read that before touching the escaping, and note that it must **not** extend to AppConfig fields, which are spec-compliant. User-facing detail: [[Jamf Pro Commands#Payload wire handling — v1.26.0+]].
+
+Endpoints whose shape the manifest can't express are hand-written instead — e.g. `computerapplicationusage` carries a date range in its URL path, so `classic-computer-app-usage` lives in `internal/commands/pro_classic_app_usage.go` (v1.25.0+) with a comment in `resources.yaml` marking why it is absent from the manifest.
 
 ## Make Targets
 

@@ -239,8 +239,8 @@ jamf-cli protect analytics export "Suspicious Login" > rule.yaml
 # ... edit rule.yaml ...
 jamf-cli protect analytics apply --from-file rule.yaml --yes
 
-# Blueprint round-trip
-jamf-cli pro blueprints export "macOS Standard" -o yaml > bp.yaml
+# Blueprint round-trip (Platform commands take a positional <id>, so look up by --name)
+jamf-cli pro blueprints export --name "macOS Standard" -o yaml > bp.yaml
 jamf-cli pro blueprints apply --from-file bp.yaml --yes -p staging-platform
 ```
 
@@ -300,6 +300,8 @@ jamf-cli school devices get "MacBook-Pro"
 jamf-cli school classes get "Math 101"
 ```
 
+> **Platform API commands are the exception to the exception.** `blueprints`, `compliance-benchmarks`, `platform-device-groups`, and the `school blueprints` equivalents take a positional **`<id>`** plus a `--name` flag — the Protect shape does *not* carry over. A name passed positionally is sent to the API as an ID and 404s, and passing both `<id>` and `--name` is rejected. Three shapes differ: `blueprints clone <source-name> <new-name>` and `compliance-benchmarks export <title>` / `clone <source-title> <new-title>` take names positionally; `platform-devices get` accepts either a UUID or a serial number positionally (auto-detected); `ddm-reports device` takes a device ID only, with no `--name` lookup.
+
 ## Update with `--set` (fetch-merge-replace)
 
 `update --set key=value` lets you change individual fields on resources whose API only exposes a full-record PUT (no PATCH). The CLI fetches the current record, merges your `--set` changes in, drops read-only fields, and writes the whole record back — omitted fields keep their current values. This means you get targeted, single-field edits even on resources that don't support `patch`.
@@ -318,6 +320,43 @@ echo '{"name":"HQ West"}' | jamf-cli pro buildings update 1
 Tab-completion for `--set` lists the mergeable field paths for each resource.
 
 > **Since v1.23.0:** `update --set` performs the fetch-merge-put automatically for PUT endpoints. For resources that expose a PATCH endpoint, prefer `patch` (below) — it sends only the changed fields rather than the whole record.
+
+### Typed `--set` values — v1.25.1+
+
+`--set` values are parsed against the field's declared type in the API schema, not guessed from the text. **Array and object fields take a JSON value**, and the CLI verifies the kind before sending:
+
+```bash
+# Array field — pass real JSON, quoted so the shell leaves it alone
+jamf-cli pro api-roles update --name "Read Only" --set privileges='["Read Computers","Read Policies"]'
+jamf-cli pro computer-prestages update 3 --set customPackageIds='["295","301"]'
+
+# Object field
+jamf-cli pro computer-prestages update 3 --set locationInformation='{"realname":"Lab","room":"2.04"}'
+
+# Nested scalars still use dot-notation
+jamf-cli pro computer-prestages update 3 --set accountSettings.adminUsername=labadmin
+```
+
+Before v1.25.1, a non-scalar value was coerced to a string — `customPackageIds=["295"]` shipped the literal text `"[\"295\"]"` instead of an array, with no error. Now:
+
+- **array / object** — JSON-decoded and kind-checked; a mismatch is rejected with a hint instead of being sent
+- **integer / number / boolean** — coerced, and non-parseable input is rejected
+- **string** — kept as literal text, so numeric-looking string IDs (`enrollmentSiteId=-1`) are no longer silently sent as numbers
+- **`null`** — still clears the field
+- **dot-notation into an array or scalar parent** — rejected rather than building a bogus nested object
+
+The `--help` for `update` and `patch` lists the settable fields with their types, and calls out the array/object ones separately under *"Array and object fields accept a JSON value"*. This applies to both `update --set` (fetch-merge-PUT) and `patch --set` (merge-patch).
+
+### Write-only field warnings — v1.25.0+
+
+Because `update --set` is a fetch-merge-**replace**, fields the server never returns from a GET — passwords and secrets — cannot be merged back in, so a plain `--set` on such a resource blanks them. The CLI now warns for **every** write-only field on the endpoint, nested ones included, and tells you the exact incantation to preserve it:
+
+```
+warning: computer-prestage field "accountSettings.adminPassword" is write-only: the server never returns it,
+so this update will blank any existing value. Pass --set accountSettings.adminPassword=<value> to preserve it.
+```
+
+Coverage includes prestage `adminPassword` / `recoveryLockPassword`, distribution point passwords, and SMTP, GSX, SSO, LDAP, and local user-account secrets. Earlier releases only warned when a field was both top-level *and* required, so nested credentials were blanked silently. Prefer `patch` where the resource offers it — a merge-patch never touches fields you didn't send.
 
 ## Patch (JSON Merge Patch)
 
@@ -360,7 +399,7 @@ jamf-cli pro computers patch 101 --set general.assetTag=null
 
 | Flag | Description |
 |------|-------------|
-| `--set key=value` | Set a scalar field using dot-notation (repeatable) |
+| `--set key=value` | Set a field using dot-notation (repeatable). Scalars are coerced to the schema's type; array and object fields take a JSON value (v1.25.1+) |
 | `--from-file` | Path to a JSON merge-patch file |
 | `--scaffold` | Print a template showing all patchable fields |
 | `--name` | Look up resource by name (instead of positional ID) |

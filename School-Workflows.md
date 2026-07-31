@@ -147,7 +147,8 @@ jamf-cli school blueprints list
 jamf-cli school ddm-reports device declarations <device-id> --filter 'active==true'
 
 # Full blueprint management is available — see Platform Workflows
-jamf-cli school blueprints get "iPad Standard"
+# (Platform commands take a positional <id>; use --name to look up by name)
+jamf-cli school blueprints get --name "iPad Standard"
 jamf-cli school blueprints apply --from-file blueprint.json
 ```
 

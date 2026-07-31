@@ -216,6 +216,44 @@ jamf-cli pro classic-macos-config-profiles apply \
 | `--custom-payload-domain` | Preference domain override. Only valid with exactly one `--custom-payload-file`; inferred from filename when omitted. |
 | `--name` | Profile name override. Useful when the plist filename is not a meaningful profile name. |
 
+### Payload wire handling — v1.26.0+
+
+The Classic API's `<payloads>` field does not behave the way its own XML says it does: the server entity-decodes the submitted payload one extra time and **rejects the write with HTTP 409 "Unable to update the database"** if the result contains a bare `&` or `<`. Because a plist must encode those characters, that meant any profile containing something as ordinary as `<string>R&amp;D</string>` could not be uploaded at all — and a backup round-trip (`get` XML piped back into `apply`) failed the same way. This is Jamf PI-827.
+
+Since v1.26.0 the CLI handles the whole wire dance for you on `create`, `update`, and `apply` for both `classic-macos-config-profiles` and `classic-mobile-config-profiles`. No new flags — profiles that used to 409 now just upload:
+
+```bash
+# A profile with & or < in a value now uploads instead of returning 409
+jamf-cli pro classic-macos-config-profiles apply \
+  --from-file profile-meta.xml \
+  --mobileconfig-file /path/to/rnd-settings.mobileconfig \
+  --yes
+
+# get → apply round-trips (backup restore) work too
+jamf-cli pro classic-macos-config-profiles get 22 -o xml > profile.xml
+jamf-cli -p target pro classic-macos-config-profiles apply --from-file profile.xml --yes
+```
+
+What now happens automatically:
+
+| Input | Handling |
+|---|---|
+| Any `&` or `<` in a payload value | Escaped to the one form the server accepts, then wrapped in CDATA |
+| A GET/backup XML body piped back in | Entity-decoded first, so the true plist is recovered before re-escaping |
+| A **CMS-signed** `.mobileconfig` | The inner profile is extracted and uploaded, with a note on stderr — the Classic API cannot preserve a signature |
+| A **binary** plist (`bplist00` header) | Converted to XML |
+| An embedded `]]>` or CDATA section inside the plist | Rewritten as escaped character data so it cannot terminate the wrapper early |
+
+**Post-write verification.** After every successful write, the CLI re-fetches the stored payload and compares it against what you submitted. Where the server stored something different, it names the exact dotted paths on stderr:
+
+```
+warning: the server stored 2 payload value(s) differently than submitted (Jamf PI-827 — no wire format stores this mix of payload types faithfully): PayloadContent[3].LoginwindowText, PayloadContent[3].AdminHostInfo
+```
+
+That warning is not a CLI bug and there is no flag that fixes it. The server's storage behaviour is **per payload type**: types it re-renders — `com.apple.ManagedClient.preferences` (Custom Settings, values *and* dict keys) and `com.apple.notificationsettings` — store byte-exact, while every other macOS payload type and **all** mobile device payloads keep one extra entity layer, so a value containing a literal `&` or `<` arrives on device as `&amp;` / `&lt;`. No client can store those faithfully through this API — Jamf's own UI-created exports cannot be re-uploaded intact either. The warning exists so you find out at upload time rather than from a user. Where the value matters, deliver it as a Custom Settings (MCX) payload, or manage the profile through the Platform blueprints API instead.
+
+> **Note:** The escaping and verification deliberately apply to configuration profiles only. `classic-mobile-apps --appconfig-file` was wire-probed on the same tenants and is fully spec-compliant — escaping *there* would corrupt values (`A & B` stored as `A &amp; B`), so AppConfig is left alone. The signed/binary/`]]>` handling in the table above still applies to it. Separately, `classic-mac-apps --appconfig-file` is accepted by the server and then silently discarded (a subsequent `get` returns no `app_configuration` at all) — Mac App Store AppConfig is deprecated server-side, so the flag exists but is effectively inert on current Jamf Pro.
+
 ## Packages (Classic API)
 
 ```bash
@@ -305,6 +343,37 @@ jamf-cli pro classic-mobile-history get --name "Lab iPad 12" --subset Management
 - **Mobile device history:** `General`, `ManagementCommands`, `UserLocation`, `Audits`, `Applications`, `Ebooks`
 
 > **Note:** When `--subset` is combined with a non-ID lookup (e.g. `--serial`), the CLI first resolves the record's ID, then requests the subset by ID — the only form the Platform Gateway's Classic proxy allows. The `--serial` alias for `--serialnumber` is also available on `classic-mobile-devices get`.
+
+## Application Usage (Classic API) — v1.25.0+
+
+`classic-computer-app-usage` fetches per-day application usage for one computer over a date range. There is no Modern API equivalent, and the Classic endpoint carries its date range in the URL path (`/JSSResource/computerapplicationusage/id/{id}/{start}_{end}`), so this is a single hand-written command rather than the usual `list`/`get` pair.
+
+Identify the computer with **exactly one** of `--id`, `--serial`, `--udid`, or `--name`. Non-ID identifiers are resolved to a computer ID via inventory search first. Supply the range with either `--start` **and** `--end` (`yyyy-mm-dd`), or `--last` for a rolling window ending today.
+
+```bash
+# Fixed range, by ID
+jamf-cli pro classic-computer-app-usage --id 42 --start 2026-06-01 --end 2026-06-30
+
+# Rolling window, by serial number
+jamf-cli pro classic-computer-app-usage --serial C02XL0ABCDEF --last 30d
+
+# Two weeks, by computer name, as CSV
+jamf-cli pro classic-computer-app-usage --name "Neil's MacBook" --last 2w -o csv
+```
+
+| Flag | Description |
+|------|-------------|
+| `--id` | Computer ID (used directly, no lookup) |
+| `--serial` | Computer serial number (resolved via inventory search) |
+| `--udid` | Computer UDID |
+| `--name` | Computer name (resolved via inventory search) |
+| `--start` | Range start date, `yyyy-mm-dd` (use with `--end`) |
+| `--end` | Range end date, `yyyy-mm-dd` (use with `--start`) |
+| `--last` | Rolling window ending today, e.g. `30d` or `2w` (instead of `--start`/`--end`) |
+
+The response is flattened to one row per (date, application) in every output format: `date`, `name`, `version`, `foreground`, `open` — where **foreground** is minutes in the foreground and **open** is the launch count. That makes `-o json` directly pipeable into `jq` without walking the API's per-day nesting.
+
+> **Note:** Unlike most `classic-*` commands, this one negotiates JSON with the server (that is the only way the endpoint returns its array-shaped body), so its output is JSON-shaped rather than XML.
 
 ## App Installers
 
@@ -1206,7 +1275,7 @@ jamf-cli pro mobile-devices unlock-user-account --serial F4K3SER1AL --yes
 
 Resources that have no modern API equivalent are available via the Classic API (`/JSSResource/`). All classic commands use the `classic-` prefix.
 
-Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) with `--name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources support only a subset of these — e.g. `classic-accounts` is `list`-only, while `classic-computer-history` and `classic-mobile-history` are `get`-only.
+Classic resources support standard actions (`list`, `get`, `create`, `update`, `delete`) with `--name` for name-based lookups, and `apply` for name-based upsert where available. Some read-only resources support only a subset of these — e.g. `classic-accounts` is `list`-only, while `classic-computer-history` and `classic-mobile-history` are `get`-only. A few Classic endpoints whose shape can't be generated are hand-written and take flags instead of a subcommand — `classic-computer-app-usage` (see [above](#application-usage-classic-api--v1250)) carries its date range in the URL path, so it has no `list`/`get` pair at all.
 
 Common classic command areas include computer management, mobile device management, policies, configuration profiles, packages, patch management, network segments, printers, removable MAC addresses, and administration. Run `jamf-cli commands -o table` to see the full list.
 
@@ -1385,3 +1454,5 @@ warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.28.0 — s
 ```
 
 The result is cached for 24 hours per profile (`~/.config/jamf-cli/.version-cache.json`), so the probe costs at most one extra request per profile per day. The check is a non-blocking warning — commands still run — and it never affects stdout. Skip it entirely with `--no-version-check` or `JAMF_NO_VERSION_CHECK=1` (useful in CI/CD or against tenants that don't expose the version endpoint).
+
+> **The mirror case (v1.26.0+):** this warns when the *tenant* is behind the CLI. For the opposite — the CLI itself being behind its latest release — see [[Configuration & Profiles#Release Update Notice (v1.26.0+)]], which follows the same conventions (stderr only, 24-hour cache, three opt-outs, never in CI).
