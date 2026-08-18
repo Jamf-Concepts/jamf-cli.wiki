@@ -6,6 +6,8 @@ Jamf Pro commands live under the `pro` namespace. For shared CLI patterns (apply
 jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 ```
 
+> **Since v1.27.0** the generated commands are built against the **Jamf Pro 11.31.0** API spec, which adds `pro environment-type get` (cloud services environment type), `pro digi-cert-settings privilege-check` (DigiCert account permissions), and `pro smtp-server allowed-auth-types`.
+
 ## Aliases
 
 | Command | Alias |
@@ -251,6 +253,8 @@ warning: the server stored 2 payload value(s) differently than submitted (Jamf P
 ```
 
 That warning is not a CLI bug and there is no flag that fixes it. The server's storage behaviour is **per payload type**: types it re-renders — `com.apple.ManagedClient.preferences` (Custom Settings, values *and* dict keys) and `com.apple.notificationsettings` — store byte-exact, while every other macOS payload type and **all** mobile device payloads keep one extra entity layer, so a value containing a literal `&` or `<` arrives on device as `&amp;` / `&lt;`. No client can store those faithfully through this API — Jamf's own UI-created exports cannot be re-uploaded intact either. The warning exists so you find out at upload time rather than from a user. Where the value matters, deliver it as a Custom Settings (MCX) payload, or manage the profile through the Platform blueprints API instead.
+
+> **Since v1.27.0:** the comparison normalises CR and CRLF line endings before diffing. The server rewrites `\r` to `\n` on ingest, which made every multi-line value — a login window banner, a script body, anything authored in Jamf Pro's own UI — report as stored unfaithfully. U+2028/U+2029/U+0085 are still compared strictly, because those do round-trip byte-exact and a difference there is real corruption.
 
 > **Note:** The escaping and verification deliberately apply to configuration profiles only. `classic-mobile-apps --appconfig-file` was wire-probed on the same tenants and is fully spec-compliant — escaping *there* would corrupt values (`A & B` stored as `A &amp; B`), so AppConfig is left alone. The signed/binary/`]]>` handling in the table above still applies to it. Separately, `classic-mac-apps --appconfig-file` is accepted by the server and then silently discarded (a subsequent `get` returns no `app_configuration` at all) — Mac App Store AppConfig is deprecated server-side, so the flag exists but is effectively inert on current Jamf Pro.
 
@@ -777,6 +781,8 @@ jamf-cli pro computers blank-push --group "All Macs" --yes
 jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 ```
 
+> **Since v1.27.0:** a `--from-file` line that resolves to no device is named on stderr, skipped, and counted as a failure in the summary and exit code (`--allow-partial-failure` downgrades that to a warning). A file where *nothing* resolves now fails instead of reporting a clean run over zero devices. Lookups are batched, so a large file costs roughly one request per 100 entries.
+
 ### Safety gates for destructive bulk operations
 
 Destructive actions (`erase`, `remove-mdm`, `unmanage`) in bulk mode require both `--yes` and `--confirm-destructive`:
@@ -1056,16 +1062,23 @@ jamf-cli pro bulk disable-policies \
 
 ### Add/remove from groups
 
+`--target-group` names the **static** group to modify. The targets come from either `--from-file` (one computer ID or serial per line) or `--group` (the members of another computer group) — the two are mutually exclusive.
+
 ```bash
-# Add a list of computers to a group (dry-run)
-jamf-cli pro bulk add-to-group --group "All Macs" --from-file serials.txt
+# Add a list of computers to a static group (dry-run)
+jamf-cli pro bulk add-to-group --target-group "Quarantine" --from-file serials.txt
 
 # Execute
-jamf-cli pro bulk add-to-group --group "All Macs" --from-file serials.txt --yes
+jamf-cli pro bulk add-to-group --target-group "Quarantine" --from-file serials.txt --yes
 
-# Remove from a group
-jamf-cli pro bulk remove-from-group --group "Test Macs" --from-file serials.txt --yes
+# Use another group's members as the targets
+jamf-cli pro bulk add-to-group --target-group "Quarantine" --group "Failed Patch Macs" --yes
+
+# Remove from a static group
+jamf-cli pro bulk remove-from-group --target-group "Quarantine" --from-file serials.txt --yes
 ```
+
+> **Since v1.27.0:** serials in `--from-file` are resolved to computer IDs first. Previously each line was passed straight through as a numeric ID, so a file of serials — the advertised input — returned 409 "Unable to match computer". A line matching no computer is named on stderr and skipped, and counts as a failure in the summary and the exit code (tolerate it with `--allow-partial-failure`); if nothing resolves, or the file is empty, the command fails without changing anything. Lookups are batched (~one request per 100 entries), so large files no longer cost one request per line. The same applies to `send-command`.
 
 ### Send MDM command to a group
 

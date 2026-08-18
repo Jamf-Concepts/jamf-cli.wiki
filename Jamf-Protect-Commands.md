@@ -14,6 +14,7 @@ jamf-cli protect <resource> <action> [flags]
 |---------|-------|
 | `removable-storage-control-sets` | `rscs` |
 | `unified-logging-filters` | `ulf` |
+| `unified-logging-filter-sets` | `ulfs` |
 | `exception-sets` | `es` |
 | `analytic-sets` | `as` |
 | `action-configs` | `ac` |
@@ -37,7 +38,7 @@ jamf-cli protect es list          # same as: jamf-cli protect exception-sets lis
 The `overview` command fetches data from all Protect API endpoints in parallel and displays a consolidated summary of your Jamf Protect instance:
 
 - **Endpoints** — Computer count
-- **Security Configuration** — Plans, analytics, analytic sets, exception sets, action configs, telemetry configs, USB control sets, custom prevent lists, unified logging filters
+- **Security Configuration** — Plans, analytics, analytic sets, exception sets, action configs, telemetry configs, USB control sets, custom prevent lists, unified logging filters, unified logging filter sets
 - **Alerts** — Alert counts by status (New, InProgress, Resolved, AutoResolved)
 - **CIS Compliance** — Fleet CIS compliance score (today's score from Insights)
 - **Organization** — Config freeze status, data forwarding destinations, identity connections
@@ -83,6 +84,8 @@ jamf-cli protect plans config-profile "Default Plan" --sign --no-pppc
 # Save the configuration profile to a specific path
 jamf-cli protect plans config-profile "Default Plan" -O /tmp/protect.mobileconfig
 ```
+
+> **Since v1.27.0:** the plan reference collections `exceptionSets`, `analyticSets`, and `unifiedLoggingFilterSets` are additive — an omitted or empty list leaves existing membership unchanged rather than clearing it. A set's own membership list is not: `ulfs apply` (`filters`) and `analytic-sets apply` (`analytics`) always send the field, so an omitted list clears it.
 
 ### config-profile flags
 
@@ -369,6 +372,39 @@ jamf-cli protect unified-logging-filters delete "Old Filter" --yes
 ```
 
 > **Note:** Like analytics, the `import` command uses the community YAML schema. Existing filters (matched by name) are updated; new filters are created.
+
+## Unified Logging Filter Sets (`ulfs`) — v1.27.0+
+
+Filter sets group unified logging filters for assignment to plans — the ULF analogue of analytic sets. Attach them to a plan via the `unifiedLoggingFilterSets` field in `plans apply`.
+
+```bash
+# List all filter sets
+jamf-cli protect unified-logging-filter-sets list
+
+# Get a set by name
+jamf-cli protect ulfs get "Auth Logging"
+
+# Export a set (filters referenced by name — portable across tenants)
+jamf-cli protect ulfs export "Auth Logging"
+
+# Create or update a set
+jamf-cli protect ulfs apply --from-file set.json --yes
+
+# Build one incrementally
+echo '{"name":"Auth Logging","description":"Authentication events","filters":[]}' \
+  | jamf-cli protect ulfs apply
+jamf-cli protect ulfs add-filter "Auth Logging" --filter "Auth Events"
+
+# Remove a filter from a set
+jamf-cli protect ulfs remove-filter "Auth Logging" --filter "Old Filter"
+
+# Delete a set
+jamf-cli protect ulfs delete "Stale Logging" --yes
+```
+
+`add-filter` / `remove-filter` are read-modify-write and idempotent — re-running either is a no-op.
+
+> **Note:** The server refuses to delete a set that is still assigned to a plan; detach it from the plan first. Deleting a *filter* cascades it out of any sets. The read-only `plans` back-reference on a set is shown by `list`/`get` but excluded from `export`, which keeps exports portable.
 
 ## Alerts
 

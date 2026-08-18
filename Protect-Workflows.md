@@ -121,6 +121,10 @@ jamf-cli protect plans apply --from-file plan.json --yes -p protect-staging
 jamf-cli protect analytic-sets export "Threat Detection" \
   | jamf-cli protect analytic-sets apply --yes -p protect-staging
 
+# Round-trip a unified logging filter set (v1.27.0+) — filters referenced by name
+jamf-cli protect ulfs export "Auth Logging" \
+  | jamf-cli protect ulfs apply --yes -p protect-staging
+
 # Export all analytics as individual YAML files
 mkdir -p analytics
 jamf-cli protect analytics list -o json | jq -r '.[].name' | while read name; do
@@ -238,3 +242,30 @@ jamf-cli protect exception-sets remove-exception "Developer Tools" \
 # Export for backup
 jamf-cli protect exception-sets export "Developer Tools" > dev-exceptions.json
 ```
+
+## Group Unified Logging Filters into a Set — v1.27.0+
+
+Filter sets let you assign a batch of unified logging filters to a plan as a unit, rather than managing them one by one.
+
+```bash
+# Import the filters you want to group (community YAML schema)
+jamf-cli protect unified-logging-filters import --dir ./ulf-filters/
+
+# Create an empty set
+echo '{"name":"Auth Logging","description":"Authentication and login events","filters":[]}' \
+  | jamf-cli protect ulfs apply
+
+# Add filters one at a time (idempotent)
+jamf-cli protect ulfs add-filter "Auth Logging" --filter "Auth Events"
+jamf-cli protect ulfs add-filter "Auth Logging" --filter "Screen Sharing"
+
+# Attach the set to a plan
+jamf-cli protect plans export "Production Plan" > plan.json
+jq '.unifiedLoggingFilterSets += ["Auth Logging"]' plan.json \
+  | jamf-cli protect plans apply --yes
+
+# Confirm which plans use the set
+jamf-cli protect ulfs get "Auth Logging" -o table
+```
+
+> **Note:** A set assigned to a plan cannot be deleted until it is detached. Deleting an individual filter removes it from every set automatically.

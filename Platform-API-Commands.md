@@ -91,7 +91,8 @@ jamf-cli pro blueprints components scaffold com.jamf.ddm.software-update-setting
 # Convert a .mobileconfig file to a configuration-profile component
 jamf-cli pro blueprints components configuration-profile --from-file profile.mobileconfig
 
-# Download an existing profile from Jamf Pro and convert it
+# Download an existing profile from Jamf Pro and convert it — by Classic ID or by name
+jamf-cli pro blueprints components configuration-profile --id 42
 jamf-cli pro blueprints components configuration-profile --name "My Restrictions"
 jamf-cli pro blueprints components configuration-profile --name "Managed Restrictions" --type mobile
 
@@ -129,7 +130,13 @@ jamf-cli pro blueprints import-profile "Managed Restrictions" --type mobile --mo
 
 # Send payloads that blueprints hard-disables anyway (the API will reject them)
 jamf-cli pro blueprints import-profile "My Restrictions" --include-unsupported
+
+# Identify the profile by its Classic API ID instead of its display name
+jamf-cli pro blueprints import-profile 42
+jamf-cli pro blueprints import-profile --name "Passcode Policy"
 ```
+
+> **Since v1.27.0 — identifying the profile.** Jamf Pro allows duplicate profile display names, so `import-profile` also takes a Classic API **ID**. The positional argument is sniffed: an all-digit value is an ID, anything else a display name, which keeps existing name-based invocations working. A profile whose display name is entirely digits (e.g. `"2024"`) must therefore be looked up with `--name`. When a name matches more than one profile you are prompted to pick one; under `--no-input` the command errors and lists the matching IDs. `components configuration-profile` gained an `--id` flag for the same reason — use it to skip the name lookup entirely.
 
 **Supported DDM conversions** (automatically applied when payloads are detected):
 
@@ -249,6 +256,8 @@ jamf-cli pro rules list
 # List the rules provided by a specific baseline
 jamf-cli pro rules list --baseline-id <baseline-id>
 ```
+
+> **Fixed in v1.27.0:** `rules list --baseline-id` sent a query parameter the API had since renamed, so the server ignored it and answered **0 rules for every baseline** — with no error. Upgrade if you rely on this command.
 
 ## Benchmark Reports (`benchmark-reports`)
 

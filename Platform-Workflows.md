@@ -57,9 +57,14 @@ jamf-cli pro blueprints import-profile "FileVault Settings" --blueprint-name "Fi
 
 # Set the blueprint scope explicitly — required when the profile isn't scoped to any device group
 jamf-cli pro blueprints import-profile "Software Update" --computer-group "All Managed Macs"
+
+# Target a specific profile by Classic API ID when display names collide
+jamf-cli pro blueprints import-profile 42
 ```
 
 > **Since v1.24.0:** import-profile skips the payload types blueprints hard-disables (with a warning; `--include-unsupported` sends them anyway) and requires the resulting scope to include at least one device group — use `--computer-group` / `--mobile-device-group` to set or override it.
+>
+> **Since v1.27.0:** display names are not unique in Jamf Pro, so `import-profile` also accepts a Classic API **ID** positionally — an all-digit argument is an ID, anything else a display name (use `--name` for a profile literally named `"2024"`). An ambiguous name prompts you to pick; under `--no-input` it errors with the matching IDs. `components configuration-profile` takes `--id` for the same purpose.
 >
 > **Since v1.25.2:** a payload whose type the blueprints API doesn't accept standalone — `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others — is now delivered as Application & Custom Settings (MCX) instead of failing the whole import with an opaque `Failed to validate configuration.` 400. Stock Restrictions and Login Window profiles that previously created nothing now import cleanly. MCX unwrapping is also narrower and no longer makes a live GitHub call. See [[Platform API Commands#How payload types are actually delivered — v1.25.2+]] for the full model.
 
@@ -79,7 +84,8 @@ jamf-cli pro blueprints components scaffold com.jamf.ddm.safari-settings
 # Convert a local .mobileconfig to a configuration-profile component
 jamf-cli pro blueprints components configuration-profile --from-file profile.mobileconfig
 
-# Download and convert a profile from Jamf Pro by name
+# Download and convert a profile from Jamf Pro by ID or name
+jamf-cli pro blueprints components configuration-profile --id 42
 jamf-cli pro blueprints components configuration-profile --name "Firewall Settings"
 jamf-cli pro blueprints components configuration-profile --name "Managed Restrictions" --type mobile
 

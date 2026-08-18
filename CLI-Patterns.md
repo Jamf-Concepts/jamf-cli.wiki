@@ -160,7 +160,9 @@ Read-only fields (like `id`) are automatically excluded. Fields with example val
 
 Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks if a matching resource already exists, and creates or replaces accordingly. Singleton resources do not have `apply` — there is only ever one instance, so upsert by name makes no sense.
 
-`apply` is also generated for resources that only expose `create` + `patch` (no full `update` / PUT). In that case the replace branch issues `PATCH` with `application/merge-patch+json` instead of `PUT`, so an idempotent upsert still works — field omissions just leave those fields unchanged instead of clearing them. Added in v1.12.0 for `vpp-locations`, `computers-inventory`, `adcs-settings`, `digi-cert-settings`, `mobile-device-groups-static-groups`, `patch-software-title-configurations`, `team-viewer-remote-administrations`, and `venafis`.
+`apply` is also generated for resources that only expose `create` + `patch` (no full `update` / PUT). In that case the replace branch issues `PATCH` with `application/merge-patch+json` instead of `PUT`, so an idempotent upsert still works — field omissions just leave those fields unchanged instead of clearing them. Added in v1.12.0 for `vpp-locations`, `computers-inventory`, `mobile-device-groups-static-groups`, and `patch-software-title-configurations`.
+
+> **Since v1.27.0:** `apply` and `--name` are only generated when the resource's **collection endpoint answers a GET** — that lookup is how both find an existing record. Resources whose modern API is POST-collection + GET-`{id}` only lost `apply`: `adcs-settings`, `cloud-azures`, `cloud-ldaps`, `digi-cert-settings`, `dock-items`, `team-viewer-remote-administrations`, `venafis`. Those plus `certificate-authorities`, `classic-ldaps`, `computer-groups`, `computer-inventory-collection-settings`, `device-compliance-informations`, `icons`, `managed-software-updates`, `mdm-renewals`, and `user-preferences` also lost `--name`. Nothing became less capable — those flags could never resolve and always failed. Target these by `<id>` and use `create` / `update` / `patch` directly.
 
 Modern API `apply` (and `create`/`update`) commands accept both **JSON and YAML** input — the CLI tries JSON first, then falls back to YAML parsing.
 
@@ -268,7 +270,7 @@ Per-resource lookup fields are also available where they make sense:
 
 | Flag | Resources |
 |------|-----------|
-| `--name` | All resources with a list endpoint |
+| `--name` | Resources whose collection endpoint answers a GET (see the v1.27.0 note under [Apply](#apply-upsert)) |
 | `--serial` | `computers`, `mobile-devices` (on `get` and `patch`) |
 | `--udid` | `computers`, `mobile-devices` (on `get` and `patch`) |
 
