@@ -8,6 +8,10 @@ jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 
 > **Since v1.27.0** the generated commands are built against the **Jamf Pro 11.31.0** API spec, which adds `pro environment-type get` (cloud services environment type), `pro digi-cert-settings privilege-check` (DigiCert account permissions), and `pro smtp-server allowed-auth-types`.
 
+> **On a platform gateway profile (`auth-method: platform`), 75 `pro` command entries are refused before a request is sent** — exit code **8**, `Refused by policy`. The MDM device actions are the ones that hurt: `pro computers lock`/`restart`/`shutdown` and sixteen `pro mobile-devices` actions among them. See [Gateway Profiles — Refused Commands](#gateway-profiles--refused-commands) below and [[Platform API GA Migration]].
+
+> **Where the Platform API lives.** Jamf Platform API commands are reached through this same `pro` namespace — blueprints, compliance benchmarks, platform devices, DDM reports; see [[Platform API Commands]]. The three exceptions are **Jamf AI Governance, Jamf Account and platform audit**, which are not Jamf Pro surfaces at all and live under a top-level `platform` namespace: see [[Jamf Platform Commands]].
+
 ## Aliases
 
 | Command | Alias |
@@ -51,6 +55,14 @@ jamf-cli pro overview -o json      # JSON for scripting
 
 ## Computers (`comp`)
 
+> **These commands send `/v4/computers-inventory`**, and `get` reads the v4 detail endpoint. The generated subcommands retry the `/v1` path once on a `404` and warn on stderr, so an instance still on an older API keeps working. `pro comp erase` and `pro comp remove-mdm` are hand-written and send `/v4/computers-inventory/{id}/…` with **no** fallback — an instance that does not serve v4 answers `404`. Flags, targeting and confirmation are unchanged.
+>
+> Through a gateway profile, `-v` shows the GA path shape — `/pro/v4/…`, with no `/api` segment — and the default section set:
+>
+> ```
+> GET https://eu.api.jamfcloud.com/pro/v4/computers-inventory?section=GENERAL&section=HARDWARE&section=OPERATING_SYSTEM&page=0&page-size=100
+> ```
+
 `list` and `get` hit the detail endpoint and return the `GENERAL` section by default. Use `--section` to include additional sections such as `HARDWARE`, `OPERATING_SYSTEM`, `SECURITY`, `USER_AND_LOCATION`, or `DISK_ENCRYPTION`. The flag is repeatable. Run `jamf-cli pro computers list --help` for the full section list supported by the Jamf API.
 
 ```bash
@@ -65,6 +77,8 @@ jamf-cli pro computers list --field general.name            # Just the names
 ```
 
 > **Note:** `computers` and `computers-inventory` are now aliases of the same resource. `comp` remains the short alias. Filter and sort fields live inside sections (e.g. `general.name`, `hardware.serialNumber`) — see `jamf-cli pro computers list --help` for the full list.
+
+> **Inventory collection custom paths are on v2, which narrowed the `scope` enum.** `pro computer-inventory-collection-settings custom-path` sends `/v2/…`, whose `scope` accepts **`APP` only** (case-sensitive). The withdrawn v1 accepted `[APP, FONT, PLUGIN]`. Nothing in `--help` says so — the Pro generator renders no allowed-value lists — so a `FONT` or `PLUGIN` path that used to work now answers a `400`.
 
 ## Mobile Devices (`md`)
 
@@ -135,6 +149,111 @@ jamf-cli pro classic-policies list -o table
 ```
 
 > **Note:** Modern API commands (`computers`, `scripts`, `buildings`, etc.) always return JSON by default. The XML formats apply only to Classic API commands.
+
+## Classic API Writes — `--from-file`, `--set`, `--scaffold`
+
+Classic `create` and `update` read their XML body from **`--from-file`**, from **`--set`**, or — with neither flag — from stdin. `apply` takes `--from-file` or `--set` the same way.
+
+```bash
+# From a file
+jamf-cli pro classic-network-segments create --from-file segment.xml
+
+# From stdin
+cat segment.xml | jamf-cli pro classic-network-segments create
+
+# Print a complete XML template, edit it, send it
+jamf-cli pro classic-network-segments create --scaffold > segment.xml
+
+# Build the whole body from flags — no file, no XML to write
+jamf-cli pro classic-network-segments create \
+  --set name="Amsterdam Office" \
+  --set starting_address=10.1.1.1 \
+  --set ending_address=10.1.1.254
+
+# Rename an existing segment and change nothing else
+jamf-cli pro classic-network-segments update --name "Amsterdam Office" --set name="AMS Office"
+```
+
+`--scaffold` and `--set` are available on 111 of the 117 Classic `create`/`update`/`apply` commands, across 43 of the 54 Classic resources. The exceptions are `classic-computer-configs` (a dead resource) and `classic-patch-titles`, which bind no request-body schema; both still take `--from-file` and stdin, and both are refused on a gateway profile anyway.
+
+`--help` on these commands now renders what the wire will not teach you: the required fields, the optional top-level sections, every enum's allowed values, and which fields carry credentials.
+
+> **`--from-file` on `create`/`update` is new.** Previously only `apply` took a file and `create`/`update` were stdin-only — unreachable for callers that hand the CLI a body another way (AutoPkg's `JamfCLIRunner`, for one). A Classic body can carry a credential, so it belongs in a file, never in a flag value or in `argv`.
+
+### `--set` builds the whole body
+
+Classic `--set` is **not** the Platform/Security Cloud `--set`, which overlays onto a `--file` body. Classic `--set` builds the entire body, so it is **mutually exclusive with `--from-file`**:
+
+```
+--set and --from-file are mutually exclusive; --set builds the whole body, so pass the file
+alone or set fields alone
+```
+
+That works because **a Classic `PUT` is a partial update**: fields the body omits keep their current values. A body carrying only `<name>` renames a network segment and leaves its address range, its override flags and a group's whole `criteria` array intact — so `--set` alone is a valid update, with no fetch-merge cycle.
+
+Piping XML to stdin *and* passing `--set` is a warning rather than an error (`warning: --set builds the whole body; ignoring stdin`), because an empty stdin is what a CI runner hands every process.
+
+### Why the validation matters more here
+
+The Classic API hides a malformed body rather than reporting it. Wire-checked:
+
+| You send | The API answers |
+|----------|-----------------|
+| An element the schema does not declare | `201` — and the element is silently dropped |
+| A value outside an enum | `201` — and the field reads back as the default (`frequency: "Twice per fortnight"` becomes `Once per computer`) |
+| A missing required field | `409`, with the field named inside an **HTML** error page, one field per response |
+
+So `--set` refusing an unknown field and an out-of-enum value is the only validation this CLI performs that the server does not (each refusal exits **1**), and the **Allowed values:** block in `--help` is the part the wire will never teach you. A `[]` suffix on a dotted path there means it is each *element* of an array that is constrained — `account_maintenance.accounts[].action: Create | Reset | Delete | DisableFileVault` on `classic-policies create`, for instance.
+
+```
+--set bogus: network_segment_post declares no such field. Settable here: building, department, ...
+--set general.frequency: "Twice per fortnight" is not one of Once per computer,
+  Once per user per computer, ... (the Classic API accepts an out-of-range value and
+  silently substitutes its default, so this is refused here)
+```
+
+An **empty** value for an enum field is refused too — `--set general.frequency="$FREQ"` with `FREQ` unset used to send `<frequency></frequency>`, which the API answered `200` while silently resetting the policy's execution frequency to `Once per computer`:
+
+```
+$ jamf-cli pro classic-policies create --set general.name=X --set general.frequency=
+--set general.frequency: an empty value is not one of Once per computer, Once per user per
+computer, Once per user, Once every day, Once every week, Once every month, Ongoing; omit
+the flag to leave the field unchanged (a shell variable that expanded to nothing is the
+usual cause)
+```
+
+A non-enum field still accepts `key=` and renders an empty element, because clearing a field is a legitimate edit.
+
+### Credentials go in a file, never in `--set`
+
+`--set` refuses a credential field outright (exit **1**), and credential fields are kept out of shell completion:
+
+```
+$ jamf-cli pro classic-directory-bindings create --set name=X --set password=hunter2
+--set password: password carries a credential and cannot be passed as a flag value, where it
+would land in shell history, ps output and CI logs; put the whole body in a file and use
+--from-file
+```
+
+A secret the schema does not declare at all gets the *unknown-field* refusal instead, which reads differently — worth being able to tell apart:
+
+```
+$ jamf-cli pro classic-distribution-points create --set name=X --set ws_password=hunter2
+--set ws_password: distribution_point_post declares no such field. Settable here:
+connection_type, context, enable_load_balancing, ... Run --scaffold for the whole shape,
+or use --from-file for a field the spec does not know
+```
+
+Affected resources include distribution points, SMTP servers, LDAP servers, directory bindings, VPP accounts, disk-encryption configurations (the institutional FileVault recovery keystore and its key material included) and JWT configurations (the signing key). Each command's `--help` lists its own under **Credential fields (`--from-file` only, never `--set`)**.
+
+### A policy scaffold cannot be sent unedited
+
+`jamf-cli pro classic-policies create --scaffold` fills every optional section with one specimen entry so the shape is visible. Those specimens reference objects that do not exist on your instance:
+
+- `general.category.id` renders the spec's example `0`, which answers `409 No match found for category 0`.
+- `scope` and `account_maintenance` answer **500**, because their specimen references point at nothing.
+
+Delete the sections you do not need before sending.
 
 ## Policies (Classic API)
 
@@ -306,6 +425,8 @@ jamf-cli pro classic-mobile-device-groups apply --from-file ipads.xml --yes
 ```
 
 > The Modern API equivalents — `computer-groups-smart-groups` (alias `smart-computer-groups`), `computer-groups-static-groups`, `mobile-device-groups-smart-groups`, and `mobile-device-groups-static-groups` — are also available and return JSON. Use the Classic commands when you need the XML group payload (e.g. smart-group criteria) or are managing groups alongside other Classic resources.
+>
+> The older `pro static-computer-groups` resource is the withdrawn v2 endpoint and is **refused on a gateway profile**. Use `pro computer-groups-static-groups`, which is the same resource on the v3 endpoint the gateway publishes.
 
 ## Advanced Searches (Classic API) — v1.18.0+
 
@@ -318,6 +439,8 @@ jamf-cli pro classic-advanced-mobile-device-searches apply --from-file search.xm
 ```
 
 ## Patch Reports (Classic API)
+
+> **Refused on a gateway profile.** The gateway's Classic API no longer declares the `/patchreports` subtree, so `pro classic-patch-reports get` needs an instance profile. Five `pro classic-patch-titles` subcommands and `pro classic-patch-policies list` are refused for the same reason — see [Gateway Profiles — Refused Commands](#gateway-profiles--refused-commands).
 
 ```bash
 # Get a specific patch report by software title ID
@@ -381,7 +504,23 @@ The response is flattened to one row per (date, application) in every output for
 
 ## App Installers
 
-`app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, history, version updates, and retry operations.
+`app-installers`, `app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` expose the full set of App Installer endpoints, including per-deployment computers, installation summaries, history, version updates, and retry operations.
+
+The App Installer endpoints are published in the gateway's Jamf Pro API, so **every one of these commands works on a platform gateway profile as well as on an instance profile**. Start with the feature probe: it reports whether App Installers is available at all, the Cloud Services Connection state, and which App Installer capabilities the environment has.
+
+```bash
+jamf-cli pro app-installers get
+```
+
+```json
+{
+  "cloudServicesEnabled": true,
+  "features": [
+    "CONTROL_DEPLOYMENT_PROCESS",
+    "M2M_INTEGRATION"
+  ]
+}
+```
 
 ```bash
 # List all App Installer deployments
@@ -442,18 +581,62 @@ jamf-cli pro app-installer-deployments installation-retry-by-computer-id 12 345
 
 > **Note:** `installation-retry --all` hits the collection-level retry endpoint, retrying failures across all deployments in one request instead of iterating per deployment. `--yes` skips its confirmation prompt.
 
-### Titles and global settings
+### Titles
 
 ```bash
 # List available App Installer titles
 jamf-cli pro app-installer-titles list
 
-# Get App Installer global settings (singleton — get/update only; added in v1.19.0)
+# Get a title by ID, or by name (matched against the catalogue's titleName)
+jamf-cli pro app-installer-titles get 001
+jamf-cli pro app-installer-titles get --name "Adobe Creative Cloud"
+
+# Get a specific version of a title (default: the newest)
+jamf-cli pro app-installer-titles get 001 --version 6.5.0
+
+# List the versions available for a title (server-ordered)
+jamf-cli pro app-installer-titles versions 001
+jamf-cli pro app-installer-titles versions --name "Adobe Creative Cloud"
+
+# Only versions above a floor
+jamf-cli pro app-installer-titles versions 001 --start-version 6.0.0
+```
+
+> **`--name` matches the catalogue's `titleName`.** The titles collection declares no server-side `filter`, so a name lookup re-fetches and matches client-side, and the field it matches is `titleName` rather than `name`. Wire-checked against a 363-title catalogue: `get --name "Adobe Creative Cloud"` returns title `001` with `titleName`, `bundleId`, `publisher`, `iconUrl`, `version` and `installationPathShared`.
+
+### Global settings
+
+`app-installer-global-settings` is a singleton — no IDs.
+
+```bash
+# Get the settings object
 jamf-cli pro app-installer-global-settings get
 
-# Update App Installer global settings (singleton — set individual fields with --set; run with --scaffold to see field paths)
+# Update it (run with --scaffold to see the field paths)
 jamf-cli pro app-installer-global-settings update --set <key>=<value>
+
+# Read the default Global Deployment Process Controls
+# -> {"commandsBatchSize": 10000, "batchFrequencyInMinutes": 15,
+#     "daysOfWeek": ["MONDAY", "TUESDAY", ...], ...}
+jamf-cli pro app-installer-global-settings deployment-controls
+
+# Object history for the settings (paginated; RSQL over username, date, note, details)
+jamf-cli pro app-installer-global-settings history
+jamf-cli pro app-installer-global-settings history --filter 'username!=admin'
+
+# Add a note to that history
+jamf-cli pro app-installer-global-settings add-history-note --scaffold   # {"note":""}
+echo '{"note":"Enabled cloud services"}' | jamf-cli pro app-installer-global-settings add-history-note
 ```
+
+### App Installer API behaviour worth knowing
+
+None of these are stated in the spec:
+
+- **An identifier must be a positive numeric string, or `-1`, and the shape is checked before the lookup.** `app-installer-deployments get 0` answers `400 INVALID_ID` (`id field must be string of positive numeric value or -1`), not a `404` — so a deliberately-doomed ID probe fails for the wrong reason.
+- **`-1` is the no-assignment sentinel.** An omitted `smartGroupId` reads back as `"-1"`, never `""`. The same holds for `categoryId` and `siteId`, which document it for themselves.
+- **A create's `href` is not callable through the gateway.** It is built from the Jamf Pro *instance* hostname with an `/api` prefix, neither of which exists on the gateway base URL. Take the `id` from the response and build your own path; never dereference the `href`.
+- **Both retries answer `404` with an empty `errors` array when there is nothing to retry** — on a deployment that `get` answers `200` for in the same run. That is Jamf Pro's own response, not a routing gap.
 
 ## Scope Management
 
@@ -653,6 +836,15 @@ jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 ## Device Actions
 
 Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file — and include safety gates for destructive operations.
+
+> **Most MDM device actions are refused on a platform gateway profile**, with exit code **8**. They are issued through `POST /v2/mdm/commands`, which is not in the gateway's published Jamf Pro API — the gateway declares `GET` on that path but not `POST`. An admin who moves to a gateway profile loses the ability to lock, restart or shut down a device from the CLI until they add a second `oauth2` profile pointed at the Jamf Pro instance.
+>
+> | | Refused on a gateway profile | Still served |
+> |---|---|---|
+> | `pro computers` | `lock`, `restart`, `shutdown`, `enable-remote-desktop`, `disable-remote-desktop`, `set-recovery-lock`, `set-auto-admin-password`, `settings` | `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `remove-mdm`, `erase`, `flush-commands` |
+> | `pro mobile-devices` | `lock`, `restart`, `shutdown`, `enable-lost-mode`, `disable-lost-mode`, `play-lost-mode-sound`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `log-out-user`, `unlock-user-account`, `apply-redemption-code`, `refresh-cellular-plans`, `request-mirroring`, `stop-mirroring`, `settings` | `erase`, `unmanage`, `update-inventory`, `flush-commands` |
+>
+> `erase` and `remove-mdm` on computers are hand-written commands on a published path, which is why they survive; don't generalise the refusal to "all device actions". `pro mdm-commands commands`, the generic command-issuing endpoint, is refused too.
 
 ### Computer actions
 
@@ -1164,6 +1356,18 @@ If you need finer control, `create` and `update` are still generated for each of
 
 Resources with a dedicated upload endpoint still expose an `upload` subcommand. These upload a binary file to a separate upload URL, not a body field on the main resource.
 
+> **A `.pkg` upload through a platform gateway profile is currently refused.** The gateway sits behind a CDN/WAF that inspects `.pkg` content and blocks it before Jamf sees the request. Upload through an instance profile (`auth-method: oauth2` or `token`) instead. The CLI now reports this as what it is rather than as `permission denied (HTTP 403)` with an HTML page in the message:
+>
+> ```
+> This is the gateway's CDN/WAF, not Jamf and not your API privileges, so no role change
+> will help. Known triggers: "file://" anywhere in the request body (a legitimate value in
+> some Classic payloads), .pkg upload content, and a burst of writes. The response cannot
+> say which one fired. There is no client-side fix — retry a single request cold, and
+> report it to Jamf.
+> ```
+>
+> The response is CloudFront's own error page, so it cannot say which rule fired and carries no trace ID. There is deliberately no client-side workaround — rewriting a caller-supplied body to dodge a WAF rule would be silent and lossy.
+
 ```bash
 # Upload a package file
 jamf-cli pro packages upload --file /path/to/app.pkg
@@ -1251,6 +1455,8 @@ jamf-cli pro jcds download --name MyPackage.pkg
 | `--output` / `-O` | Output file path (default: `<fileName>` in the current directory) |
 
 ## Additional MDM Commands
+
+> **`pro computers settings`, `pro computers set-auto-admin-password` and `pro mobile-devices settings` are refused on a gateway profile** — see the table under [Device Actions](#device-actions). They need an instance (`oauth2` or `token`) profile.
 
 ### Computer settings &amp; admin password
 
@@ -1419,6 +1625,74 @@ For `--auth-method token` (pre-existing bearer token), `expires_at` is omitted s
 | Flag | Description |
 |------|-------------|
 | `--refresh` | Force a new token exchange, ignoring any cached token |
+
+## Gateway Profiles — Refused Commands
+
+On a platform gateway profile (`auth-method: platform`), **75 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They are outside the gateway's published Jamf Pro or Classic API. Several of them still answer today — that is transitional, and being refused now is cheaper than the eventual bare `403 BAD_PERMISSIONS` with nothing saying a withdrawal caused it.
+
+Ask the binary in hand rather than trusting a list in a wiki page:
+
+```bash
+jamf-cli commands -o json \
+  | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
+```
+
+A refused row carries `gateway` (`"unserved"`), `gatewayBasis` (why it is refused — every current entry is `unpublished`, meaning the published spec does not declare it) and `gatewayDetail` (the spec version that omits it).
+
+Verified on a live gateway profile: `pro api-roles list` exits **8**; `pro static-computer-groups list` exits 8 and prints the successor sentence; `pro mobile-devices lock 1 --yes` exits 8 with the method-specific detail *"The gateway's Jamf Pro API 11.31.0 declares GET on this path but not POST."*
+
+Where a working replacement exists, the command's own `--help` and the runtime refusal name it:
+
+```
+$ jamf-cli pro static-computer-groups list --help
+Through the Jamf Platform gateway: outside the published API and refused. Not declared by
+the gateway's Jamf Pro API 11.31.0. ... Use `jamf-cli pro computer-groups-static-groups`
+instead — the same resource on the v3 endpoint the gateway publishes.
+```
+
+The families affected:
+
+| Refused | Notes |
+|---------|-------|
+| `pro mobile-devices` — 16 MDM actions | See the table under [Device Actions](#device-actions) |
+| `pro computers` — 8 MDM actions | Same table; `erase`, `remove-mdm` and `flush-commands` still work |
+| `pro mdm-commands commands` | The generic command-issuing endpoint |
+| `pro api-roles`, `pro api-integrations`, `pro api-roles-privileges` | API role and integration management; use Jamf Pro's own UI or an instance profile |
+| `pro authentications`, `pro oauth-token-sessions` | The instance's own `/v1/auth` and session endpoints. `pro auth token` and `platform auth token` are hand-written and still work — use those to print a token. |
+| `pro static-computer-groups` | Use `pro computer-groups-static-groups` |
+| `pro classic-computer-configs` | Dead resource; the instance 404s it too |
+| `pro classic-patch-titles` (5), `pro classic-patch-reports`, `pro classic-patch-policies list` | Withdrawn from the gateway's Classic API; `classic-patch-policies get` still works |
+| `pro policy-properties` | The `GET` still answers on the wire, but the gateway spec withdrew it |
+| `pro systems initialize` / `platform-initialize` | Bootstraps an on-prem Jamf Pro from an activation code; not applicable to a cloud tenant |
+| `pro environment-type get`, `pro database-connections initialize-database-connection`, `pro mac-os-managed-software-updates list` | |
+
+**The remedy is a second profile.** Keep the gateway profile for Platform API work and add an `oauth2` profile pointed at the Jamf Pro instance for the refused commands:
+
+```bash
+jamf-cli -p my-instance pro computers lock --serial C02X1234 --yes --confirm-destructive
+```
+
+`JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an *unpublished* refusal to a stderr warning and sends the request anyway. It is a stopgap for one job, not a mode to settle into — the warning it substitutes cannot be silenced by `--quiet` or `--no-hints`, and the route it depends on is going away. It has no effect on a refusal whose basis is `probe`, because there is no route to reach.
+
+The reverse direction is refused the same way: a Platform-only command on an instance profile exits **8**, naming the profile, its resolved auth method and `platform setup`.
+
+Full detail, including the base URL change and the three scope levels, is in [[Platform API GA Migration]].
+
+### What a 403 tells you
+
+A `403` now names the permission it wanted **in the vocabulary of the API that answered**:
+
+- **An instance request** (`oauth2` / `token` profile) names Jamf Pro API-role privileges, as Jamf Pro's own picker spells them — `Read Categories`.
+- **A gateway request** names Jamf Account capability permissions, plus the section and permission name Jamf Account's Platform API integration picker shows — `categories:read` renders as *Organizational context > Categories: Read*. That matters because an integration can only be created in Jamf Account, whose picker is searched by name and shows a slug nowhere.
+
+The two are not interchangeable and neither is derivable from the other, so `commands -o json` carries both: `privileges` (Jamf Pro API-role names), `gatewayPrivileges` (capability slugs), `gatewayPermissions` (those rendered as the picker's words), and `api` naming the serving API.
+
+```bash
+# What does this command need, and from which API?
+jamf-cli commands -o json \
+  | jq '.[] | select(.command=="pro categories list")
+        | {api, privileges, gatewayPrivileges, gatewayPermissions}'
+```
 
 ## Diagnostic Command
 

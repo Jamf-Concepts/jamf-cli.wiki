@@ -1,14 +1,25 @@
 # Platform Workflows
 
-Copy-paste recipes for Platform API administration. Requires platform gateway authentication — see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]]. For command details, see [[Platform API Commands]]. For shared patterns (apply, scaffold, export), see [[CLI Patterns]].
+Copy-paste recipes for Platform API administration. Requires platform gateway authentication (`jamf-cli platform setup`) — see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]]. For command details, see [[Platform API Commands]]. For shared patterns (apply, scaffold, export), see [[CLI Patterns]].
+
+> **Post-GA setup.** The gateway base URL is `https://{region}.api.jamfcloud.com`, public-beta credentials were revoked at GA, and a profile is scoped at one of three levels — prefer `--environment-id` / `JAMF_ENVIRONMENT_ID` over the legacy `--tenant-id`. See [[Platform API GA Migration]].
+
+> **AI Governance, Jamf Account and platform audit are not under `pro`** — they live in the top-level `platform` namespace. Recipes for those are in [[Jamf Platform Commands]].
+
+Every write below accepts `-n, --dry-run`, which prints the method, the resolved path and the request body to stderr and sends nothing. The preview comes before any confirmation prompt, so `-n` works under `--no-input` on destructive commands too:
+
+```bash
+jamf-cli pro blueprints delete --name "Retired Baseline" -n --no-input
+# [dry-run] DELETE /blueprints/v1/blueprints/8f3c...
+```
 
 ## Blueprint Management
 
 ```bash
-# List all blueprints
+# List all blueprints (an empty tenant prints [], not null — safe to pipe to jq)
 jamf-cli pro blueprints list
 
-# Create a blueprint from a JSON file
+# Create a blueprint from a JSON or YAML file
 jamf-cli pro blueprints apply --from-file blueprint.json
 
 # Generate a scaffold template, edit, then create
@@ -173,7 +184,16 @@ jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" 
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
 
-> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL) — without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
+> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL) — without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations, or `--filter 'active=in=(true,false)'` as the tautology that stands in for an unfiltered read. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
+
+> **`declaration get` and `device get` are removed.** Rewrite `declaration get <id>` as `declaration devices <id> --filter …` and `device get <id>` as `device declarations <id> --filter …`. Both successors gained `--page` (0-based) and `--size`, so a large report is now fully readable:
+>
+> ```bash
+> for page in 0 1 2; do
+>   jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" \
+>     --filter 'active=in=(true,false)' --page $page --size 200 -o json
+> done
+> ```
 
 ## Platform Reports and Audit
 

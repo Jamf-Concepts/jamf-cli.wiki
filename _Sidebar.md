@@ -5,6 +5,7 @@
   - [[Community Showcase]]
 - **Getting Started**
   - [[Setup Guide]]
+  - [[Platform API GA Migration]]
   - [[Claude Code Skills]]
   - [[MCP Server]]
 - **CLI Reference**
@@ -13,6 +14,7 @@
 - **Product Commands**
   - [[Jamf Pro Commands]]
   - [[Platform API Commands]]
+  - [[Jamf Platform Commands]]
   - [[Jamf Protect Commands]]
   - [[Jamf School Commands]]
   - [[Jamf Security Cloud Commands]]
@@ -34,7 +36,8 @@
 
 **Products**
 - Jamf Pro — `jamf-cli pro`
-- Jamf Platform API — `jamf-cli pro` (platform commands)
+- Jamf Platform API — `jamf-cli pro` (blueprints, benchmarks, DDM reports)
+- Jamf Platform — `jamf-cli platform` (AI Governance, Jamf Account, audit)
 - Jamf Protect — `jamf-cli protect`
 - Jamf School — `jamf-cli school`
 - Jamf Security Cloud — `jamf-cli security`

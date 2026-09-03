@@ -25,6 +25,21 @@ profiles:
 
 The actual values live in macOS Keychain (or Linux `secret-service`).
 
+## Credential Input Policy
+
+Where a credential may come from is a deliberate design rule, not an omission — it keeps secrets out of shell history, `ps` output and CI logs. The split is by *who* holds the credential:
+
+| Credential | Accepted from |
+|---|---|
+| **Human** — a Jamf Pro admin username and password (`pro setup`) | Interactive prompts only, password read with hidden input. No flag, no environment variable, no stdin. |
+| **Machine** — bearer token, client ID, client secret, Jamf School API key, Jamf Security Cloud application secrets | `JAMF_*` / `JAMFPROTECT_*` / `JAMFSCHOOL_*` / `JAMFSECURITY_*` environment variables for CI/CD; interactive prompts for manual use; `keychain:` / `env:` / `file:` profile references for persistent storage; `--token-file` for a file-based bearer token in CI. |
+
+Consequences worth stating outright:
+
+- **There is no `--password`, `--token`, `--client-secret`, `--token-stdin` or `--client-secret-stdin` flag on any command**, and none will be added. A credential in `argv` is visible in `ps` and recorded in shell history and CI logs.
+- **Setup commands always prompt.** `pro setup`, `protect setup`, `school setup`, `security setup`, `platform setup` and `config add-profile` collect credentials interactively with hidden input, and all of them refuse `--no-input` rather than reading a secret from somewhere quieter. For unattended use, either set the environment variables and skip profiles entirely, or write the profile with `env:` / `file:` references (below).
+- Where a command carries a secret in its *payload* rather than as a credential — `pro computers-inventory set-auto-admin-password`, for instance — it reads it from a file (`--password-file`) or prompts, for the same reason.
+
 ## Using Secrets in CI/CD and Containers
 
 On headless systems without a keychain, there are two approaches:
@@ -32,12 +47,26 @@ On headless systems without a keychain, there are two approaches:
 **Environment variables** — the simplest path for CI/CD. No config file needed:
 
 ```bash
+# Jamf Pro instance (oauth2)
 export JAMF_URL="https://jamf.company.com"
 export JAMF_CLIENT_ID="your-client-id"
 export JAMF_CLIENT_SECRET="your-client-secret"
 
 jamf-cli pro computers list --no-input
 ```
+
+For the **platform gateway**, the same three variables plus the scope level the integration was created at. The gateway host is itself enough to select platform auth, which is what makes an organization-scoped credential — one that names no scope ID at all — usable this way:
+
+```bash
+export JAMF_URL="https://us.api.jamfcloud.com"
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+export JAMF_ENVIRONMENT_ID="your-environment-id"   # or JAMF_TENANT_ID, never both
+
+jamf-cli pro blueprints list --no-input
+```
+
+Neither scope ID is a secret — they are identifiers, and the part of a platform profile it is fine to commit. Never set both: an integration is created at one level and its credential only works with that level, so the pair is refused with a usage error. See [[Configuration & Profiles#Scope levels]] for what each level reaches, and [[Platform API GA Migration]] if you are coming from the public beta — those credentials were revoked at GA and a beta client cannot be migrated.
 
 **Config file with secret references** — for persistent profiles on headless systems, write the config file directly with `env:` or `file:` prefixed values:
 
@@ -91,7 +120,19 @@ Removed keychain item: jamf-cli/prod/client-secret
 Profile "prod" removed.
 ```
 
-**Setup wizard:** The `setup` command always stores secrets in the keychain. On headless systems, use `config add-profile` with `env:` or `file:` instead.
+**Setup wizard:** Every `setup` command stores its secrets in the keychain, under `<profile>/<field>`:
+
+| Command | Keychain fields written |
+|---|---|
+| `pro setup` | `client-id`, `client-secret` |
+| `platform setup` | `client-id`, `client-secret` |
+| `protect setup` | `client-id`, `client-secret` |
+| `school setup` | `network-id`, `api-key`, plus `client-id` / `client-secret` if platform access was configured |
+| `security setup` | `risk-client-id`, `risk-client-secret`, `lifecycle-client-id`, `lifecycle-client-secret`, `sse-client-id`, `sse-client-secret` — only for the pairs entered |
+
+`platform setup` and `security setup` **merge** into a profile of the same name rather than replacing it, so one profile can hold both the gateway credentials and the Radar pairs. Running one after the other in either order keeps both.
+
+On headless systems, use `config add-profile` with `env:` or `file:` instead.
 
 **Validating:** Run `config validate` to verify all secrets resolve correctly before deploying.
 

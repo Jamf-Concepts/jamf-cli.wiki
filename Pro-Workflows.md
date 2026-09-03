@@ -2,6 +2,8 @@
 
 Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro Commands]]. For shared patterns (apply, scaffold, pagination), see [[CLI Patterns]]. For output format options, see [[Output Formats]].
 
+> **If you run these against a platform gateway profile**, a handful of them are refused before a request is sent (exit code **8**) — the MDM device actions most notably. See [[Jamf Pro Commands#Gateway Profiles — Refused Commands]] and [[Platform API GA Migration]].
+
 ## Instance Health Check
 
 ```bash
@@ -179,6 +181,30 @@ cat policy.xml | jamf-cli pro classic-policies apply --yes
 # Dry-run to preview without executing
 jamf-cli pro buildings apply --from-file building.json --dry-run
 ```
+
+### Classic writes without hand-writing XML
+
+Classic `create`, `update` and `apply` take `--set` (which builds the whole body) or `--from-file`. The two are mutually exclusive. A Classic `PUT` is a partial update, so `--set` alone is a valid edit — no fetch-merge cycle needed.
+
+```bash
+# Create a network segment straight from flags
+jamf-cli pro classic-network-segments create \
+  --set name="Amsterdam Office" \
+  --set starting_address=10.1.1.1 \
+  --set ending_address=10.1.1.254
+
+# Rename one and change nothing else — the omitted fields keep their values
+jamf-cli pro classic-network-segments update --name "Amsterdam Office" --set name="AMS Office"
+
+# Learn the shape first: required fields, sections, enums, credential fields
+jamf-cli pro classic-policies create --help
+jamf-cli pro classic-policies create --scaffold > policy.xml
+# ... delete the sections you do not need — the scaffold's specimen references
+#     point at objects that do not exist on your instance ...
+jamf-cli pro classic-policies create --from-file policy.xml
+```
+
+`--set` refuses an unknown field, an out-of-enum value, an empty value for an enum field, and any credential field. That is the only validation this CLI does that the server does not: the Classic API answers `201` for an unknown element (silently dropping it) and `201` for an out-of-enum value (silently substituting its default). Put secrets in `--from-file`, never in a flag value.
 
 ### Ensure categories exist (idempotent)
 
@@ -463,6 +489,8 @@ fi
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
 
+> **On a gateway profile, most MDM actions are refused** — `lock`, `restart`, `shutdown`, remote desktop and recovery lock on computers, and sixteen `pro mobile-devices` actions — because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
+
 ### Single device (Modern API)
 
 ```bash
@@ -618,8 +646,29 @@ case $rc in
   0) echo "OK" ;;
   3) echo "Auth failed — check credentials" ;;
   4) echo "Not found" ;;
+  5) echo "Permission denied — the message names the permission and where to grant it" ;;
+  8) echo "Refused by policy — wrong credential class for this command" ;;
   *) echo "Error (exit code $rc)" ;;
 esac
+```
+
+**Exit 8 is not an invocation error.** It means the command was correctly typed but the resolved credentials cannot serve it — a Pro/Classic command outside the gateway's published API on a gateway profile, or a Platform-only command on an instance profile. Handle it by switching profile, not by retrying:
+
+```bash
+jamf-cli pro computers lock --serial "$serial" --yes --no-input
+if [ $? -eq 8 ]; then
+  # refused by policy on this credential — retry against the instance profile
+  jamf-cli -p instance pro computers lock --serial "$serial" --yes --no-input
+fi
+```
+
+**An empty list prints `[]`, not `null`.** `jq` pipelines no longer fail with "Cannot iterate over null" on the instances where a collection happens to be empty, so a bare `| jq '.[]'` is safe:
+
+```bash
+jamf-cli pro computers list --all -o json --no-input | jq -r '.[].general.name'
+
+# A filter that matches nothing prints [] and exits 0
+jamf-cli pro categories list --filter 'name=="zzz-no-such"' -o json | jq -r '.[].name'
 ```
 
 See [[Error Handling & Exit Codes]] for the full exit code table and [[CI/CD & Scripting]] for script templates, GitHub Actions examples, and Docker patterns.

@@ -6,39 +6,65 @@
 jamf-cli/
 ├── cmd/jamf-cli/          # Main entry point
 ├── internal/
-│   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token) + Expirer/Refresher interfaces
-│   ├── client/               # HTTP client with retry logic — Jamf Pro only
+│   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token), Expirer/Refresher,
+│   │                         #   and Scope (organization / platform environment / tenant)
+│   ├── bodyinput/            # Shared JSON-or-YAML request-body decoding (Platform + Security Cloud --file)
+│   ├── blueprintcomponents/  # DDM component scaffolds
+│   ├── client/               # HTTP client with retry, gateway path rewriting, 403 hints — Jamf Pro only
 │   ├── commands/             # Hand-written commands (config, setup, completion)
-│   │   ├── platform.go       # Platform setup wizard
+│   │   ├── platform.go       # Platform gateway setup + region/scope handling
+│   │   ├── platform_account.go, platform_audit.go
+│   │   │                     # `platform` namespace: Jamf Account (US-only) and platform audit
 │   │   ├── pro_*.go          # Hand-written Jamf Pro commands
 │   │   ├── pro_blueprints.go, pro_compliance_benchmarks.go, pro_platform_*.go, pro_ddm_reports.go
-│   │   │                     # Platform API commands (under pro namespace)
+│   │   │                     # Platform API business logic (under the pro namespace)
 │   │   ├── protect_*.go      # Hand-written Jamf Protect commands
-│   │   ├── school.go         # Bridge: wires all Jamf School commands under "school"
-│   │   ├── school_*.go       # Hand-written Jamf School commands
-│   │   └── pro/
-│   │       └── generated/    # Auto-generated Jamf Pro resource commands (DO NOT EDIT)
+│   │   ├── school.go, school_*.go     # Jamf School
+│   │   ├── security.go, security_setup.go
+│   │   │                     # Jamf Security Cloud bridge (wires BOTH generated trees) + credential setup
+│   │   ├── gateway_coverage.go, privilege_error.go
+│   │   │                     # Pre-flight API-match refusal (exit 8) and the 403 vocabulary split
+│   │   ├── pro/generated/       # Auto-generated Jamf Pro + Classic commands (DO NOT EDIT)
+│   │   ├── platform/generated/  # Auto-generated Platform API + gateway-served Security Cloud commands (DO NOT EDIT)
+│   │   └── security/generated/  # Auto-generated Radar-API Security Cloud commands (DO NOT EDIT)
 │   ├── config/               # Config file loading, secret resolution
 │   ├── cooldown/             # Destructive operation cooldown (per-profile delay)
 │   ├── exitcode/             # Exit code constants and error types
+│   ├── gateway/              # Runtime gateway-coverage table + refusal/note wording
+│   ├── httptransport/        # Shared transport plumbing
 │   ├── keychain/             # macOS Keychain integration
-│   ├── output/               # Output formatters (table, JSON, CSV, YAML, XML, plain)
-│   ├── platform/             # Platform helpers (Resolver, PrintOne, PrintList)
+│   ├── output/               # Output formatters (table, JSON, CSV, YAML, XML, plain, ndjson, raw)
+│   ├── platform/             # Platform helpers (Resolver, PrintOne, PrintList, ReportDryRun)
+│   ├── privileges/           # Capability slug → Jamf Account section + permission name
+│   ├── profileconvert/       # Mobileconfig/plist → DDM conversion
+│   ├── progress/             # Pagination progress reporting
 │   ├── protect/              # Protect helpers (Resolver, PrintOne, PrintList)
-│   ├── school/               # School helpers (Resolver — name-to-ID/UUID mapping)
 │   ├── registry/             # Shared interfaces (CLIContext, HTTPClient, ProtectClient, PlatformClient, SchoolClient)
 │   ├── resolve/              # Device name-to-ID resolution (shared by device actions + flush)
-│   └── spinner/              # Terminal spinner animation
-├── generator/                # Code generator (see generator/README.md)
-│   ├── parser/               # Modern API generator (OpenAPI → commands)
-│   └── classic/              # Classic API generator (manifest-driven)
-├── specs/                    # OpenAPI spec files (synced from Jamf Pro Server)
-│   └── classic/              # Classic API resource manifest (resources.yaml)
+│   ├── school/               # School helpers (Resolver — name-to-ID/UUID mapping)
+│   ├── scope/                # Classic API scope XML types
+│   ├── security/             # Security Cloud client: three independent scoped-credential token caches
+│   ├── spinner/              # Terminal spinner animation
+│   └── xmlconv/              # XML ↔ map conversion
+├── generator/                # Code generators (see generator/README.md)
+│   ├── parser/               # Modern Pro API generator (OpenAPI → commands); also parses Security Cloud specs
+│   ├── classic/              # Classic API generator (manifest-driven)
+│   ├── classicschema/        # Derives specs/classic/schemas.json (Classic request-body shapes)
+│   ├── gateway/              # Derives specs/gateway/coverage.json and the runtime coverage table
+│   ├── monolith/             # Consolidated-OpenAPI splitter and subtree extractor
+│   ├── platform/             # Platform API + gateway-served Security Cloud generator
+│   ├── security/             # Radar-API Security Cloud generator
+│   └── site/                 # Site data generator (introspects the binary → commands.json)
+├── specs/                    # OpenAPI specs and manifests
+│   ├── classic/              # Classic resource manifest (resources.yaml) + schemas.json
+│   ├── gateway/              # coverage.json — which Pro/Classic endpoints the gateway publishes
+│   ├── platform/             # Platform + Security Cloud gateway specs (from jamfplatform-go-sdk)
+│   └── security/             # Radar-API Security Cloud specs
 ├── .golangci.yml             # Linter config (excludes generated code, enables gofumpt)
-├── completions/              # Shell completion scripts
-├── scripts/                  # Utility scripts (API response dumper)
-├── docs/                     # Documentation assets (demo GIF)
-└── Makefile                  # Build, test, lint, generate targets
+├── docs/                     # Guides, solution postmortems, and the GitHub Pages site (docs/site/)
+├── skills/                   # Claude Code skills plugin
+├── scripts/                  # Utility scripts (spec fetching, audit-coverage simulation)
+└── Makefile                  # Build, test, lint, generate, sync, verify targets
 ```
 
 ## Architecture Overview
@@ -48,7 +74,11 @@ jamf-cli/
 Three providers implement the `auth.Provider` interface:
 
 - **`OAuth2Provider`** — Client credentials flow against the Jamf Pro instance (`POST /api/oauth/token`). Tokens are cached to disk (`~/Library/Caches/jamf-cli/token-<hash>` on macOS, `~/.cache/jamf-cli/` on Linux) and reused across invocations until expiry. Session-affinity cookies (e.g. `APBALANCEID` on Jamf Cloud) are persisted alongside the token so repeated CLI calls land on the same load balancer node. Both caches are keyed by a SHA-256 hash of the URL + client ID and cleared automatically on `pro setup --rotate-credentials`. Thread-safe.
-- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform Gateway (e.g., `https://{region}.apigw.jamf.com/auth/token`). Uses the same disk token and cookie caches as `OAuth2Provider`. Requires `--tenant-id` for URL path rewriting: Classic API paths are routed through `/api/proclassic/tenant/{id}/`, modern API paths through `/api/pro/tenant/{id}/`. When this provider is active, `PersistentPreRunE` also constructs a `jamfplatform.NewClient()` SDK client for Platform API commands (blueprints, compliance-benchmarks, devices, device-groups, DDM reports).
+- **`PlatformOAuth2Provider`** — Client credentials flow against the Jamf Platform gateway (`https://{region}.api.jamfcloud.com/auth/token`, at the root on both the GA and the retired host). Uses the same disk token and cookie caches as `OAuth2Provider`. It carries an `auth.Scope` at **one of three levels** — organization (no ID at all, resolved from the access token), platform environment (`--environment-id` / `JAMF_ENVIRONMENT_ID`), or the legacy tenant (`--tenant-id` / `JAMF_TENANT_ID`) — which are mutually exclusive, since an integration is created at one level in Jamf Account and its credential only works with that level.
+
+  The scope travels in a **header**, not the URL: `setScopeHeader` (`internal/client/client.go`) stamps `X-Environment-Id` or `X-Tenant-Id` on the request (and on the multipart-upload path), and answers nothing at all for organization scope. `rewritePathForGateway` in the same file maps instance paths onto their gateway namespace — `/JSSResource/x` → `/proclassic/x`, `/api/v1/x` → `/pro/v1/x` — with **no `/api` prefix** and **no `/tenant/{id}` segment**; both were dropped at GA and the pre-GA forms 404. When this provider is active, `PersistentPreRunE` also constructs a `jamfplatform.NewClient()` SDK client for the Platform API commands.
+
+  Selection is not limited to a profile's `auth-method: platform` key. The gateway **host alone** requests platform auth (`isPlatformGatewayURL`, matching the `.api.jamfcloud.com` suffix), which is what makes organization scope reachable from `JAMF_URL` + `JAMF_CLIENT_ID` + `JAMF_CLIENT_SECRET` in CI — there is no ID to key off. A profile still naming the retired `{region}.apigw.jamf.com` is refused inside `newPlatformSDKClient`, so every caller hits the same guard.
 - **`TokenProvider`** — Wraps a static bearer token. No refresh or caching logic.
 
 In addition to the `Provider` interface, auth providers may implement optional interfaces:
@@ -209,9 +239,36 @@ All Protect command files follow the `protect_` prefix convention:
 
 ## Jamf Platform API Architecture
 
-Platform commands use the `jamfplatform-go-sdk` (REST-based). Like Protect, the SDK handles its own OAuth2 auth, retry, and pagination. Platform commands live under the `pro` namespace (not a separate product) and appear in the "Platform:" help group.
+Platform commands use the `jamfplatform-go-sdk` (REST-based). Like Protect, the SDK handles its own OAuth2 auth, retry, and pagination. Most Platform commands live under the `pro` namespace (not a separate product) and appear in the "Platform:" help group.
 
-> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+> The Jamf Platform API reached **GA on 2026-09-01**. The gateway base URL is `https://{region}.api.jamfcloud.com` with no `/api` segment, the scope travels in an `X-Environment-Id` / `X-Tenant-Id` header rather than a URL segment, and the pre-GA host is retired. See [[Platform API GA Migration]].
+
+### The `platform` top-level namespace
+
+Three surfaces are wired under a **`platform`** namespace of their own rather than under `pro`, because they are not Jamf Pro surfaces at all — they are scoped at the organization or platform-environment level and name no Jamf Pro tenant:
+
+| File | Surface |
+|---|---|
+| `internal/commands/platform.go` | Gateway setup (`platform setup`), region table, the retired-host refusal, scope resolution |
+| `internal/commands/platform_account.go` | Jamf Account: licensing, partners/distributor, SSO — plus the US-only guard |
+| `internal/commands/platform_audit.go` | The platform audit event log (environment scope only) |
+
+Jamf AI Governance (`platform ai-policies`, `platform ai-tools`) is generated into `internal/commands/platform/generated/` and wired under the same namespace. Aliases for it live in a `platformAliases` map in `aliases.go`, groups under `platformGroups` in `groups.go`.
+
+> `platform audit` reads the platform's audit *event log*. It is unrelated to `pro audit`, which runs cross-resource health checks on a Jamf Pro instance (`internal/commands/pro_audit.go`).
+
+User-facing reference: [[Jamf Platform Commands]].
+
+### Jamf Security Cloud: two generators, one namespace
+
+Jamf Security Cloud is served by two different APIs taking **different credentials**, and both live under `security`:
+
+| Half | Generator | Output | Credentials |
+|---|---|---|---|
+| Radar API (`risk`, `device-lifecycle`, `stream`, `status`, `verification`, `jwks`, `well-known`) | `generator/security/` | `internal/commands/security/generated/` | Per-API Basic-login application pairs (`security setup`) |
+| Platform gateway (DNS, ZTNA, content categories, device groups, UEM Connect, enrollment activation profiles) | `generator/platform/` | `internal/commands/platform/generated/` | Platform client credentials + a Security Cloud tenant ID (`platform setup`) |
+
+`security.go` wires both trees (user-facing reference: [[Jamf Security Cloud Commands]]). Because the two halves take different credentials, every command declares which API serves it — in words in its `Short` (which is what shell completion shows) and machine-readably as the `jamf:api` annotation (`radar` / `platform-gateway`), surfaced as `api` in the `commands` catalog. Both come from the generators, so a new resource gets them without a CLI edit.
 
 ### SDK-Based Client
 
@@ -351,7 +408,13 @@ Generated commands call `cooldown.Enforce()` before the confirmation prompt and 
 
 ## Code Generation
 
-Commands for Jamf Pro API resources are auto-generated from OpenAPI specs (modern API) and a YAML manifest (classic API). **Never edit files in `internal/commands/pro/generated/`** — they are overwritten by `make generate`.
+Most of the command tree is auto-generated. **Three directories must never be hand-edited** — `make generate` overwrites them:
+
+- `internal/commands/pro/generated/` — Jamf Pro modern API + Classic API
+- `internal/commands/platform/generated/` — Platform API **and** the gateway-served Jamf Security Cloud commands
+- `internal/commands/security/generated/` — the Radar-API Jamf Security Cloud commands
+
+To change generated behaviour, edit the generator template.
 
 ### Generator pipeline
 
@@ -361,20 +424,62 @@ specs/*.yaml ──────────────► generator/parser/   �
                                Generator.Generate()
 
 specs/classic/resources.yaml ► generator/classic/ ──► internal/commands/pro/generated/classic_*.go
-                               ParseManifest()        + classic_registry.go
-                               Generator.Generate()
+specs/classic/schemas.json ──►  ParseManifest()        + classic_registry.go
+                                AttachSchemas()        (schemas.json supplies --scaffold, --set
+                                                        and the required/enum help)
 
-Entrypoint: generator/main.go (runs both generators)
+specs/platform/*.json ─────► generator/platform/  ──► internal/commands/platform/generated/*.go
+                                                        + registry.go
+
+specs/security/*.json ─────► generator/security/  ──► internal/commands/security/generated/*.go
+                               (op map lives in         + registry.go
+                                generator/parser/security.go)
+
+specs/gateway/coverage.json ► generator/gateway/  ──► internal/gateway/coverage_gen.go
+                                                        (+ the jamf:gateway annotations
+                                                         stamped onto Pro/Classic commands)
+
+Entrypoint: generator/main.go (runs every generator)
 ```
 
 Templates are Go `const` strings embedded directly in the generator source — NOT separate `.tmpl` files:
 
 | Template | File | Generates |
 |----------|------|-----------|
-| `resourceTemplate` | `generator/parser/generator.go` | Per-resource command file (modern API) |
+| `resourceTemplate` | `generator/parser/generator.go` | Per-resource command file (modern Pro API) |
 | `registryTemplate` | `generator/parser/generator.go` | `registry.go` (wires all modern commands) |
-| `classicResourceTemplate` | `generator/classic/generator.go` | Per-resource command file (classic API) |
+| `classicResourceTemplate` | `generator/classic/generator.go` | Per-resource command file (Classic API) |
 | `classicRegistryTemplate` | `generator/classic/generator.go` | `classic_registry.go` (wires all classic commands) |
+| `resourceTemplate` | `generator/platform/template.go` | Per-resource Platform / gateway-served Security Cloud command file |
+| `resourceTemplate` | `generator/security/template.go` | Per-resource Radar-API Security Cloud command file |
+
+### Platform specs come from the SDK, not from a spec drop you assemble
+
+`specs/platform/` is copied from **`jamfplatform-go-sdk`'s published `api/` directory**, which is the only place those specs are normalised and wire-verified against a live tenant. Any other source drifts, and the SDK is always updated before this repo ingests, so its `main` — not whatever a local clone last pulled — is the source of truth.
+
+```bash
+make sync-platform-specs-from-sdk                              # the SDK's main (default)
+make sync-platform-specs-from-sdk JAMFPLATFORM_SDK_REF=v0.20.1 # a tag or full SHA
+make sync-platform-specs-from-sdk JAMFPLATFORM_SDK_PATH=/path/to/jamfplatform-go-sdk
+```
+
+The remote fetch (`scripts/fetch-sdk-specs.sh`) is the default; a local checkout stays supported for the cases the repository cannot serve — an unpublished branch, a worktree pinned to one revision, an offline machine. Both routes end in the same files in `specs/.platform-source/` plus one recorded SDK revision, so only the fetch differs. `PLATFORM_SDK_SPECS` in the Makefile is the authoritative list of which files are copied; adding a platform resource means adding its spec to that list. `make verify-platform-specs` is the CI guard that `specs/platform/` and `internal/commands/platform/generated/` have not drifted apart.
+
+A stale spec copy is not cosmetic. One left `pro rules list` sending `baselineId` after the API renamed the parameter to `baseline-id`; the server ignored the unknown key and answered **0 rules for every baseline**, with a required flag and no error.
+
+### Gateway coverage is a committed manifest
+
+`specs/gateway/coverage.json` records which Jamf Pro and Classic endpoints the Jamf Platform gateway **publishes**, plus the capability scope each one requires. It is derived from the same SDK source — the SDK's published `pro_api.json` and `classic_api_resource_documentation.json` — and is committed, because CI has no SDK checkout and the manifest itself is the contract.
+
+`generator/gateway` reads it and does two things: stamps a `jamf:gateway` annotation (plus `-basis`, `-detail`, `-privileges`) onto every Pro and Classic command, and emits the runtime table `internal/gateway/coverage_gen.go`. Those are what drive the pre-flight refusal (exit 8), the `--help` caveat, the response-side note in `internal/client`, and the `gateway*` fields in the `commands` catalog.
+
+```bash
+make sync-gateway-coverage-from-sdk   # re-derive the manifest + Classic body schemas alone
+make verify-gateway-coverage          # CI guard: manifest and table are current
+make verify-classic-schemas           # CI guard: specs/classic/schemas.json matches the SDK
+```
+
+Both coverage specs are deliberately kept out of `PLATFORM_SDK_SPECS`: they describe Jamf Pro APIs this repo already generates from `specs/*.yaml`, so handing them to the platform generator would emit a second set of Pro commands built from gateway paths.
 
 See `generator/README.md` in the repo for the full template function reference, key types, and testing workflow.
 
@@ -401,6 +506,12 @@ The generated commands include:
 | Change multi-family spec splitting | `generator/parser/parser.go` → `splitByPathFamilies()` |
 | Change how classic YAML manifest is parsed | `generator/classic/parser.go` |
 | Add a new resource to the classic API | `specs/classic/resources.yaml` |
+| Change behavior of all generated Platform / gateway-served Security Cloud commands | `generator/platform/template.go` (`resourceTemplate`) |
+| Change behavior of all generated Radar-API Security Cloud commands | `generator/security/template.go` (`resourceTemplate`) |
+| Change Platform spec parsing (service namespace, tag grouping, path normalisation) | `generator/parser/platform.go` |
+| Change which operations a Security Cloud spec maps to | `generator/parser/security.go` (`securityOpsByFile`) |
+| Change how a gateway refusal or note is worded | `internal/gateway/note.go`; the `--help` caveat is in `internal/commands/gateway_coverage.go` |
+| Change what a 403 says a permission is *called* | `internal/privileges/catalogue.go` (rendering in `privileges.go`) |
 
 ### Regenerating commands
 
@@ -423,7 +534,7 @@ Two sync pipelines:
 - **Per-resource specs** (`make sync-specs`) — sourced from the `jamf/jss` repository, scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`.
 - **Monolith splitter** (`make sync-spec`, v1.14.0+) — accepts a single consolidated OpenAPI document (the `/api/schema/` endpoint on any Jamf Pro instance, or any local/URL-hosted bundle) and routes each path into the `specs/*.yaml` file that currently owns it. Components are classified as **exclusive** (inlined into owning file) or **shared** (emitted to `specs/_MonolithLibrary.yaml` and referenced via external `$ref`). Knobs live in `generator/monolith/overrides.go`: `TagFilenameOverrides` (tag → filename), `DroppedTags` (legacy/preview tags to strip), `PreservedSpecs` (files sourced outside the public monolith, left untouched).
 
-The current spec version is tracked in `specs/VERSION`.
+The current Jamf Pro spec version is tracked in `specs/.spec-version` (the Makefile bakes it into the binary), and both sync targets require `JAMF_PRO_VERSION` so it stays in step.
 
 ### Classic API generator
 
@@ -451,23 +562,71 @@ Endpoints whose shape the manifest can't express are hand-written instead — e.
 
 ## Make Targets
 
+### Build, test, format
+
 | Target | Description |
 |--------|-------------|
 | `make build` | Build binary to `bin/jamf-cli` |
 | `make install` | Install to `$GOPATH/bin` |
+| `make dev` | Build, then run `bin/jamf-cli` with no arguments |
 | `make test` | Run all tests with verbose output |
 | `make test-cover` | Run tests with coverage report |
 | `make lint` | Run `golangci-lint` (skips generated code via `.golangci.yml`) |
-| `make fmt` | Format code with `go fmt` and `gofumpt` |
-| `make generate` | Generate CLI commands from OpenAPI specs + Classic manifest (includes `go fmt`) |
-| `make verify-generated` | Regenerate from scratch and verify no diff — same check CI runs |
-| `make sync-specs` | Sync per-resource specs from `jamf/jss` checkout and regenerate |
-| `make sync-spec` | Split a consolidated `/api/schema/` monolith into `specs/` and regenerate (v1.14.0+) |
-| `make site` | Build binary, generate `commands.json`, and serve the GitHub Pages site locally at `:8080` |
-| `make release` | Release with goreleaser |
-| `make release-snapshot` | Test release build (no publish) |
-| `make clean` | Remove build artifacts |
+| `make lint-dead` | Dead-code scan (`scripts/lint-dead-code`) |
+| `make fmt` | `go fmt` + `gofumpt`, **skipping the generated trees** (see the toolchain note below) |
 | `make deps` | Tidy and download Go modules |
+| `make clean` | Remove build artifacts |
+| `make release-check` | Pre-release verification: `test` + `smoke` |
+
+### Generate and verify
+
+| Target | Description |
+|--------|-------------|
+| `make generate` | Regenerate every command tree from the specs, manifests and coverage manifest |
+| `make verify-generated` | Regenerate from scratch and verify no diff — same check CI runs |
+| `make verify-platform-specs` | `specs/platform/` and `internal/commands/platform/generated/` are in sync |
+| `make verify-security-specs` | Same, for the Radar-API Security Cloud specs |
+| `make verify-gateway-coverage` | The gateway coverage manifest and runtime table are current |
+| `make verify-classic-schemas` | `specs/classic/schemas.json` matches the SDK's Classic spec |
+| `make verify-site` | The GitHub Pages site supports every product namespace |
+| `make verify-site-output` | The generated `commands.json` is well-formed |
+
+### Sync specs
+
+| Target | Description |
+|--------|-------------|
+| `make sync-specs JAMF_SERVER_PATH=… JAMF_PRO_VERSION=…` | Per-resource Jamf Pro specs from a `jamf/jss` checkout, then regenerate |
+| `make sync-spec JAMF_MONOLITH_SPEC=… JAMF_PRO_VERSION=…` | Split a consolidated `/api/schema/` monolith into `specs/`, then regenerate |
+| `make sync-platform-specs-from-sdk` | Fetch the SDK's `api/` specs (its `main` by default) and regenerate — also refreshes gateway coverage |
+| `make sync-platform-specs` | Copy from an existing `specs/.platform-source/` drop and regenerate |
+| `make sync-gateway-coverage-from-sdk` | Re-derive `specs/gateway/coverage.json` + Classic body schemas alone |
+| `make sync-gateway-coverage` | Same, from an existing drop |
+| `make sync-security-specs` | Copy a Radar-API spec drop into the committed `specs/security/` |
+| `make sync-permissions-map` | Refresh the committed copy of Jamf's permissions-map article (drives the 403 picker names) |
+
+### Smoke tests and the site
+
+| Target | Description |
+|--------|-------------|
+| `make smoke` | Run the read-only GET sweep against a live tenant (`-run TestSmoke_Tier`) |
+| `make smoke-seed` | Create the objects the smoke sweep needs — **writes to the tenant**, so it is explicit |
+| `make smoke-cleanup` | Remove seeded objects |
+| `make site` | Build the binary, generate `commands.json`, serve the GitHub Pages site at `:8080` |
+| `make audit-coverage` | Simulate the gateway's audit-rule matcher against the deployed rules (`scripts/audit-coverage.py`) |
+
+## Building from Source: Go 1.27
+
+`go.mod` declares `go 1.27.0`. The default `GOTOOLCHAIN=auto` fetches it automatically, so a normal `go build` or `go install` just works; a **pinned older toolchain fails**. Binary releases are unaffected — this only concerns building from source.
+
+The toolchain is pinned in three places on purpose, and it is not housekeeping:
+
+1. `go.mod` — `go 1.27.0`
+2. CI — `actions/setup-go` with `go-version-file: go.mod`
+3. `make generate` and `make fmt` — both export `GOTOOLCHAIN=$(GO_PINNED_TOOLCHAIN)`, derived from that same `go.mod` line
+
+`GOTOOLCHAIN=auto` treats `go.mod`'s version as a **minimum**, so a newer local toolchain is used silently — and gofmt's alignment rules move between releases. Go 1.26 breaks a map literal's alignment group at a long key where 1.27 keeps one group, so a tree regenerated on one differs from the same tree on the other in a handful of files, and `make verify-generated` failed in CI on a pure-whitespace diff in a file nobody had touched.
+
+Two consequences worth knowing: `make fmt` deliberately **skips the generated trees** (`FMT_GO` excludes them), because gofumpt's stricter style disagrees with the plain `go fmt` the generator runs and the two rewrote each other in turn; and the repo was moved wholesale to 1.27.0 rather than left straddling two releases.
 
 ## Contributing
 
@@ -490,7 +649,7 @@ Two pipelines — pick whichever source is available.
 
 **A. Monorepo checkout (per-resource specs):**
 
-1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server`
+1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server JAMF_PRO_VERSION=11.31.0`
 2. Review: `git diff --stat -- internal/commands/pro/generated/`
 3. Run: `make test`
 
@@ -498,9 +657,11 @@ Two pipelines — pick whichever source is available.
 
 1. Fetch the monolith (needs auth):
    `curl -H "Authorization: Bearer $JAMF_TOKEN" https://<instance>/api/schema/ -o monolith.json`
-2. `make sync-spec JAMF_MONOLITH_SPEC=./monolith.json`
+2. `make sync-spec JAMF_MONOLITH_SPEC=./monolith.json JAMF_PRO_VERSION=11.31.0`
 3. Review: `git diff --stat -- specs/ internal/commands/pro/generated/`
 4. Run: `make test`
+
+`JAMF_PRO_VERSION` is required by both routes — it is written to `specs/.spec-version`, which the Makefile bakes into the binary.
 
 After either ingest, any **new tag** will surface as a new resource command and trip `TestApplyProGroups_AllCommandsGrouped` — wire the command into the correct `proGroupMap` entry in `internal/commands/groups.go`.
 
@@ -525,6 +686,27 @@ After either ingest, any **new tag** will surface as a new resource command and 
 3. Add to the appropriate group in `groups.go` (`schoolGroupMap`)
 4. Optionally add a short alias in `aliases.go` (`schoolAliases`)
 5. Add resolver method in `internal/school/resolve.go` if name-to-ID lookup needed
+
+### Adding a new Jamf Security Cloud command
+
+Both halves are generator-owned; there is exactly one hand-written command (`security setup`).
+
+**Radar API** — the known operations are hand-mapped, so a genuinely new endpoint needs an entry as well as a spec:
+
+1. Drop/update the spec in `specs/.security-source/`, then `make sync-security-specs`
+2. Add an entry to `securityOpsByFile` in `generator/parser/security.go` (and to `SecurityScopeForFile` if it is a new spec file)
+3. `make generate && make test`
+4. Wire the new resource's `New<Resource>Cmd` into `security.go` and add it to `securityGroupMap` in `groups.go`
+
+**Gateway-served** — publish the spec from `jamfplatform-go-sdk`'s `api/`, drop it in `specs/.platform-source/`, `make sync-platform-specs`, then wire the constructor in `security.go`.
+
+### Adding a Platform API endpoint or business operation
+
+CRUD and actions are the generator's; hand-written files own business logic only (upsert, portable export, profile conversion, clone, anything orchestrating several calls).
+
+1. **A single HTTP call:** drop/update the spec, `make sync-platform-specs && make generate`. Do not hand-write it.
+2. **A business operation:** hand-write it in the relevant `pro_<resource>.go`, but take the CRUD primitives from `internal/commands/platform/generated/`.
+3. Wire generated subcommands under a hand-written parent by iterating `Commands()` on the generated constructor and skipping any the hand-written version replaces.
 
 ### Adding API resource coverage
 

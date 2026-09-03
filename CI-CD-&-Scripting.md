@@ -30,21 +30,34 @@ jamf-cli pro scripts delete 42 --no-input --yes
 
 ### Environment variables (Jamf Platform Gateway — recommended)
 
-The platform gateway enables both Pro API and Platform API commands. Set `JAMF_TENANT_ID` to activate platform auth:
+The platform gateway enables both Pro API and Platform API commands. The base URL is `https://{region}.api.jamfcloud.com` — there is **no `/api` segment**, and a profile or `JAMF_URL` still naming the retired pre-GA host `{region}.apigw.jamf.com` is refused by name before any request is sent. See [[Platform API GA Migration]].
+
+An API integration is created at **one** of three scope levels in Jamf Account, and its credential only works with that level, so pick the variable that matches the integration:
 
 ```bash
-export JAMF_URL="https://us.apigw.jamf.com"
+export JAMF_URL="https://eu.api.jamfcloud.com"
 export JAMF_CLIENT_ID="your-client-id"
 export JAMF_CLIENT_SECRET="your-client-secret"
-export JAMF_TENANT_ID="your-tenant-id"
+
+# Platform environment scope — the level to prefer
+export JAMF_ENVIRONMENT_ID="your-environment-id"
+
+# ...or tenant scope (legacy)
+# export JAMF_TENANT_ID="your-tenant-id"
+
+# ...or organization scope: neither ID. The gateway host alone selects platform auth.
 
 # Pro API commands work through the gateway
 jamf-cli pro computers list --no-input -o json
 
 # Platform API commands are also available
 jamf-cli pro blueprints list --no-input -o json
-jamf-cli pro ddm-reports device declarations <device-id> --filter 'active==true' --no-input -o json   # --filter is required
+jamf-cli pro ddm-reports device declarations <device-id> --filter 'active=in=(true,false)' --no-input -o json   # --filter is required
 ```
+
+Setting `JAMF_ENVIRONMENT_ID` and `JAMF_TENANT_ID` together is **refused** — the levels are mutually exclusive on the wire, and precedence would only hide the mistake behind a 403 from whichever half the credential does not match. Either one supplied in the environment *replaces* a profile's scope rather than joining it, the same as every other `JAMF_*` override. The equivalent flags are `--environment-id` and `--tenant-id`.
+
+> **Refusals key on the resolved auth method, not on a profile.** A CI job supplying `JAMF_URL` + `JAMF_CLIENT_ID` + `JAMF_CLIENT_SECRET` (plus a scope ID, or the gateway host alone) gets exactly the same pre-flight refusals a named profile would — in both directions, and *before* the token exchange, so on invalid credentials too. See [Refused commands on a gateway profile](#refused-commands-on-a-gateway-profile-exit-8) below.
 
 ### Environment variables (Jamf Pro — direct instance)
 
@@ -329,12 +342,9 @@ jobs:
           JAMFPROTECT_CLIENT_ID: ${{ secrets.JAMFPROTECT_CLIENT_ID }}
           JAMFPROTECT_CLIENT_SECRET: ${{ secrets.JAMFPROTECT_CLIENT_SECRET }}
         run: |
-          mkdir -p backup
-          jamf-cli protect plans list -o json > backup/plans.json
-          jamf-cli protect analytics list -o json > backup/analytics.json
-          jamf-cli protect analytic-sets list -o json > backup/analytic-sets.json
-          jamf-cli protect exception-sets list -o json > backup/exception-sets.json
-          jamf-cli protect removable-storage-control-sets list -o json > backup/usb-control-sets.json
+          # Whole-tenant capture, one portable document per object,
+          # in the same form `protect restore` replays
+          jamf-cli protect backup --output ./backup
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -342,6 +352,14 @@ jobs:
           name: protect-backup
           path: backup/
 ```
+
+`protect backup` exits non-zero when any resource failed to export, so the job above fails on a partial capture; add `--allow-partial-failure` to tolerate one. It also **prunes** documents an earlier run left that no longer match the tenant (a backup directory is otherwise the union of every run that ever wrote to it, and `protect restore` applies whatever it finds) — `--no-prune` keeps them. Both take `--resources` and `--exclude`.
+
+### A backup tree can contain secrets
+
+Two Protect resources capture third-party credentials verbatim: `action-configs` (an HTTP report client's request headers carry its bearer token or API key) and `data-forwarding` (its CloudFormation blob embeds a tenant-specific IAM ExternalId). Those documents are written `0600` rather than `0644`, and the command reports which ones they are so you know what is in the tree before committing it.
+
+> **Git records no non-exec permissions.** A clone of a backup repository hands every file back `0644`, so the mode does not survive the round trip. If a pipeline commits a Protect backup to a repository, either exclude those two resources (`--exclude action-configs,data-forwarding`) or treat the repository itself as a secret store — private, with access controlled the way you would control the credentials it contains.
 
 ### Pin to a specific version
 
@@ -479,9 +497,48 @@ jamf-cli pro scripts list --field id --no-input
 jamf-cli pro computers list -q -o json
 ```
 
+### Refused commands on a gateway profile (exit 8)
+
+On a platform gateway credential, a Jamf Pro or Classic command whose endpoint is outside the gateway's published API is **refused before the request is sent**, with exit code **8** (`unsupported`). The reverse is refused the same way: a Platform-only command on an instance profile.
+
+Exit 8 exists precisely so a pipeline can tell this apart from a bad invocation. Exit 2 already covers every flag error, unknown subcommand, missing URL, missing credential, the retired-host refusal and the scope conflict, so a wrapper had no way to distinguish "refused by policy on this credential" from "you typed it wrong":
+
+```bash
+jamf-cli pro mobile-devices lock --serial F4GH5678 --yes --no-input -o json
+case $? in
+  0) echo "sent" ;;
+  8) echo "not served on this credential — falling back to the instance profile"
+     jamf-cli -p jamf-instance pro mobile-devices lock --serial F4GH5678 --yes --no-input -o json ;;
+  *) exit 1 ;;
+esac
+```
+
+Audit the whole surface up front rather than discovering it a command at a time. `commands` needs no auth, so this runs in any job:
+
+```bash
+jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
+```
+
+The refusals are not all obscure endpoints: `POST /v2/mdm/commands` is unpublished, so every MDM device action under `pro mobile-devices` and `pro computers-inventory` is refused on a gateway profile. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
+
+`JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request anyway — a stopgap for one job, not a mode to settle into. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it unconditionally can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` rather than unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning**, deliberately: a pipeline running against a transitional route should say so on every run. Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
+
+### The `-o` shorthand is gone on the backup commands
+
+`pro backup` and `protect backup` take `--output` as a **destination directory**. Cobra drops an inherited persistent flag whose name is already taken locally, and the shorthand goes with it — so on those two commands `-o` does not exist:
+
+```bash
+$ jamf-cli pro backup -o json --output ./backup
+unknown shorthand flag: 'o' in -o        # exit 2
+```
+
+This bites hardest through `JAMF_CLI_ARGS`, which is prepended to *every* invocation, so `export JAMF_CLI_ARGS='-o json'` breaks the backup step of an otherwise working pipeline. Use `--format yaml|json` (these commands' own switch for the files they write) and keep `-o` out of `JAMF_CLI_ARGS` for those steps, or set it per-command instead.
+
 ### Handling partial batch failures (exit 7)
 
-Since v1.19.0, batch commands (`pro bulk *`, `pro backup`, generated `bulk-delete`) return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure. In CI you can either treat 7 as a hard failure or tolerate it:
+Since v1.19.0, batch commands return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure: `pro bulk *`, generated `bulk-delete`, `pro backup`, `protect backup`, and `protect restore`.
+
+The three backup/restore commands **exit non-zero by default and that is the point** — a backup that exits 0 with a resource missing is indistinguishable from a good one to the job that scheduled it. `--allow-partial-failure` (a global flag, not a per-command one) downgrades it to a warning and exit 0, so one job can observe both halves of a restore round trip identically. In CI you can either treat 7 as a hard failure or tolerate it:
 
 ```bash
 # Fail the job on any partial failure (default — exit 7 is non-zero)

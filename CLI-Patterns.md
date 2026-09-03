@@ -66,6 +66,25 @@ Generated Pro and Platform commands carry two extra catalog fields, sourced from
 
 On an HTTP 403, the error hint is enriched with the same privilege names, e.g. `the authenticated account lacks the required API privileges; check its API role. Required privilege(s): Delete Accounts`. See [[Error Handling & Exit Codes]].
 
+Four more fields describe how a command is served, and whether it can be:
+
+| Field | Contents |
+|---|---|
+| `api` | Which API serves it: `pro`, `pro-classic`, `platform-gateway`, or `radar` (Jamf Security Cloud's Radar API). It matters most under `security`, where the last two sit side by side and take **different credentials** |
+| `gateway` | `unserved` when the Jamf Platform gateway's published API does not carry this Pro or Classic endpoint — a gateway profile refuses it before sending. Accompanied by `gatewayBasis` (`unpublished` / `probe`) and `gatewayDetail` |
+| `gatewayPrivileges` | The Jamf Account capability permissions the gateway requires for a Pro or Classic endpoint — a different vocabulary from `privileges`, not a translation of it |
+| `gatewayPermissions` | The same requirement in the words Jamf Account's picker prints, e.g. `Inventory > Device groups: Read (device-groups:read)` |
+
+Every one of these is positive-only: an absent field means "nothing recorded", never "known not to apply". So an absent `gateway` is not a promise the endpoint is served, and an absent `gatewayPrivileges` is not a claim that no permission is needed.
+
+```bash
+# Which commands will a gateway profile refuse?
+jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command'
+
+# Which Security Cloud commands need the Radar credentials rather than the gateway?
+jamf-cli commands -o json | jq -r '.[] | select(.api=="radar") | .command'
+```
+
 ### Agent operating guide (v1.22.0+)
 
 `jamf-cli agent-context` prints a static markdown operating guide for AI agents driving the CLI — auth, global output/agent flags, exit codes, the destructive-command gate, and the `mcp serve` tools. It takes no flags, needs no profile or auth, and always prints markdown regardless of `-o`.
@@ -154,7 +173,41 @@ jamf-cli protect plans apply --scaffold
 jamf-cli protect analytics apply --scaffold
 ```
 
-Read-only fields (like `id`) are automatically excluded. Fields with example values in the API spec use those examples; others use type-appropriate defaults (`""` for strings, `0` for numbers, `false` for booleans, `[]` for arrays, `{}` for objects).
+Read-only fields (like `id`) are automatically excluded — nested ones too, not just top-level. Write-only fields are kept, since they are exactly what a request body needs. Fields with example values in the API spec use those examples; others use type-appropriate defaults (`""` for strings, `0` for numbers, `false` for booleans, `{}` for objects). An **array whose element is an object shows one specimen element**, so you can see the shape instead of an uninformative `[]`; an array of plain scalars stays empty.
+
+All four generators (modern Pro, Classic, Platform, Security Cloud) render scaffolds through one shared walker, so these rules are identical everywhere.
+
+### Classic API scaffolds
+
+Classic `create`, `update`, and `apply` also take `--scaffold`, printing an **XML** template — 111 of the 117 Classic write commands carry it. The shape comes from a committed schema artifact derived from Jamf's own Classic API documentation, which also supplies the required/optional and enum lists in `--help`.
+
+```bash
+jamf-cli pro classic-policies create --scaffold
+jamf-cli pro classic-printers update --scaffold
+```
+
+The two unbound resources are `classic-computer-configs` (dead) and `classic-patch-titles` (its reads were withdrawn from the published Classic API).
+
+### A scaffold is a template to edit, not a body to send
+
+For most resources a scaffold needs values filled in. For some it cannot be sent unedited **at all**, because a rendered specimen value is guaranteed invalid rather than merely incomplete. A Classic policy is the sharpest case:
+
+- `general.category.id`'s spec example is `0`, which answers `409 No match found for category 0`.
+- The `scope` and `account_maintenance` specimen references point at objects that do not exist on your instance, and answer `500`.
+
+Showing one specimen per optional section is the shared scaffold rule, so the fix is to delete the sections you do not need — the generated help says so.
+
+### Enum values in `--help`
+
+Where the spec constrains a request field to a fixed set, `--help` lists it under **"Allowed values:"**, one line per dot-path field:
+
+```
+Allowed values:
+  ipsec.keyExchange: ikev1, ikev2
+  selectedOsVersions[].osType: MAC_OS, IOS, VISION_OS
+```
+
+A `[]` suffix on the path means the constraint is on each array **element**, not on the array. This is the one thing `--scaffold` cannot show — it renders an enum as `""` — so read both: the scaffold for the shape, the help for the legal values.
 
 ## Apply (Upsert)
 
@@ -303,6 +356,51 @@ jamf-cli school classes get "Math 101"
 ```
 
 > **Platform API commands are the exception to the exception.** `blueprints`, `compliance-benchmarks`, `platform-device-groups`, and the `school blueprints` equivalents take a positional **`<id>`** plus a `--name` flag — the Protect shape does *not* carry over. A name passed positionally is sent to the API as an ID and 404s, and passing both `<id>` and `--name` is rejected. Three shapes differ: `blueprints clone <source-name> <new-name>` and `compliance-benchmarks export <title>` / `clone <source-title> <new-title>` take names positionally; `platform-devices get` accepts either a UUID or a serial number positionally (auto-detected); `ddm-reports device` takes a device ID only, with no `--name` lookup.
+
+## `--set` is not one thing
+
+`--set key=value` exists across all four command families and does something meaningfully different in each. Get this wrong and the request either fails or, worse, succeeds having quietly thrown away what you did not name.
+
+| Family | What `--set` does | Interaction with a file body |
+|---|---|---|
+| Modern Pro `update` | Fetches the record, merges your changes, drops read-only fields, writes the whole record back (fetch-merge-replace) | Alternative to piping a full body on stdin |
+| Modern Pro `patch` | Builds a JSON Merge Patch body (RFC 7386) — only what you name is sent | Alternative to `--from-file` |
+| Classic (`pro classic-*`) | **Builds the whole XML body from scratch** | **Mutually exclusive with `--from-file`** |
+| Platform and Security Cloud | **Overlays onto the `--file` body** | Composes with `--file`; `--file` accepts JSON *or* YAML |
+
+### Classic `--set` builds the body, and validates it
+
+A Classic `PUT` is a **partial update** — a body of just `<name>` renames a network segment and leaves its address range, override flags and a group's whole `criteria` array intact — so `--set` alone is a valid update with no fetch-merge cycle to run first. That is why it builds the body rather than overlaying onto one, and why it refuses to be combined with `--from-file`: overlaying would mean parsing, merging and re-marshalling your XML, and a config-profile body carries a mobileconfig inside CDATA that a round trip through a generic XML map is liable to mangle.
+
+```bash
+# Rename a network segment, leaving every other field alone
+jamf-cli pro classic-network-segments update 4 --set name="Guest WiFi"
+
+# Build a whole object from flags
+jamf-cli pro classic-ibeacons create --set name="Room 123 Beacon" --set major=1 --set minor=2
+```
+
+Classic `--set` is also the **only** `--set` that validates, and it refuses four things:
+
+- an **unknown field**
+- an **out-of-enum value**
+- an **empty value for an enum field** (`--set general.frequency="$FREQ"` with `FREQ` unset)
+- any **credential field** — a distribution point, SMTP server, LDAP server, directory binding, VPP account, JWT configuration or disk-encryption configuration password, token or key. Those belong in `--from-file`, which is why the two are mutually exclusive here. Credential fields are also kept out of shell completion.
+
+That validation exists because **the Classic API hides these mistakes rather than reporting them**. Wire-checked: an unrecognised element answers `201` and is silently dropped; an out-of-enum value answers `201` and reads back as the default (`frequency: "Twice per fortnight"` becomes `Once per computer`); an empty enum element answers `200` and does the same. So a caller who guesses gets a working object that does the wrong thing, with nothing in the response revealing it. `--help` renders the enum list, which is the part the wire will not teach you.
+
+A non-enum field still accepts `key=` and still renders an empty element, because clearing a field is a legitimate edit.
+
+### Platform and Security Cloud `--set` overlays
+
+Here `--set` layers on top of a body, so the usual pattern is scaffold → edit → `--file`, with `--set` for the last-minute differences. Both accept **JSON or YAML** in `--file`.
+
+```bash
+jamf-cli security ztna-gateways create --file gateway.yaml --set datacenter=eu-west-1
+jamf-cli security ztna-gateways patch <id> --set ipsec.esp.lifetimeInSec=14400
+```
+
+Two limits worth knowing: `--set` builds an object, so it cannot express a request body that is a **top-level array** (the two DNS whole-list replaces) — use `--file` there. And it never puts a secret on a command line: `--set deviceSyncAuth.clientSecret=…` would land in shell history and `ps`, so pass credentials in `--file`.
 
 ## Update with `--set` (fetch-merge-replace)
 
@@ -460,6 +558,23 @@ $ echo '{"name":"Test Category","priority":1}' | jamf-cli pro categories create 
 - `{}` is the synthetic response on stdout (always empty JSON object)
 - Useful for verifying request payloads before executing
 
+### Platform and Security Cloud
+
+`-n` is honoured per product rather than centrally, because the Platform SDK client and the Security Cloud client assert an exact success status per operation and a synthetic response invented in the HTTP layer would have to guess 200 vs 201 vs 204. So every generated Platform and Security Cloud write reports its own preview — method, resolved path and body, on **stderr** — and returns without sending anything:
+
+```bash
+$ jamf-cli -p my-platform pro blueprints delete <id> -n --yes
+[dry-run] DELETE /blueprints/v1/blueprints/<id>
+```
+
+Name→ID resolution still runs **ahead** of the preview, so `-n --name "macOS Standard"` reports the resolved path rather than the name you typed. A validation that would make the request unbuildable at all also runs first, since there is nothing worth previewing about a request that cannot be built.
+
+> **The preview comes before the confirmation prompt.** It used to be the other way round, which broke `-n` for exactly the commands it matters most on: `--no-input -n <destructive command>` reported *"requires --yes when stdin is not a terminal"* and previewed nothing, so the working incantation became `-n --yes` — and the day `-n` fell off that command line (or out of `JAMF_CLI_ARGS`) the delete executed with confirmation already suppressed. Interactively the old order was worse still, prompting *"Continue? [y/N]"* and printing `[dry-run]` afterwards, which teaches an operator that confirming is harmless.
+
+### Hand-written Platform commands are refused, not previewed
+
+`blueprints apply` / `clone` / `deploy` / `import-profile` and friends orchestrate several SDK calls and have no per-command preview. Rather than write for real under a flag that promises otherwise, a mutating request from one of these under `-n` is **refused**: nothing is sent, the exit code is non-zero, and the message names the request that was blocked (`refused POST /blueprints/v1/… : --dry-run is set and this command has no preview mode. Re-run without -n to apply.`). Authenticating is exempt, since refusing the token exchange would make `-n` fail before it could report anything.
+
 ## Destructive Operations
 
 Commands that modify or remove resources require confirmation by default. The `--yes` flag skips the confirmation prompt.
@@ -543,6 +658,21 @@ jamf-cli pro scripts delete 42 --no-input        # fails
 # CI/CD: --no-input with --yes = runs
 jamf-cli pro scripts delete 42 --no-input --yes   # works
 ```
+
+## When a local flag shadows a global one
+
+Cobra skips an inherited persistent flag whose name a command already uses locally — **and the shorthand goes with it**. So on a command with its own `--output`, the global `-o` / `--output` output-format flag is not merely overridden, it is *absent*.
+
+Two commands are affected, both taking `--output` as a **destination directory**:
+
+```bash
+jamf-cli pro backup --output ./backup
+jamf-cli protect backup --output ./backup
+```
+
+On these, `-o json` fails with `unknown shorthand flag: 'o' in -o` and exits 2. That matters most in CI, because `JAMF_CLI_ARGS='-o json'` is a documented way to set a default and it is prepended to *every* invocation — see [[CI/CD & Scripting#JAMF_CLI_ARGS]]. Use `--format` (these commands' own JSON/YAML switch for the files they write) and drop `-o` from `JAMF_CLI_ARGS` for those steps.
+
+Global flags a command inherits cleanly are honoured. Where one is only partly honoured, the command's `Long` says what it does not cover — `protect backup -n`, for example, still writes files (that is what `--output` asked for) and reports the stale documents it would have pruned as `[dry-run]`.
 
 ## Aliases
 

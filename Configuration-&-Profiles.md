@@ -8,7 +8,7 @@ The config file is YAML and lives at an XDG-compliant path (see [[Setup Guide#Co
 # The profile to use when --profile / JAMF_PROFILE is not set
 default-profile: platform
 
-# Default output format when --output is not set (table, json, csv, yaml, plain).
+# Default output format when --output is not set (table, json, ndjson, csv, yaml, plain).
 # Omit this key to let the format auto-resolve by destination (since v1.19.0):
 # table when stdout is a terminal, json when piped/redirected.
 default-output: table
@@ -21,12 +21,21 @@ update-check: true
 profiles:
   # Platform gateway profile (recommended — enables Pro API + Platform API commands)
   platform:
-    url: https://us.apigw.jamf.com
+    url: https://us.api.jamfcloud.com              # GA gateway host; {region}.apigw.jamf.com is retired
     auth-method: platform
-    tenant-id: your-tenant-id
+    environment-id: your-environment-id            # the level to prefer
+    # tenant-id: your-tenant-id                    # the legacy level — mutually exclusive with environment-id
     client-id: abc123
     client-secret: keychain:jamf-cli/platform/client-secret
     destructive-cooldown: 30s                      # optional: delay between destructive ops (default: 10s)
+
+  # Organization-scoped platform profile: no scope ID at all.
+  # Reaches Jamf Account (US-only) and AI Governance, and nothing else.
+  platform-org:
+    url: https://us.api.jamfcloud.com
+    auth-method: platform
+    client-id: def789
+    client-secret: keychain:jamf-cli/platform-org/client-secret
 
   # Jamf Pro direct profiles (product defaults to "pro" when omitted)
   prod:
@@ -69,7 +78,7 @@ profiles:
     network-id: keychain:jamf-cli/school/network-id
     api-key: keychain:jamf-cli/school/api-key
     # Optional: Platform API access (blueprints, DDM reports)
-    platform-url: https://eu.apigw.jamf.com
+    platform-url: https://eu.api.jamfcloud.com
     client-id: keychain:jamf-cli/school/client-id
     client-secret: keychain:jamf-cli/school/client-secret
     tenant-id: your-tenant-id
@@ -96,38 +105,76 @@ profiles:
 
 #### `platform` — Platform Gateway (recommended for Jamf Cloud)
 
-Uses OAuth2 client credentials against the Jamf Platform Gateway (e.g., `https://us.apigw.jamf.com/auth/token`). All Pro API traffic is routed through the gateway, and Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports) are unlocked. Requires a `tenant-id` for URL path rewriting.
+Uses OAuth2 client credentials against the Jamf Platform Gateway (`https://{region}.api.jamfcloud.com/auth/token`). All Pro API traffic is routed through the gateway, Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports) are unlocked, and so are the `platform` namespace (AI Governance, Jamf Account, audit) and the gateway-served half of Jamf Security Cloud.
 
-> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+The Jamf Platform API reached **general availability on 2026-09-01**. Two things changed that break an existing beta profile:
 
-Required fields: `client-id`, `client-secret`, `tenant-id`
+- **The base URL.** It is `https://{region}.api.jamfcloud.com`, and the `/api` path segment the beta required is gone — every namespace is served at the root. The pre-GA `https://{region}.apigw.jamf.com` is **retired**, and a profile still naming it is refused by name before any request is sent, with the GA replacement in the message. The CLI deliberately does not rewrite it: the profile on disk would stay wrong for every other tool reading it, and a URL you did not type is a bad thing to send a credential to. `jamf-cli config validate` reports every affected profile in one run.
+- **The credentials.** Public-beta credentials were revoked at GA and a beta client cannot be migrated. Register a replacement API integration in the [Jamf Account portal](https://account.jamf.com).
+
+See [[Platform API GA Migration]] for the whole migration, including the commands that are refused on a gateway profile and the new exit code they use.
+
+Required fields: `client-id`, `client-secret`, plus **at most one** of `environment-id` / `tenant-id` (see [Scope levels](#scope-levels) below — an organization-scoped profile names neither).
 
 ```bash
 jamf-cli platform setup
-# Guided wizard: region, tenant ID, client credentials
+# Guided wizard: region, client credentials, scope. Validates against the gateway,
+# reports whether the scope reaches Jamf Security Cloud, and merges into the profile.
 ```
 
-Or add a profile manually:
+Or add a profile manually — the scripted alternative, which takes the URL and scope as flags and only prompts for the credentials:
 
 ```bash
 jamf-cli config add-profile platform \
-  --url https://us.apigw.jamf.com \
+  --url https://us.api.jamfcloud.com \
   --auth-method platform \
-  --tenant-id your-tenant-id
+  --environment-id your-environment-id
 # You'll be prompted for client ID and client secret (hidden input)
 ```
-
-Create API client credentials in the [Jamf Account portal](https://account.jamf.com). See the [Getting started with Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) guide for instructions.
 
 Gateway regions:
 
 | Region | URL |
 |--------|-----|
-| US | `https://us.apigw.jamf.com` |
-| EU | `https://eu.apigw.jamf.com` |
-| APAC | `https://apac.apigw.jamf.com` |
+| US | `https://us.api.jamfcloud.com` |
+| EU | `https://eu.api.jamfcloud.com` |
+| APAC | `https://apac.api.jamfcloud.com` |
 
-Tokens are cached to disk and reused across invocations until they expire. Session-affinity cookies are also persisted.
+Tokens are cached to disk and reused across invocations until they expire. Session-affinity cookies are also persisted. Tokens are **not** portable across regions.
+
+##### Scope levels
+
+A Jamf Platform API integration is created at **one of three levels** in Jamf Account, and its credential only works with that level. This is a choice between integrations, not between ways of naming the same access — one profile carries one level.
+
+| Level | Profile key | Header sent | Reaches |
+|---|---|---|---|
+| Organization | *neither key* | *none* — resolved from the access token | Jamf Account (`platform account-licenses`, `deal-registrations`, `distributor-*`, `sso-connections`, `sso-domains` — US-only) and AI Governance (`platform ai-policies`, `ai-tools`) |
+| Platform environment | `environment-id` | `X-Environment-Id` | a group of tenants across product types — **the level to prefer**; also the only level `platform audit` accepts |
+| Tenant | `tenant-id` | `X-Tenant-Id` | one Jamf Pro / School / Protect / Security Cloud tenant — the legacy level |
+
+`platform setup` asks for the **platform environment ID first and stops there if it gets one**: the levels are mutually exclusive, so asking for a tenant next would offer a combination no credential can use. Leave both blank for an organization-scoped integration.
+
+Organization scope has no ID to supply, so the **gateway host itself** is what selects platform auth for it — `JAMF_URL=https://us.api.jamfcloud.com` plus a client ID and secret, with no scope ID at all, is a complete organization-scoped setup. A customer with several tenants and no platform environment keeps a profile per tenant, as before.
+
+**Resolution order** for the scope, highest priority first:
+
+| Priority | Source |
+|----------|--------|
+| 1 | `--environment-id` / `--tenant-id` flag |
+| 2 | `JAMF_ENVIRONMENT_ID` / `JAMF_TENANT_ID` environment variable |
+| 3 | The profile's `environment-id` / `tenant-id` |
+
+An explicitly supplied level **replaces** the profile's rather than joining it, so `JAMF_ENVIRONMENT_ID=… jamf-cli -p tenant-profile …` means "use this environment". Supplying **two levels at once is refused** with a usage error naming both values — in the environment as well as in a profile, and as two flags — because precedence would hide the mistake and the wire symptom is a 403 from whichever half the credential does not match.
+
+**What the wire says.** A gateway token is opaque and carries an empty scope, so nothing on the client side can read which level a credential belongs to; a mismatch is only discoverable by sending it.
+
+| Response | Meaning |
+|---|---|
+| `403 OWNERSHIP_FORBIDDEN` | The scope level is wrong for this credential. The capability permissions are **not** the problem, so the fix is one line of the profile, not a Jamf Account change; the CLI says so rather than printing a permissions hint. Sending both headers at once answers the same 403 — which is why the CLI refuses the pair before sending anything. |
+| `400 INVALID_REQUEST_CONTEXT_TYPE` | The service accepts a different level, and names both the level it saw and the level it wants — `platform audit` answers `Request context type 'tenant' is invalid. Expected any of 'environment'.` to a tenant-scoped credential **and to an organization-scoped one**. The organization case is confusing and worth knowing: no scope header was sent at all, and the gateway still labels the absent context `'tenant'`. Exit code **1**. |
+| `400 REQUEST_CONTEXT_NOT_PROVIDED` | The other answer to a missing scope header — some services report it this way instead (`/securitycloud/v2/groups` does). Same cause: an organization-scoped credential driving a product API. |
+
+The scope travels in an HTTP **header**, not a URL segment: the beta's `/tenant/{tenantId}` path element is gone from every path. Mostly invisible from the outside, but it is what you will see in `-vv` output (`-v` shows requests, `-vv` adds headers).
 
 #### `oauth2` — Client Credentials (recommended for on-prem)
 
@@ -232,7 +279,47 @@ profiles:
     sse-client-secret: keychain:jamf-cli/security/sse-client-secret
 ```
 
-Configure only the API pairs you have — at least one is required. There is no `url` field: all three APIs share Jamf's global production host, and tenancy is carried inside the credentials. Commands for an API whose credentials aren't configured fail with a "run `security setup`" hint rather than blocking the whole namespace.
+Configure only the API pairs you have — at least one is required. There is no `url` field: all three APIs share Jamf's global production host, and tenancy is carried inside the JWT. Commands for an API whose credentials aren't configured fail with a "run `security setup`" hint rather than blocking the whole namespace. On a re-run, a pair skipped at the prompt is left as it was rather than removed.
+
+**The other half of Jamf Security Cloud takes platform credentials.** `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles` — 52 operations — are served on the Jamf Platform gateway, not on the Radar API. What they require is a **platform gateway credential** (`auth-method: platform` plus a client ID and secret); the scope level is whichever level the integration was created at. An **environment-scoped** credential is verified to reach them: measured on an EU environment credential, `security content-categories list`, `dns-zones list`, `ztna-apps list` and `uem-connectors list` all returned data. A tenant-scoped credential is equally valid as a level — the same battery on one tenant integration answered `403 BAD_PERMISSIONS`, which is a missing capability grant on that integration rather than the wrong level.
+
+Which API serves a command is stated in its own `Short` description (`(Security Cloud · platform gateway)` vs `(Security Cloud · Radar API)`) and in the `api` field of `jamf-cli commands -o json` (`platform-gateway` vs `radar`).
+
+The two halves are configured by two commands, and **both merge into the profile rather than replacing it**, so one profile can carry both credential sets and the order does not matter:
+
+| Command | Owns |
+|---|---|
+| `jamf-cli platform setup` | gateway region, platform client credentials, and the one tenant |
+| `jamf-cli security setup` | the three Radar application ID/secret pairs |
+
+```yaml
+profiles:
+  # Environment-scoped (the level to prefer), carrying both credential sets
+  security:
+    product: security
+    auth-method: platform                # written by `platform setup`; the security
+                                         # tree is selected by the command namespace
+    url: https://eu.api.jamfcloud.com
+    environment-id: your-environment-id
+    client-id: keychain:jamf-cli/security/client-id
+    client-secret: keychain:jamf-cli/security/client-secret
+    risk-client-id: keychain:jamf-cli/security/risk-client-id
+    risk-client-secret: keychain:jamf-cli/security/risk-client-secret
+
+  # Tenant-scoped: the same profile with the other scope key. One or the other,
+  # whichever level the integration was created at — never both.
+  security-tenant:
+    product: security
+    auth-method: platform
+    url: https://eu.api.jamfcloud.com
+    tenant-id: your-security-cloud-tenant-id
+    client-id: keychain:jamf-cli/security-tenant/client-id
+    client-secret: keychain:jamf-cli/security-tenant/client-secret
+```
+
+Note `platform setup` collects a **tenant** ID for its Security Cloud reachability probe, so a profile it writes is tenant-scoped unless you gave it an environment ID instead. Either works; edit the profile, or re-run setup, to change level.
+
+`security setup` fills `product` and `auth-method` only when they are unset, so running it after `platform setup` does not demote a gateway profile.
 
 ## Profile Management
 
@@ -245,20 +332,46 @@ jamf-cli config list
 ```
 
 ```
-  * prod                 https://jamf.company.com                 oauth2
-    staging              https://jamf-staging.company.com         token
+ NAME            AUTH-METHOD   DEFAULT   ENVIRONMENT-ID                         URL
+───────────────────────────────────────────────────────────────────────────────────────────────
+ platform        platform      true      3f2b9c14-7a8e-4d51-9c02-6b1f8ad4e7c3   https://us.api.jamfcloud.com
+ prod            oauth2        false                                            https://jamf.company.com
+ tenant-legacy   platform      false                                            https://eu.api.jamfcloud.com
 ```
 
-The `*` marks the active profile.
+The `default` column marks the active profile.
 
-Pipe profile rows into other tools via `-o`:
+**The column-based formats show one scope column, and it is `environment-id`.** `table`, `csv` and `plain` carry `environment-id` and `default` on every row and **no `tenant-id`** — so `tenant-legacy` above shows an empty scope cell even though it is scoped to a tenant (its `auth-method` still reads `platform`). Environment is the level Jamf wants integrations created at and tenant is the legacy one, hence the choice of column.
+
+Two consequences worth knowing:
+
+- **Scripts should parse `-o json` (or `-o yaml`), not the table.** Those formats are unchanged and still carry `tenant-id`.
+- The columns exist even when no profile fills them. A table's columns are the keys of its *first* row, and profiles are listed alphabetically, so an omitted field would be a column only when the first row happened to carry it — one instance profile sorting first used to hide the scope of every platform profile below it, and `--wide` did not help.
 
 ```bash
-# JSON for scripts
+# JSON for scripts — carries tenant-id as well as environment-id
 jamf-cli config list -o json
 
 # CSV for spreadsheets
 jamf-cli config list -o csv
+```
+
+```json
+[
+  {
+    "name": "platform",
+    "url": "https://us.api.jamfcloud.com",
+    "auth-method": "platform",
+    "environment-id": "3f2b9c14-7a8e-4d51-9c02-6b1f8ad4e7c3",
+    "default": true
+  },
+  {
+    "name": "tenant-legacy",
+    "url": "https://eu.api.jamfcloud.com",
+    "auth-method": "platform",
+    "tenant-id": "8d41c6b2-05f7-4a19-b3ce-92e7d15a4f60"
+  }
+]
 ```
 
 ### List with health status
@@ -268,15 +381,23 @@ jamf-cli config list --status
 ```
 
 ```
-  * prod                 https://jamf.company.com                 oauth2   ● ok
-    staging              https://jamf-staging.company.com         token    ● ok
+ NAME       AUTH-METHOD   DEFAULT   ENVIRONMENT-ID   HEALTHY   STATUS      URL
+──────────────────────────────────────────────────────────────────────────────────────────────
+ prod       oauth2        true                       true      ok          https://jamf.company.com
+ staging    token         false                      false     ○ offline   https://jamf-staging.company.com
 ```
 
-Health checks probe `/healthCheck.html` concurrently for all profiles. Status indicators:
+Health checks probe `/healthCheck.html` concurrently for all profiles, adding a boolean `healthy` column and a `status` string:
 
-- `●` green — healthy (endpoint returned empty JSON array)
-- `●` red — offline or HTTP error
-- `●` yellow — unhealthy (endpoint returned health check failures)
+| `status` | Meaning |
+|---|---|
+| `ok` | Healthy — the endpoint returned an empty JSON array |
+| `offline` | The request failed (rendered dim, with a `○`) |
+| `HTTP <code>` | The endpoint answered with a non-200 status |
+| `unknown` | The response was not JSON |
+| *a check name* | The endpoint reported that health check as failing |
+
+A gateway profile has no `/healthCheck.html` — that endpoint belongs to a Jamf Pro instance — so `--status` reports `HTTP 404` for one, and that is expected rather than a fault. `config validate --connectivity` reaches the host (a `HEAD` that passes on any response), but the only thing that exercises gateway credentials end to end is running a command, or re-running `jamf-cli platform setup`, which validates them.
 
 ### Show resolved config
 
@@ -343,7 +464,7 @@ These flags are available on every command.
 | Flag | Short | Description |
 |------|-------|-------------|
 | `--profile` | `-p` | Config profile to use |
-| `--output` | `-o` | Output format: `table`, `json`, `csv`, `yaml`, `plain`, `xml` (pretty), `raw` (Classic API commands default to `xml`) |
+| `--output` | `-o` | Output format: `table`, `json`, `ndjson`, `csv`, `yaml`, `plain`, `xml` (pretty), `raw` (Classic API commands default to `xml`) |
 | `--wide` | `-w` | Show all columns in table output |
 | `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
 | `--compact` | | Drop arrays and nested objects, keep only scalar fields (smaller payloads for agents; ignored when `--field` is set) |
@@ -356,7 +477,8 @@ These flags are available on every command.
 | `--no-hints` | | Suppress advisory hints (e.g. large-result narrowing tips); keeps spinner and progress output (or `JAMF_CLI_NO_HINTS` env) — v1.18.0+ |
 | `--no-version-check` | | Skip the tenant version compatibility probe (or `JAMF_NO_VERSION_CHECK` env) — v1.18.0+ |
 | `--no-update-check` | | Skip the daily check for a newer jamf-cli release (or `JAMF_CLI_NO_UPDATE_CHECK` env, or `update-check: false` in config) — v1.26.0+ |
-| `--dry-run` | `-n` | Preview changes without executing |
+| `--dry-run` | `-n` | Preview changes without executing. Honoured on Platform and Security Cloud writes as well as Jamf Pro ones: the generated commands print the method, resolved path and body to stderr and return |
+| `--allow-partial-failure` | | Downgrade a partial batch failure (some items succeeded, some failed) to a warning and exit 0 |
 
 ### Connection flags
 
@@ -366,7 +488,10 @@ Override profile settings for one-off use.
 |------|-------------|
 | `--url` | Jamf server URL (or `JAMF_URL` env var) |
 | `--token-file` | Path to file containing API token |
-| `--tenant-id` | Jamf Pro tenant ID for platform gateway auth (or `JAMF_TENANT_ID` env var) |
+| `--environment-id` | Platform environment ID for platform gateway auth (or `JAMF_ENVIRONMENT_ID` env var); mutually exclusive with `--tenant-id` |
+| `--tenant-id` | Tenant ID for platform gateway auth (or `JAMF_TENANT_ID` env var); mutually exclusive with `--environment-id` |
+
+A scope flag **replaces** the profile's level rather than joining it, and passing both is refused — see [Scope levels](#scope-levels).
 
 Credentials are provided via environment variables (see below) or config profiles — not as flags, to prevent exposure in process listings and shell history.
 
@@ -381,6 +506,7 @@ Credentials are provided via environment variables (see below) or config profile
 | `JAMF_CLI_NO_HINTS` | Suppress advisory hints while keeping spinner and progress output (equivalent to `--no-hints`) — v1.18.0+ |
 | `JAMF_NO_VERSION_CHECK` | Skip the tenant version compatibility probe (equivalent to `--no-version-check`) — v1.18.0+ |
 | `JAMF_CLI_NO_UPDATE_CHECK` | Skip the daily newer-release check (equivalent to `--no-update-check`). Value-parsed, so `=0` leaves the check on — v1.26.0+ |
+| `JAMF_CLI_ALLOW_UNPUBLISHED` | Downgrade a gateway **unpublished** refusal to a stderr warning and send the request anyway. Value-parsed (`strconv.ParseBool`), so `=0` leaves the refusal in place. Neither `--quiet` nor `--no-hints` silences the warning — being told is the whole of what it trades away. It has no effect on an endpoint that was wire-probed as unrouted, since allowing that buys a 403 rather than a working command. See [[Platform API GA Migration]] |
 | `NO_COLOR` | Disable colored output (any value; see [no-color.org](https://no-color.org)) |
 | `XDG_CONFIG_HOME` | Override XDG config directory |
 
@@ -415,7 +541,7 @@ Credentials are provided via environment variables (see below) or config profile
 
 | Variable | Description |
 |----------|-------------|
-| `JAMFSCHOOL_PLATFORM_URL` | Platform gateway URL for School platform commands |
+| `JAMFSCHOOL_PLATFORM_URL` | Platform gateway URL for School platform commands (e.g. `https://eu.api.jamfcloud.com`) |
 | `JAMF_CLIENT_ID` | Platform OAuth2 client ID (shared) |
 | `JAMF_CLIENT_SECRET` | Platform OAuth2 client secret (shared) |
 | `JAMF_TENANT_ID` | Jamf tenant ID (shared) |
@@ -439,12 +565,39 @@ Each API has its own credential pair; configure only the ones you use. A pair's 
 
 | Variable | Description |
 |----------|-------------|
-| `JAMF_URL` | Gateway URL (e.g., `https://us.apigw.jamf.com`) |
+| `JAMF_URL` | Gateway URL (e.g., `https://us.api.jamfcloud.com`) |
 | `JAMF_CLIENT_ID` | Platform OAuth2 client ID |
 | `JAMF_CLIENT_SECRET` | Platform OAuth2 client secret |
-| `JAMF_TENANT_ID` | Jamf tenant ID (triggers platform auth mode) |
+| `JAMF_ENVIRONMENT_ID` | Platform environment ID — the preferred scope level; mutually exclusive with `JAMF_TENANT_ID` |
+| `JAMF_TENANT_ID` | Tenant ID — the legacy scope level; mutually exclusive with `JAMF_ENVIRONMENT_ID` |
 
-> **Note:** When `JAMF_TENANT_ID` is set, the CLI uses platform gateway auth regardless of other settings. This enables both Pro API commands (routed through the gateway) and Platform API commands.
+Three things select platform gateway auth, and any one is enough: a profile's `auth-method: platform`, either scope ID, or a `JAMF_URL` naming a **GA gateway host**. That last one is what makes an organization-scoped credential usable from environment variables alone — it names no scope ID by definition, so the host is the only signal it gives.
+
+**All three levels work from environment variables with no profile at all**, verified on the wire:
+
+```bash
+export JAMF_CLIENT_ID="your-client-id"
+export JAMF_CLIENT_SECRET="your-client-secret"
+
+# Platform environment scope
+JAMF_URL="https://eu.api.jamfcloud.com" JAMF_ENVIRONMENT_ID="your-environment-id" \
+  jamf-cli platform audit sources
+JAMF_URL="https://eu.api.jamfcloud.com" JAMF_ENVIRONMENT_ID="your-environment-id" \
+  jamf-cli security content-categories list
+
+# Tenant scope — the other key. Never export both in one shell: the pair is refused.
+JAMF_URL="https://eu.api.jamfcloud.com" JAMF_TENANT_ID="your-tenant-id" \
+  jamf-cli pro categories list
+
+# Organization scope — no scope ID at all. The gateway host is the only signal,
+# and it is enough on its own.
+JAMF_URL="https://us.api.jamfcloud.com" \
+  jamf-cli platform account-licenses list
+```
+
+Setting `JAMF_ENVIRONMENT_ID` and `JAMF_TENANT_ID` together is refused with a usage error. A scope **flag** settles the level, so a flag naming one level is not contradicted by the other level's environment variable.
+
+> **There is no `JAMF_AUTH_METHOD` environment variable.** Setting one is inert — nothing reads it. The auth method is selected by the profile's `auth-method` config key, by either scope ID, or by the gateway host in `JAMF_URL`. The organization-scoped example above needs nothing beyond that host and the credential pair, which is verified: with no scope ID set at all, `platform account-licenses list` returns licence rows.
 
 Environment variables take priority over profile values.
 

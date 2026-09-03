@@ -1,6 +1,8 @@
 # jamf-cli
 
-`jamf-cli` is a unified command-line interface for the Jamf platform. It supports Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School, and Jamf Security Cloud, giving admins direct access to 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), full Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud device risk, device lifecycle, and Shared Signals & Events — all from the terminal, no scripting against raw REST calls, no Postman, no guesswork.
+`jamf-cli` is a unified command-line interface for the Jamf platform. It covers Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud — 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), full Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect — all from the terminal, no scripting against raw REST calls, no Postman, no guesswork.
+
+> **Migrating from the Platform API public beta?** The Platform API reached general availability on 2026-09-01. The gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
 
 ## See It in Action
 
@@ -32,11 +34,23 @@ jamf-cli pro blueprints list
 # List compliance benchmarks
 jamf-cli pro compliance-benchmarks list
 
+# Check whether App Installers is enabled on this instance
+jamf-cli pro app-installers get
+
+# List AI Governance policies (Jamf Platform)
+jamf-cli platform ai-policies list
+
+# Read the platform audit event log
+jamf-cli platform audit sources
+
 # List Jamf Protect plans
 jamf-cli protect plans list
 
 # Export an analytic to YAML
 jamf-cli protect analytics export "My Analytic"
+
+# Back up a whole Jamf Protect tenant to disk
+jamf-cli protect backup --output ./protect-backup
 
 # Download the Jamf Protect installer
 jamf-cli protect downloads installer
@@ -47,11 +61,11 @@ jamf-cli school devices list
 # Get a School device by serial number
 jamf-cli school devices get C02X1234
 
-# List School classes
-jamf-cli school classes list
-
 # List device risk status (Jamf Security Cloud)
 jamf-cli security risk list
+
+# List ZTNA applications (Jamf Security Cloud, via the platform gateway)
+jamf-cli security ztna-apps list
 
 # Get the SSE stream configuration (Jamf Security Cloud)
 jamf-cli security stream get
@@ -71,7 +85,10 @@ If you've built something with jamf-cli, open an issue or PR to get it featured.
 
 New to jamf-cli? Start with the **[[Setup Guide]]** to go from zero to your first command.
 
-For Jamf Pro, **platform gateway setup is the recommended path** — it routes all Pro API traffic through the Jamf Platform Gateway and unlocks additional Platform API commands (blueprints, compliance benchmarks, DDM reports, and more).
+For Jamf Pro, **platform gateway setup (`jamf-cli platform setup`) is the recommended path** — it routes Pro API traffic through the Jamf Platform Gateway and unlocks the Platform API commands (blueprints, compliance benchmarks, DDM reports), the Jamf Platform namespace, and the gateway-served half of Jamf Security Cloud. Two things to know before you commit to it:
+
+- A gateway credential is created at one of **three scope levels** — organization, platform environment or tenant — and only works with the level it was created at. Prefer a **platform environment**. See [[Configuration & Profiles]].
+- Some Jamf Pro and Classic commands sit outside the gateway's published API and are **refused on a gateway profile** with exit code 8, including MDM device actions such as `lock`, `restart` and lost mode. Keep a second `oauth2` profile against the instance for those. The full list and the reasoning are in [[Platform API GA Migration]].
 
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
@@ -82,32 +99,34 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 
 ### Getting Started
 - **[[Setup Guide]]** — Installation, interactive setup wizard, shell completion
+- **[[Platform API GA Migration]]** — Moving a public-beta gateway profile to GA: base URL, credentials, scope levels, refused commands, exit code 8
 - **[[Claude Code Skills]]** — Administer Jamf through natural language with the Claude Code skills plugin
 - **[[MCP Server]]** — Expose the CLI to any MCP client (Claude Desktop, Cursor, custom agents) via `mcp serve`
 
 ### CLI Reference
-- **[[CLI Patterns]]** — Apply, scaffold, pagination, patch, name lookup, dry-run, destructive ops — shared patterns that work across all products
+- **[[CLI Patterns]]** — Apply, scaffold, `--set`, pagination, patch, name lookup, dry-run, destructive ops — shared patterns that work across all products
 - **[[Output Formats]]** — Table, JSON, CSV, YAML, plain; status indicators, relative timestamps
 
 ### Product Commands
-- **[[Jamf Pro Commands]]** — Fleet inventory, device actions, reports, audit, backup, bulk ops, Classic API, scope management
+- **[[Jamf Pro Commands]]** — Fleet inventory, device actions, App Installers, reports, audit, backup, bulk ops, Classic API, scope management
 - **[[Platform API Commands]]** — Blueprints, compliance benchmarks, DDM reports, platform devices and groups
-- **[[Jamf Protect Commands]]** — Plans, analytics, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads
+- **[[Jamf Platform Commands]]** — AI Governance, Jamf Account (licensing, partners, SSO), platform audit — the `platform` namespace, not `pro`
+- **[[Jamf Protect Commands]]** — Plans, analytics and overrides, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads, tenant backup and restore
 - **[[Jamf School Commands]]** — Devices, device groups, users, classes, apps, profiles, locations, iBeacons, DEP devices
-- **[[Jamf Security Cloud Commands]]** — Device risk, device lifecycle, Shared Signals & Events (SSE) stream configuration
+- **[[Jamf Security Cloud Commands]]** — Device risk, device lifecycle, SSE; plus DNS, ZTNA, content categories, device groups, UEM Connect and enrollment through the platform gateway
 
 ### Product Workflows
 - **[[Pro Workflows]]** — Daily fleet checks, inventory exports, scope management, device actions, multi-instance operations
 - **[[Platform Workflows]]** — Blueprint management, profile import, compliance benchmarks, DDM reports
-- **[[Protect Workflows]]** — Community analytics import, detection sets, export/import round-trip, USB control, downloads
+- **[[Protect Workflows]]** — Community analytics import, severity overrides, detection sets, export/import round-trip, USB control, tenant backup and cross-tenant clone
 - **[[School Workflows]]** — Device management, class administration, user management, DEP enrollment
-- **[[Security Cloud Workflows]]** — Device risk reporting, risk overrides, device purge, SSE stream configuration
+- **[[Security Cloud Workflows]]** — Device risk reporting, risk overrides, device purge, SSE stream configuration, DNS and ZTNA setup, UEM Connect
 
 ### Configuration
-- **[[Configuration & Profiles]]** — Config file, auth methods, profile management, global flags, environment variables
-- **[[Secrets & Keychain]]** — Secret formats (`env:`, `file:`, `keychain:`), macOS Keychain integration
+- **[[Configuration & Profiles]]** — Config file, auth methods, scope levels, profile management, global flags, environment variables
+- **[[Secrets & Keychain]]** — Secret formats (`env:`, `file:`, `keychain:`), macOS Keychain integration, credential input policy
 
 ### Reference
-- **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, structured JSON errors, retry logic
+- **[[Error Handling & Exit Codes]]** — Exit codes, HTTP error mapping, permission vocabularies, structured JSON errors, retry logic
 - **[[CI/CD & Scripting]]** — Non-interactive mode, GitHub Actions examples, Docker usage
 - **[[Architecture & Development]]** — Project structure, code generation, Platform SDK, Protect SDK, contributing

@@ -35,11 +35,16 @@ It never runs in CI, when output is piped, or under `--quiet` / `--no-hints`, an
 
 ## Jamf Pro Quick Start — Platform Gateway (Recommended)
 
-For **Jamf Cloud** instances, the **platform gateway** is the recommended setup path. A single profile routes all Pro API traffic through the Jamf Platform Gateway and unlocks additional **Platform API commands** — blueprints, compliance benchmarks, device groups, and DDM reports.
+For **Jamf Cloud** instances, the **platform gateway** is the recommended setup path. A single profile routes all Pro API traffic through the Jamf Platform Gateway and unlocks **Platform API commands** — blueprints, compliance benchmarks, device groups and DDM reports under `pro`, the `platform` namespace (AI Governance, Jamf Account, platform audit — see [[Jamf Platform Commands]]), and the gateway-served half of Jamf Security Cloud.
 
-> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+The Jamf Platform API reached **general availability on 2026-09-01**. Two things to know before you start, and both bite hardest if you used the public beta:
 
-**Step 1 — Create API client credentials** in the [Jamf Account portal](https://account.jamf.com). See the [Getting started with Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) guide for instructions.
+- The gateway base URL is now `https://{region}.api.jamfcloud.com`, and the `/api` path segment the beta needed is gone. The pre-GA `https://{region}.apigw.jamf.com` is **retired**: a profile still naming it is refused by name before any request is sent, with the replacement URL in the message. The CLI does not rewrite it for you — the profile on disk would stay wrong for every other tool reading it, and a URL you did not type is a bad thing to send a credential to.
+- **Public-beta credentials were revoked at GA.** A beta client cannot be migrated. Register a replacement API integration in Jamf Account, then run `platform setup` again.
+
+See [[Platform API GA Migration]] for the full migration, including the commands that are refused on a gateway profile.
+
+**Step 1 — Register an API integration** in the [Jamf Account portal](https://account.jamf.com), at the scope level you want (see [Scope levels](#scope-levels) below). See the [Getting started with Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) guide for instructions.
 
 **Step 2 — Run the setup wizard:**
 
@@ -50,10 +55,14 @@ jamf-cli platform setup
 You'll be guided through:
 1. **Profile name** (default: `platform`)
 2. **Region** — US, EU, APAC, or a custom gateway URL
-3. **Tenant ID** — from the Jamf Account portal
-4. **Client ID and Client Secret** — hidden input, stored in the system keychain
+3. **Client ID and Client Secret** — hidden input, stored in the system keychain
+4. **Scope** — the platform environment ID, or a tenant ID, or neither for an organization-scoped integration
 
-The wizard validates credentials against the gateway before saving. Once complete:
+The wizard validates the credentials against the gateway, and then does one cheap read against a Jamf Security Cloud collection and **reports** the answer rather than passing or failing on it — a Jamf Pro tenant legitimately cannot reach Security Cloud, and from here an unentitled tenant and a mistyped one are indistinguishable. The closing summary then describes what the profile actually enables, from what the gateway answered rather than from which prompt you filled in.
+
+`platform setup` **merges** into an existing profile of that name rather than replacing it, so a profile can carry both these gateway credentials and the Jamf Security Cloud Radar pairs that `security setup` writes. Order does not matter.
+
+Once complete:
 
 ```bash
 # Pro API commands work through the gateway
@@ -66,13 +75,31 @@ jamf-cli pro compliance-benchmarks list
 jamf-cli pro ddm-reports device declarations <device-id> --filter 'active==true'   # --filter is required
 ```
 
+### Scope levels
+
+A Jamf Platform API integration is created at **one of three levels** in Jamf Account, and its credential only works with that level. This is a choice between integrations, not between ways of naming the same access — you cannot widen a tenant credential by giving it an environment ID.
+
+| Level | Profile key | Header sent | Reaches |
+|---|---|---|---|
+| Organization | *neither key* | *none* — resolved from the access token | Jamf Account (`platform account-licenses`, `deal-registrations`, `distributor-*`, `sso-*` — US-only) and AI Governance (`platform ai-policies`, `ai-tools`) |
+| Platform environment | `environment-id` | `X-Environment-Id` | a group of tenants across product types — **the level to prefer**; also the only level `platform audit` accepts |
+| Tenant | `tenant-id` | `X-Tenant-Id` | one Jamf Pro / School / Protect / Security Cloud tenant — the legacy level |
+
+The wizard asks for the **platform environment ID first and stops there if it gets one**, because the levels are mutually exclusive: asking for a tenant next would offer a combination no credential can use. Leave both blank for an organization-scoped integration.
+
+Organization scope has no ID to supply, so the **gateway host itself** is what selects platform auth for it — `JAMF_URL=https://us.api.jamfcloud.com` plus a client ID and secret, with no scope ID at all, is a complete organization-scoped setup.
+
+A customer with several tenants and no platform environment keeps a profile per tenant, as before.
+
+See [[Configuration & Profiles#Authentication Methods]] for the resolution ladder, the per-invocation overrides and what each wire error means, and [[Jamf Platform Commands]] for the `platform` namespace itself.
+
 ### Platform setup flags
 
 | Flag | Description |
 |------|-------------|
 | `--profile-name` | Profile name (default: `platform`) |
 
-Credentials (client ID and client secret) are always collected via interactive prompts with hidden input. `platform setup` requires interactive input and cannot be fully automated. For CI/CD environments, use environment variables directly (see [[Configuration & Profiles#Environment Variables]]).
+Credentials (client ID and client secret) are always collected via interactive prompts with hidden input. `platform setup` requires interactive input and cannot be run with `--no-input`. For CI/CD environments, use environment variables directly (see [[Configuration & Profiles#Environment Variables]]), or script `config add-profile` (see [Manual Profile Configuration](#manual-profile-configuration)).
 
 ## Jamf Pro Quick Start — Direct Instance
 
@@ -88,7 +115,7 @@ You'll be prompted for your admin username, password (hidden input), and a privi
 jamf-cli pro computers list
 ```
 
-> **Note:** Direct instance profiles do not have access to Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports). To use those, set up a platform gateway profile.
+> **Note:** Direct instance profiles do not have access to Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports) or the `platform` namespace. Running one on an instance profile is refused before any request is sent, with exit code **8** — see [[Platform API GA Migration]]. To use those, set up a platform gateway profile.
 
 ### Scope options
 
@@ -153,7 +180,7 @@ You'll be guided through:
 2. **School URL** — e.g., `https://tenant.jamfschool.com`
 3. **Network ID** — from the Jamf School console
 4. **API Key** — hidden input, stored in the system keychain
-5. **Platform API access** (optional) — if yes, collects gateway region, tenant ID, client ID, and client secret for Platform API commands (blueprints, DDM reports)
+5. **Platform API access** (optional) — if yes, collects gateway region, tenant ID, client ID, and client secret for Platform API commands (blueprints, DDM reports). The School wizard is tenant-scoped: it asks for a tenant ID, not a platform environment ID.
 
 Once complete:
 
@@ -193,7 +220,7 @@ To also enable Platform API commands:
 export JAMFSCHOOL_URL="https://tenant.jamfschool.com"
 export JAMFSCHOOL_NETWORK_ID="your-network-id"
 export JAMFSCHOOL_API_KEY="your-api-key"
-export JAMFSCHOOL_PLATFORM_URL="https://eu.apigw.jamf.com"
+export JAMFSCHOOL_PLATFORM_URL="https://eu.api.jamfcloud.com"
 export JAMF_CLIENT_ID="your-client-id"
 export JAMF_CLIENT_SECRET="your-client-secret"
 export JAMF_TENANT_ID="your-tenant-id"
@@ -205,7 +232,18 @@ jamf-cli school blueprints list
 
 ## Jamf Security Cloud Quick Start
 
-Jamf Security Cloud (Radar) provisions a **separate application ID/secret pair per API** — Risk, Device Lifecycle, and Shared Signals & Events (SSE) each have their own "Security Integration" under **Settings > Security Integrations** in the Radar portal. Create integrations for whichever APIs you need before running setup.
+Jamf Security Cloud is served by two different APIs with two different credential sets, so it takes **two setup commands** — and both write into the same profile, in either order:
+
+| Command | Owns | Serves |
+|---|---|---|
+| `jamf-cli platform setup` | gateway region, platform client credentials and the scope the integration was created at | the 52 gateway-served operations — `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*`, `enrollment-activation-profiles` |
+| `jamf-cli security setup` | the three Radar application ID/secret pairs | `risk`, `device-lifecycle`, `stream`, `status`, `verification`, `jwks`, `well-known` |
+
+The gateway-served half needs a **platform gateway credential**, not a particular scope level. An environment-scoped credential is verified to reach it (`content-categories`, `dns-zones`, `ztna-apps` and `uem-connectors` all returned data on an EU environment credential), and a tenant-scoped integration is equally valid as a level — see [[Configuration & Profiles#Scope levels]]. `platform setup` prompts for a tenant ID because that is what its Security Cloud reachability probe uses; supply an environment ID at the earlier prompt instead if that is the level your integration holds.
+
+Neither replaces the profile it writes to — both **merge** — so running one after the other against a single profile name keeps both credential sets, and `security setup` closes by pointing at `platform setup` for the half it does not own. Which API serves a given command is written into its own `--help` and `security <TAB>` description: `(Security Cloud · platform gateway)` or `(Security Cloud · Radar API)`.
+
+For the Radar half, Jamf Security Cloud provisions a **separate application ID/secret pair per API** — Risk, Device Lifecycle, and Shared Signals & Events (SSE) each have their own "Security Integration" under **Settings > Security Integrations** in the Radar portal. Create integrations for whichever APIs you need before running setup.
 
 ```bash
 jamf-cli security setup
@@ -217,7 +255,9 @@ You'll be guided through:
 3. **Device Lifecycle API** — application ID and secret (leave blank to skip)
 4. **Shared Signals & Events API** — application ID and secret (leave blank to skip)
 
-At least one pair is required. Secrets are stored in the system keychain. There is **no URL to configure** — all three APIs share Jamf's global production host, and tenancy is carried inside the credentials. Once complete:
+At least one pair is required. Secrets are stored in the system keychain. There is **no URL to configure** — all three APIs share Jamf's global production host, and tenancy is carried inside the JWT. On a re-run, a pair you skip by pressing Enter is **left as it was** rather than removed, and the closing summary says which pairs were entered and which were retained. To remove a pair, delete the profile with `jamf-cli config remove-profile <name>` and run setup again with only the pairs you want.
+
+Once complete:
 
 ```bash
 jamf-cli security risk list
@@ -332,12 +372,24 @@ Behind the scenes, `pro setup` performs these steps with the temporary bearer to
 If you already have API credentials (or prefer not to use the wizard), add a profile directly:
 
 ```bash
-# Platform gateway profile (recommended — enables both Pro API and Platform API)
+# Platform gateway profile, environment-scoped (recommended — enables both Pro API and Platform API)
 jamf-cli config add-profile prod \
-  --url https://us.apigw.jamf.com \
+  --url https://us.api.jamfcloud.com \
+  --auth-method platform \
+  --environment-id your-environment-id
+# You'll be prompted for client ID and client secret (hidden input)
+
+# Platform gateway profile, tenant-scoped (the legacy level)
+jamf-cli config add-profile prod-tenant \
+  --url https://us.api.jamfcloud.com \
   --auth-method platform \
   --tenant-id your-tenant-id
-# You'll be prompted for client ID and client secret (hidden input)
+
+# Platform gateway profile, organization-scoped (Jamf Account + AI Governance)
+jamf-cli config add-profile org \
+  --url https://us.api.jamfcloud.com \
+  --auth-method platform
+# No --environment-id or --tenant-id: saved as an organization-scoped profile
 
 # Direct instance profile (Pro API only)
 jamf-cli config add-profile prod \
@@ -345,6 +397,8 @@ jamf-cli config add-profile prod \
   --auth-method oauth2
 # You'll be prompted for client ID and client secret (hidden input)
 ```
+
+`config add-profile` is the scripted alternative to `platform setup` — it takes the URL and scope as flags, so only the credential prompts remain. It does **not** validate the credentials against the gateway or report Security Cloud reachability; `platform setup` does both.
 
 See [[Configuration & Profiles]] for full details on auth methods and profile management.
 
@@ -354,7 +408,10 @@ See [[Configuration & Profiles]] for full details on auth methods and profile ma
 |------|-------------|
 | `--url` | Server URL — gateway URL for platform auth, instance URL for oauth2/token (required) |
 | `--auth-method` | `platform`, `oauth2`, or `token` (default: `token`) |
-| `--tenant-id` | Jamf tenant ID (required for `platform` auth method) |
+| `--environment-id` | Platform environment ID for `platform` auth (the preferred level; mutually exclusive with `--tenant-id`) |
+| `--tenant-id` | Tenant ID for `platform` auth (the legacy level; mutually exclusive with `--environment-id`) |
+
+Passing both scope flags is refused with a usage error: an integration is created at one level and its credential only works with that level's header, so one of the two is guaranteed to be wrong. Passing neither with `--auth-method platform` saves an organization-scoped profile, and the command says so.
 
 Credentials (token, client ID, client secret) are collected via interactive prompts with hidden input. This prevents accidental exposure in shell history and process listings.
 
@@ -402,6 +459,15 @@ jamf-cli config validate
 jamf-cli config validate --connectivity
 ```
 
+`validate` is also the fastest way to find platform profiles left over from the beta: it reports the retired `{region}.apigw.jamf.com` host for **every** profile naming it in one run — six at once on a real multi-profile config — each with the GA replacement URL, and it fails a profile that sets both `environment-id` and `tenant-id`:
+
+```
+ NAME   SCOPE                    STATUS   MESSAGE
+ url    platform-graham          fail     https://eu.apigw.jamf.com is the retired Jamf Platform gateway; use https://eu.api.jamfcloud.com
+```
+
+Any failing check makes the command exit **1**.
+
 See [[Configuration & Profiles#Validate]] for example output and profile management commands.
 
 ## Config File Location
@@ -447,5 +513,6 @@ jamf-cli completion powershell | Out-String | Invoke-Expression
 ## Next Steps
 
 - [[Configuration & Profiles]] — Deep dive into auth methods and multi-environment setup
-- [[Jamf Pro Commands]], [[Platform API Commands]], [[Jamf Protect Commands]], [[Jamf School Commands]] — See all available commands
+- [[Platform API GA Migration]] — Coming from the public beta: base URL, credentials, scope, and the commands refused on a gateway profile
+- [[Jamf Pro Commands]], [[Platform API Commands]], [[Jamf Platform Commands]], [[Jamf Protect Commands]], [[Jamf School Commands]] — See all available commands
 - [[Pro Workflows]], [[Platform Workflows]], [[Protect Workflows]], [[School Workflows]] — Practical recipes for daily use

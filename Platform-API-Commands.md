@@ -2,15 +2,82 @@
 
 Platform API commands operate on shared Jamf Platform services — blueprints, compliance benchmarks, DDM reports, and unified device management. These services are not specific to Jamf Pro; they are platform-level capabilities that span tenants. As the Jamf Platform evolves, a single set of API credentials will be able to manage resources across Jamf Pro, Jamf Protect, and Jamf School tenants.
 
-Today, Platform API commands are accessed via `jamf-cli pro` and require platform gateway authentication (`auth-method: platform`). See [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]] for setup instructions.
+Most Platform API commands are accessed via `jamf-cli pro` and require platform gateway authentication (`auth-method: platform`). `jamf-cli platform setup` writes a gateway profile; see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]].
 
 For shared CLI patterns (apply, scaffold, pagination, dry-run), see [[CLI Patterns]].
 
-> **Note:** The Platform API is currently in **beta**. See the [Platform API documentation](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api) for details.
+> **The Platform API reached general availability on 2026-09-01.** The base URL is now `https://{region}.api.jamfcloud.com` (no `/api` segment); the pre-GA `{region}.apigw.jamf.com` host is retired and a profile still naming it is refused by name before any request is sent. Public-beta credentials were revoked at GA — register a replacement API integration in Jamf Account. **[[Platform API GA Migration]]** carries the migration, the error messages verbatim and the refused-command list.
 
-Platform commands are always visible in `pro --help`, but return a clear error with setup instructions when platform auth is not configured.
+> **Scope: prefer `--environment-id`.** A Jamf Platform API integration is created at one of three levels, and a credential only works with the level it was created at: **organization** (no ID — selected by the gateway host alone), **platform environment** (`--environment-id` / `JAMF_ENVIRONMENT_ID` — the level to prefer), and **tenant** (`--tenant-id` / `JAMF_TENANT_ID` — the legacy level, one Jamf Pro / School / Protect / Security Cloud tenant per profile). Supplying two at once is refused, in the environment as well as in a profile. The scope travels in an `X-Environment-Id` / `X-Tenant-Id` request header.
+
+> **Three families are *not* under `pro`.** Jamf AI Governance, Jamf Account (licensing, partners, SSO) and platform audit are not Jamf Pro surfaces — they are scoped at the organization or environment level and name no Jamf Pro tenant — so they live under a top-level `platform` namespace. See **[[Jamf Platform Commands]]**. `platform audit` is the platform event log; `pro audit` runs health checks against a Jamf Pro instance. They are different commands.
+
+Platform commands are always visible in `pro --help`, but return a clear error with setup instructions when platform auth is not configured. Running one against an *instance* profile is refused with exit code **8**, naming the profile, its resolved auth method and `platform setup`.
 
 > **Identifiers: positional `<id>`, names via `--name`.** Unlike Protect and School (which take a positional `<name>`), Platform commands take the resource **ID** positionally and resolve names through a `--name` flag. Passing a name positionally sends it to the API as an ID and 404s; passing both `<id>` and `--name` is rejected. The exceptions are `blueprints clone <source-name> <new-name>`, `compliance-benchmarks export <title>` / `clone <source-title> <new-title>`, and `platform-device-groups add-members` / `remove-members <name>` (all names positionally), `platform-devices get`/`delete <id|serial>` (either, auto-detected), and `ddm-reports device <deviceId>` (ID only, no `--name`).
+
+## Shared behaviour of Platform commands
+
+| Behaviour | Detail |
+|-----------|--------|
+| **Request bodies** | `--file` accepts **JSON or YAML**. `--set key=value` (repeatable, dot notation for nested keys) *overlays* onto a `--file` body, or builds one on its own — unlike Classic `--set`, which builds the whole body and cannot be combined with a file. `--scaffold` prints an example body and needs no auth. |
+| **Enum fields** | `--help` lists the allowed values for every enum-constrained request field, one line per dotted path. A `[]` suffix on the path means each *element* of an array is constrained. `--scaffold` can only render an enum as `""`, so `--help` is where the legal set lives. |
+| **`-n`, `--dry-run`** | Honoured on every generated Platform write. It prints the method, the *resolved* path and the request body to **stderr** and returns — name resolution runs first, so the preview reports the real path. The preview comes **before** any confirmation prompt, so `-n` on a destructive command works under `--no-input` without also pre-authorising the real thing. A hand-written platform write with no per-command preview is *refused* under `-n` rather than executed. |
+| **Empty lists** | An empty collection prints `[]`, never `null`, so `\| jq '.[]'` is safe on a tenant with nothing in it — `pro categories list --filter 'name=="zzz-no-such"' \| jq -r '.[].name'` prints nothing and exits 0. |
+| **A `403`** | Exits **5**, not 1, and names the capability permission it wanted — plus the section and permission name Jamf Account's Platform API integration picker shows for it, because that picker is searched by name and displays a slug nowhere. A `403` carrying `OWNERSHIP_FORBIDDEN` is a *scope* mismatch instead (an environment ID against a tenant-scoped credential, or the reverse) and says so, since the grants are already correct there. |
+
+A missing grant looks like this — the permission is named as Jamf Account's picker shows it, because that is where the grant is made:
+
+```
+hint: grant the Jamf Platform API integration these permissions in Jamf Account —
+Secure enterprise access > Content categories: Read (content-categories:read).
+Names are as the permission picker shows them:
+https://developer.jamf.com/platform-api/reference/jamf-pro-permissions-map
+```
+
+```bash
+# What does this command need?
+jamf-cli commands -o json \
+  | jq '.[] | select(.command=="pro blueprints create") | {api, privileges}'
+```
+
+### Scope from environment variables (CI)
+
+A gateway profile is not required. A `JAMF_URL` on the `*.api.jamfcloud.com` gateway host selects platform auth **on its own** — there is no `auth-method` environment variable, and none is needed — and the scope level is whichever ID variable you set, or none:
+
+```bash
+# platform environment (preferred)
+JAMF_URL=https://eu.api.jamfcloud.com \
+JAMF_ENVIRONMENT_ID=<uuid> JAMF_CLIENT_ID=<id> JAMF_CLIENT_SECRET=<secret> \
+  jamf-cli pro blueprints list
+
+# tenant (legacy)
+JAMF_URL=https://eu.api.jamfcloud.com \
+JAMF_TENANT_ID=<uuid> JAMF_CLIENT_ID=<id> JAMF_CLIENT_SECRET=<secret> \
+  jamf-cli pro categories list
+
+# organization — no ID at all; the gateway resolves it from the access token
+JAMF_URL=https://us.api.jamfcloud.com \
+JAMF_CLIENT_ID=<id> JAMF_CLIENT_SECRET=<secret> \
+  jamf-cli platform account-licenses list
+```
+
+Supplying both IDs is a usage error (exit **2**) — and the message names the *flags* even when the pair came from the environment:
+
+```
+--environment-id and --tenant-id are mutually exclusive: an API integration is created at
+one level, and its credential only works with that level's header
+```
+
+`config add-profile` refuses the same pair at profile-creation time, naming the three levels:
+
+```
+--environment-id and --tenant-id are mutually exclusive: an API integration is created at
+one level (organization, platform environment, or tenant) and its credential only works
+with that level's header
+```
+
+Sending the *wrong* level is not caught locally — a gateway token is opaque and carries no scope, so the only signal is the gateway's answer. Reaching an environment-only surface with an organization or tenant credential answers `400 [INVALID_REQUEST_CONTEXT_TYPE] Request context type 'tenant' is invalid. Expected any of 'environment'.` and exits **1**. (The gateway calls an organization credential's context `'tenant'`; confusing, but that is what it prints.)
 
 ## Aliases
 
@@ -369,11 +436,32 @@ jamf-cli pro ddm-reports device declarations <device-id> --filter 'active==true'
 # List devices reporting a specific declaration — --filter is required
 jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" --filter 'active==true' --sort declarationType,asc
 
+# Everything, with the tautology that stands in for an unfiltered read
+jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" \
+  --filter 'active=in=(true,false)'
+
+# Page through a large report (--page is 0-based; --size sets the page size)
+jamf-cli pro ddm-reports device declarations <device-id> \
+  --filter 'active=in=(true,false)' --page 1 --size 200
+
 # List devices with failed/invalid declarations and error reasons
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
 
-> **`--filter` is required** on `device declarations` and `declaration devices` — the API has no "return everything" mode for these reports, so running them without `--filter` fails with `required flag(s) "filter" not set`. Filters use RSQL and apply only to declarations already on the device (PENDING declarations are excluded). Allowed fields:
+> **Removed: `ddm-reports declaration get` and `ddm-reports device get`.** Both endpoints were deprecated upstream in favour of a sibling on the same resource that the CLI already shipped. Rewrite:
+>
+> | Was | Now |
+> |-----|-----|
+> | `pro ddm-reports declaration get <id>` | `pro ddm-reports declaration devices <id> --filter …` |
+> | `pro ddm-reports device get <id>` | `pro ddm-reports device declarations <id> --filter …` |
+>
+> The successors declare `filter` **required** where the removed pair did not, so there is no longer an unfiltered read — use `--filter 'active=in=(true,false)'` where you want everything. Both successors also gained `--page`; previously only page 0 was reachable. The same two removals apply to `school ddm-reports`.
+>
+> The removed names are gone from cobra, not merely deprecated: `pro ddm-reports declaration get X` exits **2** as a usage error, so a script still calling one fails loudly rather than silently reading nothing.
+
+> **Paging and sorting differ from the platform lists.** `--page` is **zero-based** and `--size` sets the page size (not `--page-size`), and `--sort` takes the comma form `property,asc` / `property,desc` — where every other Platform list uses `property:asc`. Both are easy to get wrong.
+
+> **`--filter` is required** on `device declarations` and `declaration devices` — the API has no "return everything" mode for these reports, so running them without `--filter` fails with `required flag(s) "filter" not set` and exit code **1**. Filters use RSQL and apply only to declarations already on the device (PENDING declarations are excluded). Allowed fields:
 >
 > - `device declarations`: `declarationIdentifier`, `active`, `validityState`, `declarationType`, `dateUpdated`, `channel`
 > - `declaration devices`: `deviceId`, `channel`, `lastReportTime`, `active`, `validityState`, `declarationType`, `dateUpdated`

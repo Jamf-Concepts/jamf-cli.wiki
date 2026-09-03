@@ -121,6 +121,25 @@ jamf-cli pro computers list -o json | jq '.[] | select(.operatingSystemVersion <
 jamf-cli pro computers list -o json | jq '[.[] | select(.isManaged == true)] | length'
 ```
 
+### An empty list prints `[]`, never `null`
+
+A collection with nothing in it renders as an empty JSON array, so a `jq` pipeline behaves the same whether the tenant has objects or not:
+
+```bash
+$ jamf-cli security ztna-gateways list -o json
+[]
+```
+
+This was not always true, and the failure was tenant-dependent. The Pro, Platform and Security Cloud generators all aggregate paginated results into a slice, and an uninitialised Go slice marshals to `null` — so `list --all` on Jamf Pro, every Platform list and every Security Cloud list answered `null` on an empty collection while the single-page path answered `[]` for the byte-identical wire response. Anything piping to `jq` then failed with *"Cannot iterate over null"* on exactly the tenants where the collection happened to be empty.
+
+`-o ndjson` is different by design — an empty list prints nothing at all, not an empty array and not a `null` line.
+
+### Table columns come from the first row
+
+A table's (and CSV's, and plain's) column set is the keys of its **first row**. The formatter does not union keys across rows, so a field that only some rows carry is a column only when the first row happens to carry it — and `--wide` does not help, since it reads the first row too.
+
+If you are parsing for a field that is optional on the resource, parse `-o json` rather than the table. A concrete instance: `jamf-cli config list` sorted alphabetically, so a single instance profile sorting first used to hide the scope of every platform profile below it. Its `table` / `csv` / `plain` forms now carry `environment-id` and `default` on every row — and, as the deliberate trade, **not** `tenant-id`, environment being the scope level to prefer and tenant the legacy one. `-o json` and `-o yaml` still carry `tenant-id`.
+
 When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
 
 ## CSV
@@ -321,4 +340,18 @@ Verbose is a **count flag** — repeat to add detail. Three levels (added in v1.
 <-- 200 200 OK
 ```
 
-> **Note:** Verbose output goes to **stderr** so it does not interfere with machine-parseable stdout. Use `-vvv` sparingly — bodies may contain sensitive data and are not redacted.
+### Retries are labelled
+
+A retried request carries the attempt number and how long the CLI waited, so a slow call is distinguishable from a retry sequence:
+
+```
+--> GET https://eu.api.jamfcloud.com/sso/v1/connections
+<-- 502 502 Bad Gateway
+--> GET https://eu.api.jamfcloud.com/sso/v1/connections (retry 1, waited 1.4s)
+<-- 502 502 Bad Gateway
+--> GET https://eu.api.jamfcloud.com/sso/v1/connections (retry 2, waited 2.5s)
+```
+
+Without the label, a bounded backoff ladder came out as N identical request/response pairs with no timing and read as the CLI hanging. A repeat is only labelled a retry when the *previous* attempt failed, so a command that legitimately re-issues one request — a poll, or a `--name` lookup followed by a list of the same collection — is not mislabelled. This applies to requests through the Platform gateway (Platform API commands and the gateway-served Jamf Security Cloud commands).
+
+> **Note:** Verbose output goes to **stderr** so it does not interfere with machine-parseable stdout. Bodies at `-vvv` are **redacted for credentials** — a field whose name contains `password`, `passphrase`, `secret`, `client_secret`, `api-key`, `private-key`, `encryption-key`, `recovery-key`, `signing-key` or `service-token` has its value replaced with `[REDACTED]`, across all three encodings the CLI logs (JSON, form-encoded, and Classic XML), on requests and responses alike, so the OAuth token exchange and a Classic read of a distribution point or SMTP server are both safe to log. Redaction is field-name based, though, so still use `-vvv` sparingly: a body can carry sensitive data in fields that are not named like a credential.
