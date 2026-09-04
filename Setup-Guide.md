@@ -37,7 +37,7 @@ It never runs in CI, when output is piped, or under `--quiet` / `--no-hints`, an
 
 For **Jamf Cloud** instances, the **platform gateway** is the recommended setup path. A single profile routes all Pro API traffic through the Jamf Platform Gateway and enables **Platform API commands**: blueprints, compliance benchmarks, device groups and DDM reports under `pro`, the `platform` namespace (AI Governance, Jamf Account, platform audit; see [[Jamf Platform Commands]]), and the gateway-served half of Jamf Security Cloud.
 
-The Jamf Platform API reached **general availability on 2026-09-01**. Two things to know before you start, and both bite hardest if you used the public beta:
+The Jamf Platform API reached **general availability on 2026-09-03**. Two things to know before you start, and both bite hardest if you used the public beta:
 
 - The gateway base URL is now `https://{region}.api.jamfcloud.com`, and the `/api` path segment the beta needed is gone. The pre-GA `https://{region}.apigw.jamf.com` is **retired**: a profile still naming it is refused by name before any request is sent, with the replacement URL in the message. The CLI does not rewrite it for you: the profile on disk would stay wrong for every other tool reading it, and a URL you did not type is a bad thing to send a credential to.
 - **Public-beta credentials stopped working at GA.** A beta client cannot be migrated. Register a replacement API integration in Jamf Account, then run `platform setup` again.

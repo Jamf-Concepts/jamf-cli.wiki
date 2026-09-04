@@ -2,7 +2,7 @@
 
 `jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand.
 
-> **Migrating from the Platform API public beta?** The Platform API reached general availability on 2026-09-01. The gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
+> **Migrating from the Platform API public beta?** The Platform API reached general availability on 2026-09-03. The gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
 
 ## Examples
 

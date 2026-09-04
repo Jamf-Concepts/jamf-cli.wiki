@@ -107,7 +107,7 @@ profiles:
 
 Uses OAuth2 client credentials against the Jamf Platform Gateway (`https://{region}.api.jamfcloud.com/auth/token`). The gateway routes all Pro API traffic, and enables the Platform API commands (blueprints, compliance-benchmarks, platform-devices, platform-device-groups, ddm-reports), the `platform` namespace (AI Governance, Jamf Account, audit), and the gateway-served half of Jamf Security Cloud.
 
-The Jamf Platform API reached **general availability on 2026-09-01**. Two things changed that break an existing beta profile:
+The Jamf Platform API reached **general availability on 2026-09-03**. Two things changed that break an existing beta profile:
 
 - **The base URL.** It is `https://{region}.api.jamfcloud.com`, and the `/api` path segment the beta required is gone; the gateway serves every namespace at the root. The pre-GA `https://{region}.apigw.jamf.com` is **retired**, and the CLI refuses a profile still naming it before any request is sent, naming the GA replacement in the message. The CLI does not rewrite it: the profile on disk would stay wrong for every other tool reading it, and a URL you did not type is a bad thing to send a credential to. `jamf-cli config validate` reports every affected profile in one run.
 - **The credentials.** Public-beta credentials were revoked at GA and a beta client cannot be migrated. Register a replacement API integration in the [Jamf Account portal](https://account.jamf.com).

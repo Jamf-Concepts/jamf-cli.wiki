@@ -241,7 +241,7 @@ All Protect command files follow the `protect_` prefix convention:
 
 Platform commands use the `jamfplatform-go-sdk` (REST-based). Like Protect, the SDK handles its own OAuth2 auth, retry, and pagination. Most Platform commands live under the `pro` namespace (not a separate product) and appear in the "Platform:" help group.
 
-> The Jamf Platform API reached **GA on 2026-09-01**. The gateway base URL is `https://{region}.api.jamfcloud.com` with no `/api` segment, the scope travels in an `X-Environment-Id` / `X-Tenant-Id` header rather than a URL segment, and the pre-GA host is retired. See [[Platform API GA Migration]].
+> The Jamf Platform API reached **GA on 2026-09-03**. The gateway base URL is `https://{region}.api.jamfcloud.com` with no `/api` segment, the scope travels in an `X-Environment-Id` / `X-Tenant-Id` header rather than a URL segment, and the pre-GA host is retired. See [[Platform API GA Migration]].
 
 ### The `platform` top-level namespace
 
