@@ -1,6 +1,6 @@
 # Platform API GA Migration
 
-The Jamf Platform API reached general availability on **2026-09-01**, and the public beta is over. This page covers what you have to change coming from the beta, and what the CLI now does for you.
+The Jamf Platform API reached general availability on **2026-09-03**, and the public beta is over. This page covers what you have to change coming from the beta, and what the CLI now does for you.
 
 ## Do I need this page?
 
