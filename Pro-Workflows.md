@@ -2,7 +2,7 @@
 
 Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro Commands]]. For shared patterns (apply, scaffold, pagination), see [[CLI Patterns]]. For output format options, see [[Output Formats]].
 
-> **If you run these against a platform gateway profile**, a handful of them are refused before a request is sent (exit code **8**) — the MDM device actions most notably. See [[Jamf Pro Commands#Gateway Profiles — Refused Commands]] and [[Platform API GA Migration]].
+> **If you run these against a platform gateway profile**, a handful of them are refused before a request is sent (exit code **8**), the MDM device actions most notably. See [[Jamf Pro Commands#Gateway Profiles: Refused Commands]] and [[Platform API GA Migration]].
 
 ## Instance Health Check
 
@@ -103,7 +103,7 @@ jamf-cli pro classic-policies get --name "Install Chrome"
 
 ## Scope Management
 
-View and modify scope on policies, configuration profiles, and other Classic API resources — without editing raw XML. Scope is a subcommand on each resource that supports it.
+View and modify scope on policies, configuration profiles, and other Classic API resources without editing raw XML. Scope is a subcommand on each resource that supports it.
 
 ```bash
 # Check what's in scope for a policy
@@ -164,11 +164,11 @@ for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
 done
 ```
 
-> **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op — safe to run in loops.
+> **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op, so they are safe to run in loops.
 
-## Apply (Upsert) — Create or Replace by Name
+## Apply (Upsert): Create or Replace by Name
 
-`apply` is a name-based upsert — creates the resource if it doesn't exist, replaces it (with confirmation) if it does. For flag details and collision handling see [[CLI Patterns#Apply (Upsert)]].
+`apply` is a name-based upsert: it creates the resource if it doesn't exist and replaces it (with confirmation) if it does. For flag details and collision handling see [[CLI Patterns#Apply (Upsert)]].
 
 ```bash
 # Apply from stdin or file — creates or replaces by name
@@ -184,7 +184,7 @@ jamf-cli pro buildings apply --from-file building.json --dry-run
 
 ### Classic writes without hand-writing XML
 
-Classic `create`, `update` and `apply` take `--set` (which builds the whole body) or `--from-file`. The two are mutually exclusive. A Classic `PUT` is a partial update, so `--set` alone is a valid edit — no fetch-merge cycle needed.
+Classic `create`, `update` and `apply` take `--set` (which builds the whole body) or `--from-file`. The two are mutually exclusive. A Classic `PUT` is a partial update, so `--set` alone is a valid edit, with no fetch-merge cycle needed.
 
 ```bash
 # Create a network segment straight from flags
@@ -243,7 +243,7 @@ jamf-cli pro classic-printers delete --name "Broken Printer" --dry-run
 
 ## Patch Individual Fields
 
-`patch` changes only the fields you specify, leaving everything else untouched. Use it when you need to update a field on an existing resource without touching the rest of its configuration. `patch` is only available on resources whose API exposes an HTTP PATCH endpoint (e.g. `computers`, `mobile-devices`, `blueprints`, `groups`, settings singletons); resources without one (e.g. `buildings`, `scripts`) use `update` or `apply` instead.
+`patch` changes only the fields you specify, leaving everything else untouched. Use it to update a field on an existing resource without touching the rest of its configuration. `patch` is only available on resources whose API exposes an HTTP PATCH endpoint (e.g. `computers`, `mobile-devices`, `blueprints`, `groups`, settings singletons); resources without one (e.g. `buildings`, `scripts`) use `update` or `apply` instead.
 
 ```bash
 # Update a single field by name
@@ -264,7 +264,7 @@ jamf-cli pro computers patch --scaffold
 jamf-cli pro computers patch 101 --from-file changes.json
 ```
 
-Use `--scaffold` to see the full list of patchable fields. Only the keys you send are touched by the API.
+Use `--scaffold` to see the full list of patchable fields. The API touches only the keys you send.
 
 ## Bulk Policy/Group Operations
 
@@ -316,7 +316,7 @@ jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.tx
 jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.txt --yes
 ```
 
-File format accepts IDs, names, serial numbers, UDIDs, or any supported lookup identifier — one per line, `#` comments ignored:
+File format accepts IDs, names, serial numbers, UDIDs, or any supported lookup identifier, one per line, with `#` comments ignored:
 
 ```text
 # decommissioned.txt
@@ -362,7 +362,7 @@ After setup, edit root's config (`sudo $EDITOR /var/root/.config/jamf-cli/config
 client-secret: "file:/private/etc/jamf-cli/jcds-sync-secret"
 ```
 
-Then reference the profile with `-p` in the launch daemon — no credentials in the plist:
+Then reference the profile with `-p` in the launch daemon, which keeps credentials out of the plist:
 
 ```xml
 <!-- /Library/LaunchDaemons/com.example.jcds-sync.plist -->
@@ -489,7 +489,7 @@ fi
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
 
-> **On a gateway profile, most MDM actions are refused** — `lock`, `restart`, `shutdown`, remote desktop and recovery lock on computers, and sixteen `pro mobile-devices` actions — because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
+> **On a gateway profile, most MDM actions are refused** (`lock`, `restart`, `shutdown`, remote desktop and recovery lock on computers, and sixteen `pro mobile-devices` actions) because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
 
 ### Single device (Modern API)
 
@@ -554,7 +554,7 @@ jamf-cli pro device 42
 jamf-cli pro device "Neil's MacBook" -o json
 ```
 
-Shows identity, hardware, OS, security posture (FileVault, SIP, Gatekeeper, firewall), user info, MDM command history, and policy execution logs. Data is fetched in parallel; partial failures appear as stderr warnings.
+Shows identity, hardware, OS, security posture (FileVault, SIP, Gatekeeper, firewall), user info, MDM command history, and policy execution logs. The CLI fetches the data in parallel; partial failures appear as stderr warnings.
 
 ### Security report
 
@@ -566,9 +566,9 @@ jamf-cli pro report security -o table
 jamf-cli pro report security -o json
 ```
 
-### Application usage for one device — v1.25.0+
+### Application usage for one device (v1.25.0+)
 
-`classic-computer-app-usage` answers "what has this Mac actually been running?" over a date range — useful for licence reclaim and for checking whether a deployed app is being used at all.
+`classic-computer-app-usage` answers "what has this Mac actually been running?" over a date range, which is useful for licence reclaim and for checking whether a deployed app is being used at all.
 
 ```bash
 # Last 30 days for one machine, as a spreadsheet
@@ -584,11 +584,11 @@ jamf-cli pro classic-computer-app-usage --id 42 --start 2026-06-01 --end 2026-06
         | sort_by(-.minutes) | .[:10]'
 ```
 
-Identify the computer with exactly one of `--id`, `--serial`, `--udid`, or `--name`, and give the range as `--start`+`--end` (`yyyy-mm-dd`) or `--last` (`30d`, `2w`). See [[Jamf Pro Commands#Application Usage (Classic API) — v1.25.0+]] for the output columns.
+Identify the computer with exactly one of `--id`, `--serial`, `--udid`, or `--name`, and give the range as `--start`+`--end` (`yyyy-mm-dd`) or `--last` (`30d`, `2w`). See [[Jamf Pro Commands#Application Usage (Classic API, v1.25.0+)]] for the output columns.
 
 ## Multi-Instance Operations
 
-The `multi` command runs any command against multiple profiles in one shot. Profiles can be selected by glob pattern, explicit list, file, or interactively.
+The `multi` command runs any command against multiple profiles in one shot. Select profiles by glob pattern, explicit list, file, or interactively.
 
 ```bash
 # Interactive profile selection (prompts with numbered list)
@@ -652,7 +652,7 @@ case $rc in
 esac
 ```
 
-**Exit 8 is not an invocation error.** It means the command was correctly typed but the resolved credentials cannot serve it — a Pro/Classic command outside the gateway's published API on a gateway profile, or a Platform-only command on an instance profile. Handle it by switching profile, not by retrying:
+**Exit 8 is not an invocation error.** It means the command was correctly typed but the resolved credentials cannot serve it: a Pro/Classic command outside the gateway's published API on a gateway profile, or a Platform-only command on an instance profile. Handle it by switching profile, not by retrying:
 
 ```bash
 jamf-cli pro computers lock --serial "$serial" --yes --no-input

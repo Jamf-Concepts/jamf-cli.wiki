@@ -1,6 +1,6 @@
 # Jamf School Commands
 
-Jamf School commands live under the `school` namespace. Jamf School uses API key authentication (network ID + API key) rather than OAuth2. All School resources are referenced **by name** where possible. For shared CLI patterns (apply, scaffold, dry-run), see [[CLI Patterns]].
+Jamf School commands live under the `school` namespace. Jamf School uses API key authentication (network ID + API key) rather than OAuth2. Commands reference School resources **by name** where possible. For shared CLI patterns (apply, scaffold, dry-run), see [[CLI Patterns]].
 
 ```
 jamf-cli school <resource> <action> [flags]
@@ -27,13 +27,13 @@ jamf-cli school classes list         # same as: jamf-cli school classes list
 
 ## Overview
 
-The `overview` command fetches data from all School API endpoints in parallel and displays a consolidated summary of your Jamf School instance:
+The `overview` command fetches every School API endpoint in parallel and prints one summary of the instance:
 
-- **Devices** -- Device count, device group count
-- **Users & Organization** -- Users, user groups, classes
-- **Content** -- Profiles, apps
-- **Infrastructure** -- Locations, DEP devices
-- **Platform** (conditional) -- Blueprint count (only when platform gateway auth is configured)
+- **Devices**: device count, device group count
+- **Users & Organization**: users, user groups, classes
+- **Content**: profiles, apps
+- **Infrastructure**: locations, DEP devices
+- **Platform** (conditional): blueprint count, shown only when platform gateway auth is configured
 
 ```bash
 jamf-cli school overview              # table format
@@ -294,11 +294,11 @@ jamf-cli school dep-devices list
 jamf-cli school dep-devices get "C02X1234"
 ```
 
-> **Note:** DEP devices are read-only. Enrollment management is handled through the Jamf School console.
+> **Note:** DEP devices are read-only. Manage enrollment in the Jamf School console.
 
 ## Platform API Commands (Optional)
 
-When platform gateway credentials are configured alongside School credentials, Platform API commands are available under the `school` namespace. These are the same commands available under `pro` -- blueprints and DDM reports.
+When platform gateway credentials are configured alongside School credentials, Platform API commands are available under the `school` namespace. These are the same commands available under `pro`: blueprints and DDM reports.
 
 Platform access requires separate credentials (client ID, client secret, tenant ID, gateway URL) configured either via environment variables or the profile's platform fields. See [[Setup Guide#Jamf School Quick Start]] for configuration details.
 

@@ -37,7 +37,7 @@ jamf-cli school devices erase "Decommissioned iPad" --yes --clear-activation-loc
 
 ### Soft Delete and Restore
 
-School uses `trash` (soft delete) for devices. Trashed devices can be restored.
+School uses `trash` (soft delete) for devices, and `restore` brings a trashed device back.
 
 ```bash
 # Move a device to trash
@@ -137,7 +137,7 @@ jamf-cli multi --filter 'school-*' -- school devices list -o table
 
 ## Platform API with School
 
-When platform gateway credentials are configured alongside School credentials, Platform commands are available under the `school` namespace.
+Configure platform gateway credentials alongside your School credentials and the Platform commands appear under the `school` namespace too.
 
 ```bash
 # List blueprints

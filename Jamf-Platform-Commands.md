@@ -2,19 +2,19 @@
 
 `jamf-cli platform` is the namespace for Jamf Platform services that are **not** Jamf Pro surfaces: Jamf AI Governance, Jamf Account (licensing, partners, SSO) and the platform audit event log. Thirty-four commands across ten resource groups.
 
-Everything under `platform` is served by the Jamf Platform Gateway and needs a platform-auth profile — see [[Platform API GA Migration]] for the GA base URL and credentials, and [[Setup Guide]] for `platform setup`.
+The Jamf Platform Gateway serves everything under `platform`, and every command needs a platform-auth profile. See [[Platform API GA Migration]] for the GA base URL and credentials, and [[Setup Guide]] for `platform setup`.
 
-> **Why these are not under `pro`.** Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro` — see [[Platform API Commands]]. The three families on this page do not. AI Governance is scoped at the organization or platform-environment level; Jamf Account is organization-level licensing and identity configuration; audit reads the platform's own event log. None of them require a Jamf Pro tenant to exist, so putting them under `pro` would have implied one.
+> **Why these are not under `pro`.** Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro`; see [[Platform API Commands]]. The three families on this page do not. AI Governance is scoped at the organization or platform-environment level; Jamf Account is organization-level licensing and identity configuration; audit reads the platform's own event log. None of them require a Jamf Pro tenant to exist, so putting them under `pro` would have implied one.
 
 ## Scope is a property of the credential, not a flag
 
-An API integration is created at **one** of three levels in the Jamf Account portal, and its credential only works at that level. This is a choice between integrations — you cannot flip a profile from one level to another and expect the same client ID to keep working.
+An API integration is created at **one** of three levels in the Jamf Account portal, and its credential only works at that level. This is a choice between integrations: you cannot flip a profile from one level to another and expect the same client ID to keep working.
 
 | Level | Header sent | What it reaches on this page |
 |---|---|---|
-| organization | *none* — resolved from the access token | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`), AI Governance |
-| platform environment | `X-Environment-Id` | AI Governance, `platform audit` — **the level to prefer** |
-| tenant | `X-Tenant-Id` | the legacy level — Jamf Account and audit both refuse it |
+| organization | *none* (resolved from the access token) | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`), AI Governance |
+| platform environment | `X-Environment-Id` | AI Governance, `platform audit` (**the level to prefer**) |
+| tenant | `X-Tenant-Id` | the legacy level; Jamf Account and audit both refuse it |
 
 ```bash
 # Organization scope — supply neither ID. The gateway host selects platform auth.
@@ -28,7 +28,7 @@ jamf-cli config add-profile env --url https://eu.api.jamfcloud.com \
 jamf-cli platform setup
 ```
 
-Environment and tenant are mutually exclusive; supplying both — on the profile, as flags, or as `JAMF_ENVIRONMENT_ID` + `JAMF_TENANT_ID` — is refused before anything is sent. An explicitly supplied level replaces the profile's rather than joining it, so `--environment-id` against a tenant profile means "use this environment".
+Environment and tenant are mutually exclusive; supplying both (on the profile, as flags, or as `JAMF_ENVIRONMENT_ID` + `JAMF_TENANT_ID`) is refused before anything is sent. An explicitly supplied level replaces the profile's rather than joining it, so `--environment-id` against a tenant profile means "use this environment".
 
 ## Aliases
 
@@ -46,7 +46,7 @@ Environment and tenant are mutually exclusive; supplying both — on the profile
 
 `platform audit` has no alias.
 
-> **Identifiers.** Like every Platform API command, these take the resource **ID** positionally and resolve names through `--name`. Passing a name positionally sends it to the API as an ID. The exception is `platform sso-domains allocation`, whose path parameter *is* the domain name and which therefore has no `--name` — see [SSO domains](#sso-domains-ssod).
+> **Identifiers.** Like every Platform API command, these take the resource **ID** positionally and resolve names through `--name`. Passing a name positionally sends it to the API as an ID. The exception is `platform sso-domains allocation`, whose path parameter *is* the domain name and which therefore has no `--name`. See [SSO domains](#sso-domains-ssod).
 
 ---
 
@@ -66,7 +66,7 @@ Twelve commands. AI Governance manages per-tool policies (what an AI coding tool
 | `versions <policyId>` | List published versions |
 | `version <policyId> <versionNumber>` | Get one published version's settings snapshot |
 | `deployment <policyId>` | Deployment state across the blueprints referencing this policy |
-| `delete <policyId>` | Archive the policy (destructive — needs `--yes`) |
+| `delete <policyId>` | Archive the policy (destructive, needs `--yes`) |
 
 ```bash
 # Discover the tools and their current schema versions first
@@ -114,9 +114,9 @@ jamf-cli platform ai-policies publish <policyId>
 # 409 NO_DRAFT_TO_PUBLISH
 ```
 
-So `publish` is not idempotent. Neither is `delete`: it archives the policy (published versions are retained for the audit trail), and a second `delete` on the same ID answers `404 POLICY_NOT_FOUND`. An archived policy is invisible to both `get` and `list`.
+`publish` is therefore not idempotent. Neither is `delete`: it archives the policy (published versions are retained for the audit trail), and a second `delete` on the same ID answers `404 POLICY_NOT_FOUND`. An archived policy is invisible to both `get` and `list`.
 
-> **`patch` replaces `settings` wholesale — it does not merge.** Despite being a PATCH sent as `application/merge-patch+json`, the server treats `settings` as a full replacement. Seed `{permissions: …, env: …}`, patch with `{permissions: …}` alone, and `env` is gone. `name` and `description` *are* leave-unchanged-if-omitted, so the two halves of one request body behave differently — and both `schemaVersion` and `settings` are required, so there is no partial-edit body to build in the first place.
+> **`patch` replaces `settings` wholesale; it does not merge.** Despite being a PATCH sent as `application/merge-patch+json`, the server treats `settings` as a full replacement. Seed `{permissions: …, env: …}`, patch with `{permissions: …}` alone, and `env` is gone. `name` and `description` *are* leave-unchanged-if-omitted, so the two halves of one request body behave differently. Both `schemaVersion` and `settings` are required, so there is no partial-edit body to build in the first place.
 >
 > **Consequence: `--set settings.x=y` silently discards every other setting.** Read the policy, edit the whole `settings` object, send it back with `--file`:
 >
@@ -126,7 +126,7 @@ So `publish` is not idempotent. Neither is `delete`: it archives the policy (pub
 > jamf-cli platform ai-policies patch <policyId> --file policy.json
 > ```
 
-### `list` genuinely paginates and sorts
+### `list` paginates and sorts
 
 Unusual on this gateway, where most list endpoints ignore both. `page` is 0-based server-side, `totalCount` is the unfiltered total, and the CLI auto-paginates for you.
 
@@ -139,7 +139,7 @@ jamf-cli platform ai-policies list --sort name:asc -o table
 jamf-cli platform ai-policies list --schema-drift
 ```
 
-> **`--schema-drift` is a narrowing flag, not a boolean filter.** It sends the parameter only when set, which is the behaviour you want: server-side, `schema-drift=false` returns *everything*, so a "show me the non-drifted ones" reading of it would be wrong. To see drifted policies, pass the flag; to see all of them, omit it.
+> **`--schema-drift` narrows the list rather than filtering on a boolean.** It sends the parameter only when set: server-side, `schema-drift=false` returns *everything*, so a "show me the non-drifted ones" reading of it would be wrong. To see drifted policies, pass the flag; to see all of them, omit it.
 
 ### Tools and schemas (`ai-tools`, `ait`)
 
@@ -155,13 +155,13 @@ jamf-cli platform ai-tools get com.anthropic.claudecode
 jamf-cli platform ai-tools schema com.anthropic.claudecode 2026-05-12
 ```
 
-> **Read the schema before you trust a `settings` key.** `ai-tools schema` returns a large JSON Schema — roughly 250 KB for `com.anthropic.claudecode` — and that schema, not the API, decides what happens to an unrecognised key. `com.anthropic.claudecode` declares `additionalProperties: true` and stores a bogus key silently; `com.openai.codex` sets `false` and answers `422 SCHEMA_VALIDATION_FAILED` naming the offending property. So a typo in `--set settings.…` is caught for some tools and quietly persisted for others. A *declared* field with a bad value is always caught, and the error names the legal enum.
+> **Read the schema before you trust a `settings` key.** `ai-tools schema` returns a large JSON Schema (roughly 250 KB for `com.anthropic.claudecode`), and that schema, rather than the API, decides what happens to an unrecognised key. `com.anthropic.claudecode` declares `additionalProperties: true` and stores a bogus key silently; `com.openai.codex` sets `false` and answers `422 SCHEMA_VALIDATION_FAILED` naming the offending property. A typo in `--set settings.…` is therefore caught for some tools and quietly persisted for others. A *declared* field with a bad value is always caught, and the error names the legal enum.
 >
-> There is no table shape for a JSON Schema and none is offered — read it as JSON, or pipe it to `jq`.
+> There is no table shape for a JSON Schema and none is offered, so read it as JSON or pipe it to `jq`.
 
 ### AI Governance error codes
 
-The service answers in its own envelope, `{traceId, errors}` — not the gateway's `{httpStatus, traceId, errors}`.
+The service answers in its own envelope, `{traceId, errors}`, rather than the gateway's `{httpStatus, traceId, errors}`.
 
 | Code | Meaning |
 |---|---|
@@ -179,7 +179,7 @@ A non-UUID `policyId` is a 404, not a 400.
 
 Eighteen commands covering organization-level licensing, partner deal registration, the distributor purchase-order surface, and SSO connection and domain configuration.
 
-> **US-only, permanently, and organization-scoped.** These are organization-level services Jamf serves from one region by design — not a rollout gap, so there is no point re-probing EU or APAC. A profile pointed at a non-US gateway is **refused before any request is sent**; the EU and APAC gateways answer a bare `404 page not found` for these paths, which reads as a wrong path rather than a wrong region, which is why the refusal exists. The credential must additionally be organization-scoped: created at the organization level in Jamf Account, with neither a tenant ID nor an environment ID on the profile. The organization is resolved from the access token, so no scope header is sent.
+> **US-only, permanently, and organization-scoped.** These are organization-level services served from one region by design rather than a rollout gap, so there is no point re-probing EU or APAC. A profile pointed at a non-US gateway is **refused before any request is sent**; the EU and APAC gateways answer a bare `404 page not found` for these paths, which reads as a wrong path rather than a wrong region, which is why the refusal exists. The credential must additionally be organization-scoped: created at the organization level in Jamf Account, with neither a tenant ID nor an environment ID on the profile. The organization is resolved from the access token, so no scope header is sent.
 
 ```bash
 jamf-cli config add-profile jamf-account \
@@ -199,9 +199,9 @@ jamf-cli platform account-licenses list -o table
 jamf-cli platform deal-registrations list
 ```
 
-Neither endpoint paginates — the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
+Neither endpoint paginates: the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
 
-> The licence **activation code** is deliberately not a column in table output. It is the value that entitles an installation, so it belongs in a JSON read someone asked for rather than in the output of a bare `list` — use `-o json` (or `--select`) when you need it.
+> The licence **activation code** is deliberately not a column in table output. It is the value that entitles an installation, so it belongs in a JSON read someone asked for rather than in the output of a bare `list`. Use `-o json` (or `--select`) when you need it.
 
 ### Distributor operations
 
@@ -223,7 +223,7 @@ jamf-cli platform distributor-purchase-orders create --scaffold
 jamf-cli platform distributor-configuration patch --scaffold
 ```
 
-`distributor-configuration patch` is a partial update — only the fields present in the body change.
+`distributor-configuration patch` is a partial update: only the fields present in the body change.
 
 > ### Known upstream issue: the distributor 400 is not your permissions
 >
@@ -233,7 +233,7 @@ jamf-cli platform distributor-configuration patch --scaffold
 > 400 [UPSTREAM_ERROR] "Failed to <verb> ... via Skyway distributor service"
 > ```
 >
-> This is Jamf Account's own call to the Skyway distributor service failing **before your request is evaluated**. No credential, privilege grant or distributor registration changes the answer — do not go hunting for a permission. The CLI detects the fault and appends a note saying so, so the error you see is not a bare `[UPSTREAM_ERROR]`. Report it to Jamf with the `traceId` if one is present.
+> This is Jamf Account's own call to the Skyway distributor service failing **before your request is evaluated**. No credential, privilege grant or distributor registration changes the answer, so do not go hunting for a permission. The CLI detects the fault and appends a note saying so, so the error you see is not a bare `[UPSTREAM_ERROR]`. Report it to Jamf Support with the `traceId` if one is present.
 >
 > The wording of the upstream fault has already changed once (it was previously an OAuth `invalid_scope` error) without the surface becoming usable, so treat this section as a snapshot: re-check rather than assuming it is still true.
 
@@ -245,7 +245,7 @@ jamf-cli platform distributor-configuration patch --scaffold
 | `get <connectionId>` | One connection, with the provider settings for its type and the domains it serves |
 | `create` | Create a connection and assign its domains and products in one call |
 | `update <connectionId>` | Replace the settings and reapply domains and products |
-| `delete <connectionId>` | Delete it (destructive — needs `--yes`) |
+| `delete <connectionId>` | Delete it (destructive, needs `--yes`) |
 
 ```bash
 jamf-cli platform sso-connections list
@@ -277,7 +277,7 @@ Deleting a connection does not release its domains: users on the domains it serv
 | `list` | Every domain claimed by the organization, in every status, plus domains shared with it |
 | `create` | Claim a domain and return its `verificationKey` |
 | `verify <domainId>` | Re-check DNS for the TXT record and report `domainStatus` |
-| `delete <domainId>` | Remove a domain (destructive — needs `--yes`) |
+| `delete <domainId>` | Remove a domain (destructive, needs `--yes`) |
 | `allocation <domain>` | Which connections a domain is assigned to, and whether Jamf ID sign-in is on |
 
 ```bash
@@ -300,18 +300,18 @@ A domain cannot be assigned to a connection until it is `VERIFIED`. `list` marks
 
 > **Two identifier quirks on this resource.**
 >
-> - **`--name` matches the `domain` property**, not a `name` field — an SSO domain has no name, and its only other handle is an opaque ID. So `--name example.com` is the natural lookup on `verify` and `delete`.
-> - **`allocation` takes the domain positionally and has no `--name`.** Its path parameter already *is* the hostname, so resolving a name to the numeric ID and substituting it produced a `404 Domain not found` for a call that works when you simply pass the domain. The flag is therefore not emitted.
+> - **`--name` matches the `domain` property** rather than a `name` field: an SSO domain has no name, and its only other handle is an opaque ID. `--name example.com` is therefore the natural lookup on `verify` and `delete`.
+> - **`allocation` takes the domain positionally and has no `--name`.** Its path parameter already *is* the hostname, so resolving a name to the numeric ID and substituting it produced a `404 Domain not found` for a call that works when you pass the domain. The CLI therefore does not emit the flag.
 
 ---
 
 ## Platform Audit (`platform audit`)
 
-Four commands reading the **platform's audit event log** — who called what, through which transaction, against which resource.
+Four commands reading the **platform's audit event log**: who called what, through which transaction, against which resource.
 
-> **This is not `pro audit`.** `jamf-cli pro audit` runs cross-resource *health checks* against a Jamf Pro instance (undeployed blueprints, stale configuration, failed declarations) and reports findings. `jamf-cli platform audit` queries an event log and reports events. Different namespaces, different jobs — do not substitute one for the other in a script.
+> **This is not `pro audit`.** `jamf-cli pro audit` runs cross-resource *health checks* against a Jamf Pro instance (undeployed blueprints, stale configuration, failed declarations) and reports findings. `jamf-cli platform audit` queries an event log and reports events. Different namespaces, different jobs; do not substitute one for the other in a script.
 
-> **Environment scope only.** Audit needs a profile carrying an **environment ID**. An organization-scoped profile sends no scope header and the gateway answers `400 REQUEST_CONTEXT_NOT_PROVIDED` — the CLI appends a note naming the fix, because the gateway's own message says a scope was not found without saying which kind would work. A tenant-scoped profile answers `400 INVALID_REQUEST_CONTEXT_TYPE`, which already names both the level sent and the level expected, so that one is passed through untouched. Unlike Jamf Account, audit is served in **every** region.
+> **Environment scope only.** Audit needs a profile carrying an **environment ID**. An organization-scoped profile sends no scope header and the gateway answers `400 REQUEST_CONTEXT_NOT_PROVIDED`, and the CLI appends a note naming the fix, because the gateway's own message says a scope was not found without saying which kind would work. A tenant-scoped profile answers `400 INVALID_REQUEST_CONTEXT_TYPE`, which already names both the level sent and the level expected, so the CLI passes that one through untouched. Unlike Jamf Account, audit is served in **every** region.
 
 | Command | Description |
 |---|---|
@@ -328,7 +328,7 @@ jamf-cli -p env platform audit sources --since 2026-08-01T00:00:00Z
 
 `sources` returns entries such as `api-gateway`, `blueprints` and `ai-policy`, each with its event types. Its `--since` is optional and defaults to 90 days ago.
 
-### `list` has two required-parameter rules, not one
+### `list` has two required-parameter rules
 
 `--since` is required, **and** at least one of `--actor`, `--audit-source`, `--audit-type`, `--resource-id`.
 
@@ -343,7 +343,7 @@ jamf-cli platform audit list --since 2026-09-01T00:00:00Z
 #   "At least one of actor, audit-source, audit-type, resource-id is required"
 ```
 
-The second rule cannot be expressed as a required flag — cobra can insist on one flag, not on one-of-four — so it is stated in the command's `--help` text and enforced by the server.
+The second rule cannot be expressed as a required flag, since cobra can insist on one flag and not on one-of-four, so the command's `--help` text states it and the server enforces it.
 
 ```bash
 # A filtered read
@@ -361,11 +361,11 @@ jamf-cli platform audit list --since 2026-09-01T00:00:00Z --until 2026-09-02T00:
 jamf-cli platform audit list --since 2026-09-01T00:00:00Z --actor 'auth0%7C1234567890'
 ```
 
-An event carries `actor{id,kind}`, `auditId`, `auditSource`, `auditType`, `environmentId`, `orgId`, `requestContext{method,path,remoteIp,userAgent,…}`, `resourceId`, `tenantId`, `time` and `txId` — so a `list` result hands you the `txId` and `resourceId` the other two commands take.
+An event carries `actor{id,kind}`, `auditId`, `auditSource`, `auditType`, `environmentId`, `orgId`, `requestContext{method,path,remoteIp,userAgent,…}`, `resourceId`, `tenantId`, `time` and `txId`, so a `list` result hands you the `txId` and `resourceId` the other two commands take.
 
-### Audit pages by cursor — there is no `--all`
+### Audit pages by cursor, with no `--all`
 
-`list` and `lineage` take `--page-size` and `--cursor`, not `--page`. The CLI's auto-pagination loop only handles `page` + `page-size`, so it does not apply here and there is **no `--all` flag** on either command — you page manually, by passing the previous response's `nextCursor` back as `--cursor`.
+`list` and `lineage` take `--page-size` and `--cursor`, not `--page`. The CLI's auto-pagination loop only handles `page` + `page-size`, so it does not apply here and there is **no `--all` flag** on either command: you page manually, by passing the previous response's `nextCursor` back as `--cursor`.
 
 `list` allows a page size of 1–200 (default 50); `lineage` counts *transactions* and allows 1–100 (default 25).
 
@@ -377,7 +377,7 @@ cursor=$(printf '%s' "$page" | jq -r '.nextCursor // empty')
   --page-size 25 --cursor "$cursor"
 ```
 
-> **Caveat on `list`.** Like every generated list command it unwraps the response envelope to the bare `items` array, which means `nextCursor` is **not** in its output. So a `list` page past the first cannot be driven from the command's own result: set `--page-size` to 200 and narrow the window with `--since`/`--until` and the filters instead, or recover the cursor from `-vvv` body logging. `lineage` is unaffected, because it is not treated as a list and prints the envelope intact.
+> **Caveat on `list`.** Like every generated list command it unwraps the response envelope to the bare `items` array, which means `nextCursor` is **not** in its output. A `list` page past the first therefore cannot be driven from the command's own result: set `--page-size` to 200 and narrow the window with `--since`/`--until` and the filters instead, or recover the cursor from `-vvv` body logging. `lineage` is unaffected, because it is not treated as a list and prints the envelope intact.
 
 ```bash
 # Everything that touched one resource, with each transaction's full context
@@ -388,15 +388,15 @@ jamf-cli platform audit lineage <resource-id> --audit-type 'blueprint.*' --page-
 jamf-cli platform audit transaction <tx-id>
 ```
 
-`lineage` returns *complete* transactions — every event in each one, not only the events matching the resource — which is what gives you the context for what triggered a change.
+`lineage` returns *complete* transactions (every event in each one, not only the events matching the resource), which is what gives you the context for what triggered a change.
 
-> **Reading a refusal.** Ownership is checked before capability, so a foreign `X-Environment-Id` masks whether your credential actually holds `audit:read`. A `502` from these endpoints is evidence of a grant rather than of a missing one.
+> **Reading a refusal.** Ownership is checked before capability, so a foreign `X-Environment-Id` masks whether your credential holds `audit:read`. A `502` from these endpoints is evidence of a grant rather than of a missing one.
 
 ---
 
 ## Required privileges
 
-Platform capabilities are granted when the API integration is created, in the Jamf Account portal's Platform API integrations picker. The picker is searched by **name**, so both spellings are given below; the CLI prints them in a 403 and carries them in the command catalog (`jamf-cli commands -o json` → `privileges`, `gatewayPermissions`).
+Platform capabilities are granted when the API integration is created, in the Jamf Account portal's Platform API integrations picker. You search the picker by **name**, so both spellings are given below; the CLI prints them in a 403 and carries them in the command catalog (`jamf-cli commands -o json` → `privileges`, `gatewayPermissions`).
 
 | Commands | Capability | Jamf Account picker |
 |---|---|---|
@@ -406,7 +406,7 @@ Platform capabilities are granted when the API integration is created, in the Ja
 | `ai-policies delete` | `ai-policies:delete` | Compliance > AI policies: Delete |
 | `audit *` | `audit:read` | Admin identity and access > Audit events: Read |
 
-The **Jamf Account commands report no privileges in the catalog**, because the published specs they are generated from are stripped of that metadata upstream. The grants they need, all under **Organization management** in the picker, are:
+The **Jamf Account commands report no privileges in the catalog**, because upstream strips that metadata from the published specs they are generated from. The grants they need, all under **Organization management** in the picker, are:
 
 | Commands | Capability | Jamf Account picker |
 |---|---|---|
@@ -416,13 +416,13 @@ The **Jamf Account commands report no privileges in the catalog**, because the p
 | `sso-connections *` | `sso-connections:read` / `:create` / `:update` / `:delete` | SSO connections |
 | `sso-domains *` | `sso-domains:read` / `:create` / `:update` / `:delete` | SSO domains |
 
-A permission failure on any `platform` command exits **5**, not 1 — see [[Error Handling & Exit Codes]].
+A permission failure on any `platform` command exits **5** rather than 1. See [[Error Handling & Exit Codes]].
 
 ## See also
 
-- [[Platform API GA Migration]] — the GA base URL, credentials, scope levels and the refused-command list
-- [[Platform API Commands]] — blueprints, compliance benchmarks, platform devices and DDM reports (under `pro`)
-- [[Setup Guide]] — `platform setup` and first-run configuration
-- [[Configuration & Profiles]] — profiles, scope IDs and secret references
-- [[Error Handling & Exit Codes]] — exit 5 for a 403, exit 8 for a policy refusal
-- [[CLI Patterns]] — `--file`, `--set`, `--scaffold`, `--dry-run`, output formats
+- [[Platform API GA Migration]]: the GA base URL, credentials, scope levels and the refused-command list
+- [[Platform API Commands]]: blueprints, compliance benchmarks, platform devices and DDM reports (under `pro`)
+- [[Setup Guide]]: `platform setup` and first-run configuration
+- [[Configuration & Profiles]]: profiles, scope IDs and secret references
+- [[Error Handling & Exit Codes]]: exit 5 for a 403, exit 8 for a policy refusal
+- [[CLI Patterns]]: `--file`, `--set`, `--scaffold`, `--dry-run`, output formats

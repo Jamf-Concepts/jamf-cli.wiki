@@ -2,7 +2,7 @@
 
 ## The Short Version
 
-When you add a profile interactively, secrets are stored in your system keychain automatically. You'll be prompted for credentials with hidden input — this keeps secrets out of shell history and process listings.
+When you add a profile interactively, jamf-cli stores the secrets in your system keychain. It prompts for credentials with hidden input, which keeps secrets out of shell history and process listings.
 
 ```bash
 jamf-cli config add-profile prod \
@@ -23,28 +23,28 @@ profiles:
     client-secret: keychain:jamf-cli/prod/client-secret
 ```
 
-The actual values live in macOS Keychain (or Linux `secret-service`).
+The values live in macOS Keychain (or Linux `secret-service`).
 
 ## Credential Input Policy
 
-Where a credential may come from is a deliberate design rule, not an omission — it keeps secrets out of shell history, `ps` output and CI logs. The split is by *who* holds the credential:
+Where a credential may come from is a deliberate design rule: it keeps secrets out of shell history, `ps` output and CI logs. The split is by *who* holds the credential:
 
 | Credential | Accepted from |
 |---|---|
-| **Human** — a Jamf Pro admin username and password (`pro setup`) | Interactive prompts only, password read with hidden input. No flag, no environment variable, no stdin. |
-| **Machine** — bearer token, client ID, client secret, Jamf School API key, Jamf Security Cloud application secrets | `JAMF_*` / `JAMFPROTECT_*` / `JAMFSCHOOL_*` / `JAMFSECURITY_*` environment variables for CI/CD; interactive prompts for manual use; `keychain:` / `env:` / `file:` profile references for persistent storage; `--token-file` for a file-based bearer token in CI. |
+| **Human**: a Jamf Pro admin username and password (`pro setup`) | Interactive prompts only, password read with hidden input. No flag, no environment variable, no stdin. |
+| **Machine**: bearer token, client ID, client secret, Jamf School API key, Jamf Security Cloud application secrets | `JAMF_*` / `JAMFPROTECT_*` / `JAMFSCHOOL_*` / `JAMFSECURITY_*` environment variables for CI/CD; interactive prompts for manual use; `keychain:` / `env:` / `file:` profile references for persistent storage; `--token-file` for a file-based bearer token in CI. |
 
-Consequences worth stating outright:
+Consequences:
 
 - **There is no `--password`, `--token`, `--client-secret`, `--token-stdin` or `--client-secret-stdin` flag on any command**, and none will be added. A credential in `argv` is visible in `ps` and recorded in shell history and CI logs.
 - **Setup commands always prompt.** `pro setup`, `protect setup`, `school setup`, `security setup`, `platform setup` and `config add-profile` collect credentials interactively with hidden input, and all of them refuse `--no-input` rather than reading a secret from somewhere quieter. For unattended use, either set the environment variables and skip profiles entirely, or write the profile with `env:` / `file:` references (below).
-- Where a command carries a secret in its *payload* rather than as a credential — `pro computers-inventory set-auto-admin-password`, for instance — it reads it from a file (`--password-file`) or prompts, for the same reason.
+- Where a command carries a secret in its *payload* rather than as a credential (`pro computers-inventory set-auto-admin-password`, for instance), it reads it from a file (`--password-file`) or prompts, for the same reason.
 
 ## Using Secrets in CI/CD and Containers
 
-On headless systems without a keychain, there are two approaches:
+On headless systems without a keychain, use one of two approaches:
 
-**Environment variables** — the simplest path for CI/CD. No config file needed:
+**Environment variables**: the simplest path for CI/CD, with no config file needed:
 
 ```bash
 # Jamf Pro instance (oauth2)
@@ -55,7 +55,7 @@ export JAMF_CLIENT_SECRET="your-client-secret"
 jamf-cli pro computers list --no-input
 ```
 
-For the **platform gateway**, the same three variables plus the scope level the integration was created at. The gateway host is itself enough to select platform auth, which is what makes an organization-scoped credential — one that names no scope ID at all — usable this way:
+For the **platform gateway**, the same three variables plus the scope level the integration was created at. The gateway host is itself enough to select platform auth, which is what makes an organization-scoped credential (one that names no scope ID at all) usable this way:
 
 ```bash
 export JAMF_URL="https://us.api.jamfcloud.com"
@@ -66,9 +66,9 @@ export JAMF_ENVIRONMENT_ID="your-environment-id"   # or JAMF_TENANT_ID, never bo
 jamf-cli pro blueprints list --no-input
 ```
 
-Neither scope ID is a secret — they are identifiers, and the part of a platform profile it is fine to commit. Never set both: an integration is created at one level and its credential only works with that level, so the pair is refused with a usage error. See [[Configuration & Profiles#Scope levels]] for what each level reaches, and [[Platform API GA Migration]] if you are coming from the public beta — those credentials were revoked at GA and a beta client cannot be migrated.
+Neither scope ID is a secret: they are identifiers, and the part of a platform profile it is fine to commit. Never set both: an integration is created at one level and its credential only works with that level, so the pair is refused with a usage error. See [[Configuration & Profiles#Scope levels]] for what each level reaches, and [[Platform API GA Migration]] if you are coming from the public beta; those credentials were revoked at GA and a beta client cannot be migrated.
 
-**Config file with secret references** — for persistent profiles on headless systems, write the config file directly with `env:` or `file:` prefixed values:
+**Config file with secret references**: for persistent profiles on headless systems, write the config file directly with `env:` or `file:` prefixed values:
 
 ```yaml
 # CI/CD: reference environment variables
@@ -87,17 +87,17 @@ profiles:
     client-secret: file:/run/secrets/jamf-client-secret
 ```
 
-When you use a prefix, the value is stored in config as-is — no keychain involved.
+When you use a prefix, jamf-cli stores the value in config as-is, with no keychain involved.
 
 ## Secret Format Reference
 
 | Prefix | Syntax | Resolved at |
 |--------|--------|-------------|
-| `keychain:` | `keychain:jamf-cli/prod/client-secret` | Runtime — reads from system keychain |
-| `env:` | `env:JAMF_CLIENT_SECRET` | Runtime — reads from environment variable |
-| `file:` | `file:/run/secrets/jamf-token` | Runtime — reads and trims file contents |
+| `keychain:` | `keychain:jamf-cli/prod/client-secret` | Runtime: reads from system keychain |
+| `env:` | `env:JAMF_CLIENT_SECRET` | Runtime: reads from environment variable |
+| `file:` | `file:/run/secrets/jamf-token` | Runtime: reads and trims file contents |
 
-All secrets are resolved at runtime, not at config load time. This means environment variables and files only need to exist when you run a command.
+jamf-cli resolves all secrets at runtime, not at config load time, so environment variables and files only need to exist when you run a command.
 
 ### Keychain reference format
 
@@ -112,7 +112,7 @@ keychain:prod/client-secret               # equivalent (default service)
 
 **Adding a profile:** Bare secret values → keychain. Prefixed values (`env:`, `file:`) → config as-is.
 
-**Removing a profile:** Any `keychain:` references are detected and the corresponding keychain items are deleted automatically:
+**Removing a profile:** jamf-cli detects any `keychain:` references and deletes the corresponding keychain items:
 
 ```
 $ jamf-cli config remove-profile prod
@@ -128,21 +128,21 @@ Profile "prod" removed.
 | `platform setup` | `client-id`, `client-secret` |
 | `protect setup` | `client-id`, `client-secret` |
 | `school setup` | `network-id`, `api-key`, plus `client-id` / `client-secret` if platform access was configured |
-| `security setup` | `risk-client-id`, `risk-client-secret`, `lifecycle-client-id`, `lifecycle-client-secret`, `sse-client-id`, `sse-client-secret` — only for the pairs entered |
+| `security setup` | `risk-client-id`, `risk-client-secret`, `lifecycle-client-id`, `lifecycle-client-secret`, `sse-client-id`, `sse-client-secret`; only for the pairs entered |
 
 `platform setup` and `security setup` **merge** into a profile of the same name rather than replacing it, so one profile can hold both the gateway credentials and the Radar pairs. Running one after the other in either order keeps both.
 
 On headless systems, use `config add-profile` with `env:` or `file:` instead.
 
-**Validating:** Run `config validate` to verify all secrets resolve correctly before deploying.
+**Validating:** Run `config validate` to verify all secrets resolve before deploying.
 
 ### When a keychain write fails
 
-The system credential store can refuse a write — a locked login keychain on macOS surfaces as an opaque code like `exit status 154`. Since v1.19.0, setup and `config add-profile` wrap these failures with OS-specific guidance instead of just the raw code:
+The system credential store can refuse a write: a locked login keychain on macOS surfaces as an opaque code like `exit status 154`. Since v1.19.0, setup and `config add-profile` wrap these failures with OS-specific guidance instead of the raw code:
 
-- **macOS** — unlock the login keychain: `security unlock-keychain ~/Library/Keychains/login.keychain-db`, then retry.
-- **Linux** — ensure a Secret Service provider (e.g. GNOME Keyring / `gnome-keyring-daemon`) is running and unlocked.
-- **Anywhere** — fall back to a config profile with `env:` or `file:` secret references (see above), which never touch the keychain.
+- **macOS**: unlock the login keychain with `security unlock-keychain ~/Library/Keychains/login.keychain-db`, then retry.
+- **Linux**: ensure a Secret Service provider (e.g. GNOME Keyring / `gnome-keyring-daemon`) is running and unlocked.
+- **Anywhere**: fall back to a config profile with `env:` or `file:` secret references (see above), which never touch the keychain.
 
 ## One-Off Commands Without a Profile
 
@@ -163,8 +163,8 @@ jamf-cli --url https://jamf.company.com \
 
 ## Security Notes
 
-- **No plaintext secrets in config** — bare values are rejected unless auto-stored to keychain
-- **Keychain failure is fatal** — the CLI won't silently fall back to plaintext storage
-- **Config file permissions** — created with `0600` (owner read/write only) in a `0700` directory
-- **Safe to share config output** — `config show` displays references like `keychain:jamf-cli/prod/client-secret`, not actual values
-- **No credential flags or stdin** — the CLI does not accept credentials as flags or via stdin pipes, preventing accidental exposure in process listings and shell history. Use environment variables, config profiles, `--token-file`, or interactive prompts instead
+- **No plaintext secrets in config**: bare values are rejected unless auto-stored to keychain
+- **Keychain failure is fatal**: the CLI won't silently fall back to plaintext storage
+- **Config file permissions**: created with `0600` (owner read/write only) in a `0700` directory
+- **Safe to share config output**: `config show` displays references like `keychain:jamf-cli/prod/client-secret`, not the secret values
+- **No credential flags or stdin**: the CLI does not accept credentials as flags or via stdin pipes, preventing accidental exposure in process listings and shell history. Use environment variables, config profiles, `--token-file`, or interactive prompts instead

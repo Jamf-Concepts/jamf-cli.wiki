@@ -35,9 +35,9 @@
 ---
 
 **Products**
-- Jamf Pro — `jamf-cli pro`
-- Jamf Platform API — `jamf-cli pro` (blueprints, benchmarks, DDM reports)
-- Jamf Platform — `jamf-cli platform` (AI Governance, Jamf Account, audit)
-- Jamf Protect — `jamf-cli protect`
-- Jamf School — `jamf-cli school`
-- Jamf Security Cloud — `jamf-cli security`
+- Jamf Pro: `jamf-cli pro`
+- Jamf Platform API: `jamf-cli pro` (blueprints, benchmarks, DDM reports)
+- Jamf Platform: `jamf-cli platform` (AI Governance, Jamf Account, audit)
+- Jamf Protect: `jamf-cli protect`
+- Jamf School: `jamf-cli school`
+- Jamf Security Cloud: `jamf-cli security`

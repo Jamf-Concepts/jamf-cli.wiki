@@ -1,18 +1,18 @@
 # Platform API Commands
 
-Platform API commands operate on shared Jamf Platform services — blueprints, compliance benchmarks, DDM reports, and unified device management. These services are not specific to Jamf Pro; they are platform-level capabilities that span tenants. As the Jamf Platform evolves, a single set of API credentials will be able to manage resources across Jamf Pro, Jamf Protect, and Jamf School tenants.
+Platform API commands operate on shared Jamf Platform services: blueprints, compliance benchmarks, DDM reports, and unified device management. These are platform-level capabilities that span tenants rather than Jamf Pro features. As the Jamf Platform evolves, a single set of API credentials will be able to manage resources across Jamf Pro, Jamf Protect, and Jamf School tenants.
 
-Most Platform API commands are accessed via `jamf-cli pro` and require platform gateway authentication (`auth-method: platform`). `jamf-cli platform setup` writes a gateway profile; see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]].
+Most Platform API commands are accessed via `jamf-cli pro` and require platform gateway authentication (`auth-method: platform`). `jamf-cli platform setup` writes a gateway profile; see [[Setup Guide#Jamf Pro Quick Start: Platform Gateway (Recommended)]].
 
 For shared CLI patterns (apply, scaffold, pagination, dry-run), see [[CLI Patterns]].
 
-> **The Platform API reached general availability on 2026-09-01.** The base URL is now `https://{region}.api.jamfcloud.com` (no `/api` segment); the pre-GA `{region}.apigw.jamf.com` host is retired and a profile still naming it is refused by name before any request is sent. Public-beta credentials were revoked at GA — register a replacement API integration in Jamf Account. **[[Platform API GA Migration]]** carries the migration, the error messages verbatim and the refused-command list.
+> **The Platform API reached general availability on 2026-09-01.** The base URL is now `https://{region}.api.jamfcloud.com` (no `/api` segment); the pre-GA `{region}.apigw.jamf.com` host is retired and a profile still naming it is refused by name before any request is sent. Public-beta credentials stopped working at GA, so register a replacement API integration in Jamf Account. **[[Platform API GA Migration]]** carries the migration, the error messages verbatim and the refused-command list.
 
-> **Scope: prefer `--environment-id`.** A Jamf Platform API integration is created at one of three levels, and a credential only works with the level it was created at: **organization** (no ID — selected by the gateway host alone), **platform environment** (`--environment-id` / `JAMF_ENVIRONMENT_ID` — the level to prefer), and **tenant** (`--tenant-id` / `JAMF_TENANT_ID` — the legacy level, one Jamf Pro / School / Protect / Security Cloud tenant per profile). Supplying two at once is refused, in the environment as well as in a profile. The scope travels in an `X-Environment-Id` / `X-Tenant-Id` request header.
+> **Scope: prefer `--environment-id`.** A Jamf Platform API integration is created at one of three levels, and a credential only works with the level it was created at: **organization** (no ID, selected by the gateway host alone), **platform environment** (`--environment-id` / `JAMF_ENVIRONMENT_ID`, the level to prefer), and **tenant** (`--tenant-id` / `JAMF_TENANT_ID`, the legacy level: one Jamf Pro / School / Protect / Security Cloud tenant per profile). Supplying two at once is refused, in the environment as well as in a profile. The scope travels in an `X-Environment-Id` / `X-Tenant-Id` request header.
 
-> **Three families are *not* under `pro`.** Jamf AI Governance, Jamf Account (licensing, partners, SSO) and platform audit are not Jamf Pro surfaces — they are scoped at the organization or environment level and name no Jamf Pro tenant — so they live under a top-level `platform` namespace. See **[[Jamf Platform Commands]]**. `platform audit` is the platform event log; `pro audit` runs health checks against a Jamf Pro instance. They are different commands.
+> **Three families live under `platform`.** Jamf AI Governance, Jamf Account (licensing, partners, SSO) and platform audit are scoped at the organization or environment level and name no Jamf Pro tenant, so they sit in a top-level `platform` namespace instead of under `pro`. See **[[Jamf Platform Commands]]**. `platform audit` is the platform event log; `pro audit` runs health checks against a Jamf Pro instance. They are different commands.
 
-Platform commands are always visible in `pro --help`, but return a clear error with setup instructions when platform auth is not configured. Running one against an *instance* profile is refused with exit code **8**, naming the profile, its resolved auth method and `platform setup`.
+Platform commands are always visible in `pro --help`, and return an error with setup instructions when platform auth is not configured. Running one against an *instance* profile is refused with exit code **8**, naming the profile, its resolved auth method and `platform setup`.
 
 > **Identifiers: positional `<id>`, names via `--name`.** Unlike Protect and School (which take a positional `<name>`), Platform commands take the resource **ID** positionally and resolve names through a `--name` flag. Passing a name positionally sends it to the API as an ID and 404s; passing both `<id>` and `--name` is rejected. The exceptions are `blueprints clone <source-name> <new-name>`, `compliance-benchmarks export <title>` / `clone <source-title> <new-title>`, and `platform-device-groups add-members` / `remove-members <name>` (all names positionally), `platform-devices get`/`delete <id|serial>` (either, auto-detected), and `ddm-reports device <deviceId>` (ID only, no `--name`).
 
@@ -20,13 +20,13 @@ Platform commands are always visible in `pro --help`, but return a clear error w
 
 | Behaviour | Detail |
 |-----------|--------|
-| **Request bodies** | `--file` accepts **JSON or YAML**. `--set key=value` (repeatable, dot notation for nested keys) *overlays* onto a `--file` body, or builds one on its own — unlike Classic `--set`, which builds the whole body and cannot be combined with a file. `--scaffold` prints an example body and needs no auth. |
+| **Request bodies** | `--file` accepts **JSON or YAML**. `--set key=value` (repeatable, dot notation for nested keys) *overlays* onto a `--file` body, or builds one on its own. Classic `--set` differs: it builds the whole body and cannot be combined with a file. `--scaffold` prints an example body and needs no auth. |
 | **Enum fields** | `--help` lists the allowed values for every enum-constrained request field, one line per dotted path. A `[]` suffix on the path means each *element* of an array is constrained. `--scaffold` can only render an enum as `""`, so `--help` is where the legal set lives. |
-| **`-n`, `--dry-run`** | Honoured on every generated Platform write. It prints the method, the *resolved* path and the request body to **stderr** and returns — name resolution runs first, so the preview reports the real path. The preview comes **before** any confirmation prompt, so `-n` on a destructive command works under `--no-input` without also pre-authorising the real thing. A hand-written platform write with no per-command preview is *refused* under `-n` rather than executed. |
-| **Empty lists** | An empty collection prints `[]`, never `null`, so `\| jq '.[]'` is safe on a tenant with nothing in it — `pro categories list --filter 'name=="zzz-no-such"' \| jq -r '.[].name'` prints nothing and exits 0. |
-| **A `403`** | Exits **5**, not 1, and names the capability permission it wanted — plus the section and permission name Jamf Account's Platform API integration picker shows for it, because that picker is searched by name and displays a slug nowhere. A `403` carrying `OWNERSHIP_FORBIDDEN` is a *scope* mismatch instead (an environment ID against a tenant-scoped credential, or the reverse) and says so, since the grants are already correct there. |
+| **`-n`, `--dry-run`** | Honoured on every generated Platform write. It prints the method, the *resolved* path and the request body to **stderr** and returns. Name resolution runs first, so the preview reports the real path. The preview comes **before** any confirmation prompt, so `-n` on a destructive command works under `--no-input` without also pre-authorising the real thing. A hand-written platform write with no per-command preview is *refused* under `-n` rather than executed. |
+| **Empty lists** | An empty collection prints `[]`, never `null`, so `\| jq '.[]'` is safe on a tenant with nothing in it: `pro categories list --filter 'name=="zzz-no-such"' \| jq -r '.[].name'` prints nothing and exits 0. |
+| **A `403`** | Exits **5**, not 1, and names the capability permission it wanted, plus the section and permission name Jamf Account's Platform API integration picker shows for it, because that picker is searched by name and displays a slug nowhere. A `403` carrying `OWNERSHIP_FORBIDDEN` is a *scope* mismatch instead (an environment ID against a tenant-scoped credential, or the reverse) and says so, since the grants are already correct there. |
 
-A missing grant looks like this — the permission is named as Jamf Account's picker shows it, because that is where the grant is made:
+A missing grant looks like this. The permission carries the name Jamf Account's picker shows, because that is where you make the grant:
 
 ```
 hint: grant the Jamf Platform API integration these permissions in Jamf Account —
@@ -43,7 +43,7 @@ jamf-cli commands -o json \
 
 ### Scope from environment variables (CI)
 
-A gateway profile is not required. A `JAMF_URL` on the `*.api.jamfcloud.com` gateway host selects platform auth **on its own** — there is no `auth-method` environment variable, and none is needed — and the scope level is whichever ID variable you set, or none:
+A gateway profile is not required. A `JAMF_URL` on the `*.api.jamfcloud.com` gateway host selects platform auth **on its own** (there is no `auth-method` environment variable and none is needed), and the scope level is whichever ID variable you set, or none:
 
 ```bash
 # platform environment (preferred)
@@ -62,7 +62,7 @@ JAMF_CLIENT_ID=<id> JAMF_CLIENT_SECRET=<secret> \
   jamf-cli platform account-licenses list
 ```
 
-Supplying both IDs is a usage error (exit **2**) — and the message names the *flags* even when the pair came from the environment:
+Supplying both IDs is a usage error (exit **2**), and the message names the *flags* even when the pair came from the environment:
 
 ```
 --environment-id and --tenant-id are mutually exclusive: an API integration is created at
@@ -77,7 +77,7 @@ one level (organization, platform environment, or tenant) and its credential onl
 with that level's header
 ```
 
-Sending the *wrong* level is not caught locally — a gateway token is opaque and carries no scope, so the only signal is the gateway's answer. Reaching an environment-only surface with an organization or tenant credential answers `400 [INVALID_REQUEST_CONTEXT_TYPE] Request context type 'tenant' is invalid. Expected any of 'environment'.` and exits **1**. (The gateway calls an organization credential's context `'tenant'`; confusing, but that is what it prints.)
+The CLI cannot catch the *wrong* level locally: a gateway token is opaque and carries no scope, so the only signal is the gateway's answer. Reaching an environment-only surface with an organization or tenant credential answers `400 [INVALID_REQUEST_CONTEXT_TYPE] Request context type 'tenant' is invalid. Expected any of 'environment'.` and exits **1**. (The gateway calls an organization credential's context `'tenant'`; confusing, but that is what it prints.)
 
 ## Aliases
 
@@ -91,7 +91,7 @@ Sending the *wrong* level is not caught locally — a gateway token is opaque an
 
 ## Blueprints (`bp`)
 
-Manage deployment blueprints — define configurations and deploy them to device groups.
+Manage deployment blueprints: define configurations and deploy them to device groups.
 
 ```bash
 # List all blueprints
@@ -173,7 +173,7 @@ jamf-cli pro blueprints components configuration-profile-plist \
 
 ### Import Classic Profile as Blueprint
 
-`import-profile` downloads a Classic API configuration profile from Jamf Pro, automatically converts compatible payloads to native DDM components, and creates a blueprint. This is the fastest path from a legacy mobileconfig to a modern DDM blueprint.
+`import-profile` downloads a Classic API configuration profile from Jamf Pro, converts compatible payloads to native DDM components, and creates a blueprint. Conversion is the default; `--legacy` skips it.
 
 ```bash
 # Import a macOS config profile (DDM conversion happens automatically)
@@ -203,9 +203,9 @@ jamf-cli pro blueprints import-profile 42
 jamf-cli pro blueprints import-profile --name "Passcode Policy"
 ```
 
-> **Since v1.27.0 — identifying the profile.** Jamf Pro allows duplicate profile display names, so `import-profile` also takes a Classic API **ID**. The positional argument is sniffed: an all-digit value is an ID, anything else a display name, which keeps existing name-based invocations working. A profile whose display name is entirely digits (e.g. `"2024"`) must therefore be looked up with `--name`. When a name matches more than one profile you are prompted to pick one; under `--no-input` the command errors and lists the matching IDs. `components configuration-profile` gained an `--id` flag for the same reason — use it to skip the name lookup entirely.
+> **Since v1.27.0: identifying the profile.** Jamf Pro allows duplicate profile display names, so `import-profile` also takes a Classic API **ID**. It sniffs the positional argument: an all-digit value is an ID, anything else a display name, which keeps existing name-based invocations working. A profile whose display name is entirely digits (e.g. `"2024"`) must therefore be looked up with `--name`. When a name matches more than one profile you are prompted to pick one; under `--no-input` the command errors and lists the matching IDs. `components configuration-profile` gained an `--id` flag for the same reason; use it to skip the name lookup.
 
-**Supported DDM conversions** (automatically applied when payloads are detected):
+**Supported DDM conversions** (applied whenever `import-profile` finds the payload):
 
 | Legacy Payload | DDM Component |
 |---|---|
@@ -215,16 +215,16 @@ jamf-cli pro blueprints import-profile --name "Passcode Policy"
 | `com.apple.applicationaccess` (RSR keys) | `com.jamf.ddm.software-update-settings` |
 | `com.apple.SoftwareUpdate` | `com.jamf.ddm.software-update-settings` |
 
-Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Some of these "Legacy payload" components can only be managed through the blueprints API — they appear read-only in the Jamf Pro UI. Scope is carried over (target device groups only — individual computers, buildings, departments, limitations, and exclusions are not importable to blueprints).
+Payloads without a DDM mapping are wrapped in a `com.jamf.ddm-configuration-profile` component. Some of these "Legacy payload" components can only be managed through the blueprints API; they appear read-only in the Jamf Pro UI. `import-profile` carries the scope over (target device groups only: individual computers, buildings, departments, limitations and exclusions are not importable to blueprints).
 
 > **Since v1.24.0:**
 >
-> - **Scope override + empty-scope guard.** `--computer-group` / `--mobile-device-group` (both repeatable) set the blueprint scope, overriding the profile's own. Because blueprints require at least one device group, a profile whose scope resolves to no groups (all computers, individual devices, buildings, or departments) fails fast with an actionable error instead of a 400 from the API — supply one of these flags to fix it.
+> - **Scope override + empty-scope guard.** `--computer-group` / `--mobile-device-group` (both repeatable) set the blueprint scope, overriding the profile's own. Because blueprints require at least one device group, a profile whose scope resolves to no groups (all computers, individual devices, buildings, or departments) fails with an error naming the problem instead of a 400 from the API; supply one of these flags to fix it.
 > - **Disabled payload types are skipped, not sent.** Blueprints hard-disables a fixed set (certificates, VPN, SSO, web clips, fonts, and others); those are dropped with a warning. `--include-unsupported` sends them anyway, and the API will reject them.
 
-### How payload types are actually delivered — v1.25.2+
+### How payload types are delivered (v1.25.2+)
 
-The `com.jamf.ddm-configuration-profile` component does **not** accept any Apple payload, despite what the API reference says: it matches `payloadType` against a **fixed registry** of types it will take standalone. A type outside that registry is rejected with a message that names only the whole component and no payload, key, or reason:
+The `com.jamf.ddm-configuration-profile` component does **not** accept any Apple payload, despite what the API reference says: it matches `payloadType` against a **fixed registry** of types it will take standalone. The API rejects a type outside that registry with a message naming only the whole component, and no payload, key or reason:
 
 ```json
 {"httpStatus":400,"errors":[{"code":"VALIDATION_FAILURE",
@@ -232,17 +232,17 @@ The `com.jamf.ddm-configuration-profile` component does **not** accept any Apple
   "description":"Failed to validate configuration."}]}
 ```
 
-Before v1.25.2 that meant several stock Jamf Pro profiles — a stock **Restrictions** profile, a stock **Login Window** profile — failed outright and created nothing. Wire-probing every payload type Apple publishes (plus Jamf's own spellings) found 74 accepted standalone, 22 explicitly disabled, and 40 unknown to the registry, including well-documented ones: `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, `com.apple.TimeMachine`, `com.apple.systemuiserver`, `com.apple.mail.managed`, `.GlobalPreferences`. Apple publishing a schema says nothing about what the registry knows.
+Before v1.25.2 that meant several stock Jamf Pro profiles (a stock **Restrictions** profile, a stock **Login Window** profile) failed outright and created nothing. Wire-probing every payload type Apple publishes (plus Jamf Pro's own spellings) found 74 accepted standalone, 22 disabled, and 40 unknown to the registry, including well-documented ones: `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, `com.apple.TimeMachine`, `com.apple.systemuiserver`, `com.apple.mail.managed`, `.GlobalPreferences`. Apple publishing a schema says nothing about what the registry knows.
 
 Since v1.25.2 `import-profile` (and `components configuration-profile`) models that reality:
 
-- **Out-of-registry types are wrapped, not dropped.** A payload whose type the registry doesn't know is delivered as `com.apple.ManagedClient.preferences` (Application & Custom Settings), which the API accepts for **every** domain probed — including third-party ones like `com.microsoft.Word` — and which is the correct legacy delivery for those domains anyway. No settings are lost.
-- **Jamf's non-canonical spelling is rewritten.** Jamf Pro writes its User Preferences payload as `com.apple.preferences.users` (Apple's *filename*); the registry only knows `com.apple.preference.users`. One character used to fail a whole profile.
-- **MCX unwrapping is narrower and now offline.** An Application & Custom Settings payload is unwrapped to a standalone payload only when a DDM converter will consume its inner domain, or the registry accepts that domain. The previous rule — "Apple publishes a schema for it", checked live from GitHub — turned importable profiles into rejected ones for `com.apple.Safari` and friends. Classification is now deterministic and needs no network call. `--legacy` still keeps MCX fully intact.
+- **Out-of-registry types are wrapped rather than dropped.** `import-profile` delivers a payload whose type the registry doesn't know as `com.apple.ManagedClient.preferences` (Application & Custom Settings), which the API accepts for **every** domain probed, third-party ones like `com.microsoft.Word` included, and which is the correct legacy delivery for those domains anyway. No settings are lost.
+- **`import-profile` rewrites Jamf Pro's non-canonical spelling.** Jamf Pro writes its User Preferences payload as `com.apple.preferences.users` (Apple's *filename*); the registry only knows `com.apple.preference.users`. One character used to fail a whole profile.
+- **MCX unwrapping is narrower and now offline.** `import-profile` unwraps an Application & Custom Settings payload to a standalone payload only when a DDM converter will consume its inner domain, or the registry accepts that domain. The previous rule ("Apple publishes a schema for it", checked live from GitHub) turned importable profiles into rejected ones for `com.apple.Safari` and friends. Classification is now deterministic and needs no network call. `--legacy` still keeps MCX intact.
 
 Result: both previously-failing stock profiles import cleanly (Restrictions wraps 4 payloads and rewrites 1 spelling; Login Window wraps 3).
 
-> **Note:** Missing a type from the registry is benign — it gets MCX-wrapped and still delivered. Guessing one *in* is not, so the CLI's list is deliberately conservative.
+> **Note:** Missing a type from the registry is benign: `import-profile` MCX-wraps it and still delivers it. Guessing one *in* is not, so the CLI's list is conservative by design.
 
 ## Compliance Benchmarks (`cb`)
 
@@ -286,11 +286,11 @@ jamf-cli pro compliance-benchmarks clone "CIS macOS 15" "CIS macOS 15 - Test" \
 jamf-cli pro compliance-benchmarks delete --name "CIS macOS 15" --yes
 ```
 
-> **Note:** Benchmarks cannot be updated after creation — `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where device group IDs are replaced with names, making the output safe to apply to a different instance.
+> **Note:** Benchmarks cannot be updated after creation: `apply` is create-only. To modify a benchmark, export it, delete the old one, edit the exported file, and re-apply. Use `clone` to copy an existing benchmark with a new title. `export` produces a portable format where names replace device group IDs, so the output is safe to apply to a different instance.
 
 ### Targeting OS versions (v1.23.0+)
 
-A benchmark definition can pin the OS versions it applies to via a `selectedOsVersions` list. Each entry has an `osType` and `osVersion`. This appears in `apply --scaffold` output and is preserved by `export`/`clone`:
+A benchmark definition can pin the OS versions it applies to via a `selectedOsVersions` list. Each entry has an `osType` and `osVersion`. It appears in `apply --scaffold` output, and `export`/`clone` preserve it:
 
 ```json
 {
@@ -324,11 +324,11 @@ jamf-cli pro rules list
 jamf-cli pro rules list --baseline-id <baseline-id>
 ```
 
-> **Fixed in v1.27.0:** `rules list --baseline-id` sent a query parameter the API had since renamed, so the server ignored it and answered **0 rules for every baseline** — with no error. Upgrade if you rely on this command.
+> **Fixed in v1.27.0:** `rules list --baseline-id` sent a query parameter the API had since renamed, so the server ignored it and answered **0 rules for every baseline**, with no error. Upgrade if you rely on this command.
 
 ## Benchmark Reports (`benchmark-reports`)
 
-Compliance reporting for existing benchmarks. Each subcommand takes a benchmark **ID** (from `compliance-benchmarks list`) as a positional argument, or — since v1.24.0 — a benchmark **title** via `--name` (resolved against `compliance-benchmarks`), so you no longer have to look the ID up first.
+Compliance reporting for existing benchmarks. Each subcommand takes a benchmark **ID** (from `compliance-benchmarks list`) as a positional argument, or (since v1.24.0) a benchmark **title** via `--name` (resolved against `compliance-benchmarks`), so you no longer have to look the ID up first.
 
 ```bash
 # Per-rule compliance stats for a benchmark (passed / failed / unknown counts)
@@ -347,7 +347,7 @@ jamf-cli pro benchmark-reports compliance-percentage --name "CIS macOS 15"
 
 ## Platform Devices (`pdev`)
 
-Unified device inventory and management via the Platform API. Devices are identified by UUID or serial number — serial numbers are auto-detected (UUIDs contain hyphens, serials don't).
+Unified device inventory and management via the Platform API. Identify a device by UUID or serial number; the CLI works out which you passed (UUIDs contain hyphens, serials don't).
 
 ```bash
 # List all devices
@@ -385,7 +385,7 @@ jamf-cli pro platform-devices unmanage C02X1234 --yes
 
 ## Platform Device Groups (`pdg`)
 
-Manage device groups via the Platform API. Static groups support member management; smart groups are defined by filter criteria.
+Manage device groups via the Platform API. Static groups support member management; filter criteria define smart groups.
 
 ```bash
 # List all device groups
@@ -427,7 +427,7 @@ jamf-cli pro platform-device-groups get --name "Engineering" --device-type MOBIL
 
 ## DDM Reports (`ddm`)
 
-Declarative Device Management reporting — check declaration deployment status across your fleet.
+Declarative Device Management reporting: check declaration deployment status across your fleet.
 
 ```bash
 # Get the declaration report for a specific device (by device ID) — --filter is required
@@ -448,25 +448,25 @@ jamf-cli pro ddm-reports device declarations <device-id> \
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
 
-> **Removed: `ddm-reports declaration get` and `ddm-reports device get`.** Both endpoints were deprecated upstream in favour of a sibling on the same resource that the CLI already shipped. Rewrite:
+> **Removed: `ddm-reports declaration get` and `ddm-reports device get`.** The declaration-reporting API deprecated both endpoints in favour of a sibling on the same resource that the CLI already shipped. Rewrite:
 >
 > | Was | Now |
 > |-----|-----|
 > | `pro ddm-reports declaration get <id>` | `pro ddm-reports declaration devices <id> --filter …` |
 > | `pro ddm-reports device get <id>` | `pro ddm-reports device declarations <id> --filter …` |
 >
-> The successors declare `filter` **required** where the removed pair did not, so there is no longer an unfiltered read — use `--filter 'active=in=(true,false)'` where you want everything. Both successors also gained `--page`; previously only page 0 was reachable. The same two removals apply to `school ddm-reports`.
+> The successors declare `filter` **required** where the removed pair did not, so there is no longer an unfiltered read; use `--filter 'active=in=(true,false)'` where you want everything. Both successors also gained `--page`, where before you could only reach page 0. The same two removals apply to `school ddm-reports`.
 >
-> The removed names are gone from cobra, not merely deprecated: `pro ddm-reports declaration get X` exits **2** as a usage error, so a script still calling one fails loudly rather than silently reading nothing.
+> The removed names are gone from cobra, not merely deprecated: `pro ddm-reports declaration get X` exits **2** as a usage error, so a script still calling one fails instead of reading nothing.
 
-> **Paging and sorting differ from the platform lists.** `--page` is **zero-based** and `--size` sets the page size (not `--page-size`), and `--sort` takes the comma form `property,asc` / `property,desc` — where every other Platform list uses `property:asc`. Both are easy to get wrong.
+> **Paging and sorting differ from the platform lists.** `--page` is **zero-based** and `--size` sets the page size (not `--page-size`), and `--sort` takes the comma form `property,asc` / `property,desc`, while every other Platform list uses `property:asc`. Both are easy to get wrong.
 
-> **`--filter` is required** on `device declarations` and `declaration devices` — the API has no "return everything" mode for these reports, so running them without `--filter` fails with `required flag(s) "filter" not set` and exit code **1**. Filters use RSQL and apply only to declarations already on the device (PENDING declarations are excluded). Allowed fields:
+> **`--filter` is required** on `device declarations` and `declaration devices`: the API has no "return everything" mode for these reports, so running them without `--filter` fails with `required flag(s) "filter" not set` and exit code **1**. Filters use RSQL and apply only to declarations already on the device (the report excludes PENDING declarations). Allowed fields:
 >
 > - `device declarations`: `declarationIdentifier`, `active`, `validityState`, `declarationType`, `dateUpdated`, `channel`
 > - `declaration devices`: `deviceId`, `channel`, `lastReportTime`, `active`, `validityState`, `declarationType`, `dateUpdated`
 >
-> For example, `--filter 'validityState=="INVALID"'` returns only the failing declarations. The `errors` subcommand takes no `--filter` — it already scopes to failed/invalid declarations.
+> For example, `--filter 'validityState=="INVALID"'` returns only the failing declarations. The `errors` subcommand takes no `--filter`, since it already scopes to failed/invalid declarations.
 
 ## Platform Reports
 
@@ -488,7 +488,7 @@ jamf-cli pro report ddm-status
 
 ## Auth Token
 
-Print a valid Jamf Platform Gateway access token. The token is automatically refreshed if expired.
+Print a valid Jamf Platform Gateway access token. The CLI refreshes the token when it has expired.
 
 ```bash
 # Print token as JSON (includes expiry)
@@ -516,7 +516,7 @@ Output:
 
 ## Platform Audit Checks
 
-When platform gateway auth is active, `pro audit` automatically includes platform-specific checks:
+When platform gateway auth is active, `pro audit` includes platform-specific checks:
 
 ```bash
 # Run all audit checks (includes platform when configured)

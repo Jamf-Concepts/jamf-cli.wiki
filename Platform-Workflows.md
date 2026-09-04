@@ -1,10 +1,10 @@
 # Platform Workflows
 
-Copy-paste recipes for Platform API administration. Requires platform gateway authentication (`jamf-cli platform setup`) — see [[Setup Guide#Jamf Pro Quick Start — Platform Gateway (Recommended)]]. For command details, see [[Platform API Commands]]. For shared patterns (apply, scaffold, export), see [[CLI Patterns]].
+Copy-paste recipes for Platform API administration. Requires platform gateway authentication (`jamf-cli platform setup`); see [[Setup Guide#Jamf Pro Quick Start: Platform Gateway (Recommended)]]. For command details, see [[Platform API Commands]]. For shared patterns (apply, scaffold, export), see [[CLI Patterns]].
 
-> **Post-GA setup.** The gateway base URL is `https://{region}.api.jamfcloud.com`, public-beta credentials were revoked at GA, and a profile is scoped at one of three levels — prefer `--environment-id` / `JAMF_ENVIRONMENT_ID` over the legacy `--tenant-id`. See [[Platform API GA Migration]].
+> **Post-GA setup.** The gateway base URL is `https://{region}.api.jamfcloud.com`, public-beta credentials were revoked at GA, and a profile is scoped at one of three levels. Prefer `--environment-id` / `JAMF_ENVIRONMENT_ID` over the legacy `--tenant-id`. See [[Platform API GA Migration]].
 
-> **AI Governance, Jamf Account and platform audit are not under `pro`** — they live in the top-level `platform` namespace. Recipes for those are in [[Jamf Platform Commands]].
+> **AI Governance, Jamf Account and platform audit live in the top-level `platform` namespace**, not under `pro`. Recipes for those are in [[Jamf Platform Commands]].
 
 Every write below accepts `-n, --dry-run`, which prints the method, the resolved path and the request body to stderr and sends nothing. The preview comes before any confirmation prompt, so `-n` works under `--no-input` on destructive commands too:
 
@@ -48,7 +48,7 @@ jamf-cli pro blueprints apply --from-file bp.yaml --yes
 
 ## Import a Classic Configuration Profile as a Blueprint
 
-The fastest path from a legacy mobileconfig to a native DDM blueprint. Compatible payloads are automatically converted to native DDM components; the rest are wrapped in a configuration-profile component.
+`import-profile` turns a legacy mobileconfig into a native DDM blueprint. It converts compatible payloads to native DDM components and wraps the rest in a configuration-profile component.
 
 ```bash
 # Import a macOS config profile, auto-converting compatible DDM payloads
@@ -73,11 +73,11 @@ jamf-cli pro blueprints import-profile "Software Update" --computer-group "All M
 jamf-cli pro blueprints import-profile 42
 ```
 
-> **Since v1.24.0:** import-profile skips the payload types blueprints hard-disables (with a warning; `--include-unsupported` sends them anyway) and requires the resulting scope to include at least one device group — use `--computer-group` / `--mobile-device-group` to set or override it.
+> **Since v1.24.0:** import-profile skips the payload types blueprints hard-disables (with a warning; `--include-unsupported` sends them anyway) and requires the resulting scope to include at least one device group. Use `--computer-group` / `--mobile-device-group` to set or override it.
 >
-> **Since v1.27.0:** display names are not unique in Jamf Pro, so `import-profile` also accepts a Classic API **ID** positionally — an all-digit argument is an ID, anything else a display name (use `--name` for a profile literally named `"2024"`). An ambiguous name prompts you to pick; under `--no-input` it errors with the matching IDs. `components configuration-profile` takes `--id` for the same purpose.
+> **Since v1.27.0:** display names are not unique in Jamf Pro, so `import-profile` also accepts a Classic API **ID** positionally: an all-digit argument is an ID, anything else a display name (use `--name` for a profile named `"2024"`). An ambiguous name prompts you to pick; under `--no-input` it errors with the matching IDs. `components configuration-profile` takes `--id` for the same purpose.
 >
-> **Since v1.25.2:** a payload whose type the blueprints API doesn't accept standalone — `com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others — is now delivered as Application & Custom Settings (MCX) instead of failing the whole import with an opaque `Failed to validate configuration.` 400. Stock Restrictions and Login Window profiles that previously created nothing now import cleanly. MCX unwrapping is also narrower and no longer makes a live GitHub call. See [[Platform API Commands#How payload types are actually delivered — v1.25.2+]] for the full model.
+> **Since v1.25.2:** a payload whose type the blueprints API doesn't accept standalone (`com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others) is now delivered as Application & Custom Settings (MCX) instead of failing the whole import with an opaque `Failed to validate configuration.` 400. Stock Restrictions and Login Window profiles that previously created nothing now import. MCX unwrapping is also narrower and no longer makes a live GitHub call. See [[Platform API Commands#How payload types are delivered (v1.25.2+)]] for the full model.
 
 ## Blueprint Component Scaffolds
 
@@ -110,7 +110,7 @@ jamf-cli pro blueprints components configuration-profile-plist \
 
 ## Compliance Benchmarks
 
-Manage mSCP compliance benchmarks — create from baselines, monitor compliance, and drill into per-device results.
+Manage mSCP compliance benchmarks: create them from baselines, monitor compliance, and drill into per-device results.
 
 ```bash
 # List available mSCP baselines (starting points)
@@ -152,7 +152,7 @@ jamf-cli pro compliance-benchmarks apply --from-file benchmark.json
 
 ### Export and Clone Benchmarks
 
-Benchmarks are portable across tenants — export replaces device group IDs with names.
+Benchmarks are portable across tenants, because export replaces device group IDs with names.
 
 ```bash
 # Export a benchmark as portable YAML (group IDs replaced with names)
@@ -184,9 +184,9 @@ jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" 
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
 
-> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL) — without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations, or `--filter 'active=in=(true,false)'` as the tautology that stands in for an unfiltered read. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
+> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL). Without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations, or `--filter 'active=in=(true,false)'` as the tautology that stands in for an unfiltered read. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
 
-> **`declaration get` and `device get` are removed.** Rewrite `declaration get <id>` as `declaration devices <id> --filter …` and `device get <id>` as `device declarations <id> --filter …`. Both successors gained `--page` (0-based) and `--size`, so a large report is now fully readable:
+> **`declaration get` and `device get` are removed.** Rewrite `declaration get <id>` as `declaration devices <id> --filter …` and `device get <id>` as `device declarations <id> --filter …`. Both successors gained `--page` (0-based) and `--size`, so a large report is readable in full:
 >
 > ```bash
 > for page in 0 1 2; do
@@ -197,7 +197,7 @@ jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 
 ## Platform Reports and Audit
 
-Aggregate Platform API data into operational reports. These work alongside existing Pro reports and aggregate automatically in `multi` mode.
+Aggregate Platform API data into operational reports. These work alongside existing Pro reports and aggregate in `multi` mode.
 
 ```bash
 # Blueprint deployment overview

@@ -8,14 +8,14 @@ jamf-cli security <resource> <action> [flags]
 
 ## Two halves, two credentials
 
-**This is the first thing to know about the namespace.** Jamf Security Cloud is served by two different APIs, they take two different sets of credentials, and one `security` profile can carry both.
+Two different APIs serve Jamf Security Cloud. They take two different sets of credentials, and one `security` profile can carry both.
 
 | Half | Marker in `--help` | Resources | Served on | Credentials from |
 |------|--------------------|-----------|-----------|------------------|
-| **Radar API** | `(Security Cloud · Radar API)` | `risk`, `device-lifecycle`, `stream`, `status`, `verification`, `well-known`, `jwks` — seven, and no others | `api.wandera.com` / `sse.jamf.com` | `jamf-cli security setup` — three scoped application ID/secret pairs |
-| **Platform gateway** | `(Security Cloud · platform gateway)` | everything else: `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*`, `enrollment-activation-profiles` | `https://{region}.api.jamfcloud.com/securitycloud/…` | `jamf-cli platform setup` — a platform gateway credential |
+| **Radar API** | `(Security Cloud · Radar API)` | `risk`, `device-lifecycle`, `stream`, `status`, `verification`, `well-known`, `jwks` (seven, and no others) | `api.wandera.com` / `sse.jamf.com` | `jamf-cli security setup` (three scoped application ID/secret pairs) |
+| **Platform gateway** | `(Security Cloud · platform gateway)` | everything else: `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*`, `enrollment-activation-profiles` | `https://{region}.api.jamfcloud.com/securitycloud/…` | `jamf-cli platform setup` (a platform gateway credential) |
 
-Every command says which one serves it, in two places. Its `Short` carries it in words — which is also what `security <TAB>` shows, since shell completion uses `Short`:
+Every command says which one serves it, in two places. Its `Short` carries it in words, which is also what `security <TAB>` shows, since shell completion uses `Short`:
 
 ```bash
 jamf-cli security --help
@@ -32,7 +32,7 @@ jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command
 jamf-cli commands -o json | jq -r '.[] | select(.product=="security" and .api=="platform-gateway") | .command'
 ```
 
-`security setup` declares neither — it writes credentials and calls no API.
+`security setup` declares neither: it writes credentials and calls no API.
 
 ## Authentication Model
 
@@ -40,7 +40,7 @@ jamf-cli commands -o json | jq -r '.[] | select(.product=="security" and .api=="
 
 Unlike Jamf Pro, Protect, and School, the Radar APIs provision a **separate application ID/secret pair per API**. Each of Risk, Device Lifecycle, and Shared Signals & Events is its own "Security Integration" under **Settings > Security Integrations** in the Radar portal, and the JWT you get back is scoped to exactly one API.
 
-`jamf-cli` tracks all three credential pairs independently. Configure whichever you have access to — a command for an unconfigured API fails on its own, naming that API, rather than the whole namespace refusing to start:
+`jamf-cli` tracks all three credential pairs independently. Configure whichever you have access to. A command for an unconfigured API fails on its own, naming that API, rather than the whole namespace refusing to start:
 
 ```json
 {
@@ -51,13 +51,13 @@ Unlike Jamf Pro, Protect, and School, the Radar APIs provision a **separate appl
 }
 ```
 
-Device Lifecycle and SSE produce the equivalent message for themselves. So a profile carrying only the gateway credential runs every gateway-served command and reports exactly which Radar pair is missing when you reach for one.
+Device Lifecycle and SSE produce the equivalent message for themselves. A profile carrying only the gateway credential runs every gateway-served command and reports exactly which Radar pair is missing when you reach for one.
 
-There is **no per-tenant URL** to configure. All three APIs share Jamf's global production host, and tenancy is carried inside the credentials themselves. (Environment/profile overrides for the host exist in case Jamf ever stands up regional or sandbox hosts — see [[Configuration & Profiles#Jamf Security Cloud]].)
+There is **no per-tenant URL** to configure. All three APIs share one global production host, and tenancy is carried inside the credentials themselves. (Environment/profile overrides for the host exist in case regional or sandbox hosts appear; see [[Configuration & Profiles#Jamf Security Cloud]].)
 
 ### The platform gateway half
 
-The DNS, ZTNA, content-category, device-group, UEM Connect and enrollment resources are served on the Jamf Platform gateway. They need a **platform gateway credential** — an API integration created in Jamf Account — not the Radar pairs. Set that up with `jamf-cli platform setup`, or by hand:
+The DNS, ZTNA, content-category, device-group, UEM Connect and enrollment resources are served on the Jamf Platform gateway. They need a **platform gateway credential** (an API integration created in Jamf Account) rather than the Radar pairs. Set that up with `jamf-cli platform setup`, or by hand:
 
 ```bash
 # Platform environment scope — the level to prefer, and verified to reach
@@ -74,9 +74,9 @@ jamf-cli config add-profile my-jsc-tenant \
   --tenant-id <security-cloud-tenant-id>
 ```
 
-A gateway-served command with no platform credentials resolved fails with `this command requires platform gateway auth` and a `config add-profile` line — see [[Platform API GA Migration]] for regions, scope levels and the GA base URL.
+A gateway-served command with no platform credentials resolved fails with `this command requires platform gateway auth` and a `config add-profile` line. See [[Platform API GA Migration]] for regions, scope levels and the GA base URL.
 
-> **Which scope level.** An **environment-scoped** credential is wire-verified to reach every gateway-served Security Cloud command — content categories, DNS, ZTNA, UEM Connect and device groups all answered 200 on one EU environment credential. That is the level Jamf wants integrations created at, and the level to prefer here. Tenant scope (`X-Tenant-Id`) is the legacy level; a tenant credential that lacks the Security Cloud grants answers `403 BAD_PERMISSIONS`, which is a grants answer rather than a statement that the level cannot work — but `device-groups` has a scope-specific gateway fault under it, [noted below](#device-groups-device-groups). The two levels are mutually exclusive: supplying both is refused.
+> **Which scope level.** An **environment-scoped** credential is wire-verified to reach every gateway-served Security Cloud command: content categories, DNS, ZTNA, UEM Connect and device groups all answered 200 on one EU environment credential. That is the recommended level for new integrations, and the one to prefer here. Tenant scope (`X-Tenant-Id`) is the legacy level; a tenant credential that lacks the Security Cloud grants answers `403 BAD_PERMISSIONS`, which is a grants answer rather than a statement that the level cannot work. But `device-groups` has a scope-specific gateway fault under it, [noted below](#device-groups-device-groups). The two levels are mutually exclusive: supplying both is refused.
 
 ### One profile, both halves
 
@@ -122,7 +122,7 @@ The Radar wizard prompts for the Risk, Device Lifecycle, and Shared Signals & Ev
 |------|-------------|
 | `--profile-name` | Profile name (default: `security`) |
 
-Credentials are always collected via interactive prompts with hidden input — `security setup` cannot be run with `--no-input`. For CI/CD, use environment variables:
+`security setup` always collects credentials through interactive prompts with hidden input, so it cannot be run with `--no-input`. For CI/CD, use environment variables:
 
 | Variable | API |
 |----------|-----|
@@ -131,11 +131,11 @@ Credentials are always collected via interactive prompts with hidden input — `
 | `JAMFSECURITY_SSE_CLIENT_ID` / `_SECRET` | Shared Signals & Events |
 | `JAMFSECURITY_URL`, `JAMFSECURITY_SSE_URL` | Host overrides (rarely needed) |
 
-Set both halves of a pair or neither — an ID via env with the secret coming from a profile is refused. The gateway half reads the ordinary platform variables (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`, and `JAMF_ENVIRONMENT_ID` or `JAMF_TENANT_ID` — not both). See [[Configuration & Profiles#Jamf Security Cloud]].
+Set both halves of a pair or neither: an ID via env with the secret coming from a profile is refused. The gateway half reads the ordinary platform variables (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`, and either `JAMF_ENVIRONMENT_ID` or `JAMF_TENANT_ID`, not both). See [[Configuration & Profiles#Jamf Security Cloud]].
 
 ## Request bodies on write commands
 
-Every `security` write command that takes a body — on both halves — accepts the same three inputs, and `--scaffold` prints the template:
+Every `security` write command that takes a body, on both halves, accepts the same three inputs, and `--scaffold` prints the template:
 
 ```bash
 jamf-cli security dns-zones create --scaffold > zone.json
@@ -155,12 +155,12 @@ jamf-cli security dns-zones create --file zone.json --set name=corp-internal
 Points worth knowing:
 
 - The flag is `--file`, **not** `--from-file`. Jamf Pro's generated modern and Classic commands use `--from-file`; every Platform and Security Cloud command uses `--file`.
-- `--set` here **overlays** onto a `--file` body. Classic's `--set` is different — it builds the whole body and refuses to be combined with a file.
+- `--set` here **overlays** onto a `--file` body. Classic's `--set` differs: it builds the whole body and refuses to be combined with a file.
 - `--set` builds an *object*, so it cannot express a request body that is a **top-level JSON array**. `dns-custom-hostname-mappings update` is one; use `--file` for it.
-- **Enum-constrained fields list their values in `--help`**, under `Allowed values:`, one line per dotted field path. A `[]` suffix on the path means the constraint is on each array *element* — `ipsec.esp.encryption[]: 3des, aes128, aes256` means every element of that array must be one of the three. This is what a scaffold cannot show: it renders an enum as `""`.
+- **Enum-constrained fields list their values in `--help`**, under `Allowed values:`, one line per dotted field path. A `[]` suffix on the path means the constraint is on each array *element*: `ipsec.esp.encryption[]: 3des, aes128, aes256` means every element of that array must be one of the three. A scaffold cannot show this; it renders an enum as `""`.
 - A scaffold shows **one specimen element** inside an array of objects, and prefers a spec example over a placeholder. It is a template to edit, never something to pipe through unread.
 - `-n, --dry-run` is honoured on these writes: the method, resolved path and body go to **stderr** and nothing is sent. The preview comes **before** the confirmation prompt, so `-n` works on destructive commands without `--yes`.
-- An empty list prints `[]`, never `null` — safe to pipe into `jq`.
+- An empty list prints `[]`, never `null`, so it is safe to pipe into `jq`.
 
 ## Radar API commands
 
@@ -204,11 +204,11 @@ jamf-cli security risk override --set risk=<risk-level> --set source="manual rev
 }
 ```
 
-> `deviceIds` is declared upstream as an array with **no element schema at all**, so `--scaffold` can only render `[]` — there is nothing for the CLI to describe. It is the one opaque array in the Security Cloud surface; every other empty `[]` in a scaffold is an array of plain scalars (IDs, IPs, hostnames, subnets).
+> `deviceIds` is declared upstream as an array with **no element schema at all**, so `--scaffold` can only render `[]`: there is nothing for the CLI to describe. It is the one opaque array in the Security Cloud surface; every other empty `[]` in a scaffold is an array of plain scalars (IDs, IPs, hostnames, subnets).
 
 ### Device Lifecycle (`device-lifecycle`, `dl`)
 
-Purge devices from Jamf Security Cloud. **The most destructive command in the CLI** — it requires `--yes` or an interactive confirmation. Requires the **Device Lifecycle** API credentials.
+Purge devices from Jamf Security Cloud. **The most destructive command in the CLI**: it requires `--yes` or an interactive confirmation. Requires the **Device Lifecycle** API credentials.
 
 ```bash
 # Scaffold, edit (fill externalIds and/or guids), then purge
@@ -232,11 +232,11 @@ jamf-cli security dl purge --file purge.json --yes
 }
 ```
 
-> **Note:** The customer ID is filled in automatically from the Device Lifecycle credentials at request time — it is never user-facing. A body that scopes nothing is refused before the preview, since there is nothing worth previewing about a request that cannot be built.
+> `jamf-cli` fills the customer ID in from the Device Lifecycle credentials at request time, and it is never user-facing. A body that scopes nothing is refused before the preview, since there is nothing worth previewing about a request that cannot be built.
 
 ### Shared Signals & Events (SSE)
 
-Configure and monitor the Jamf Security Cloud Shared Signals & Events transmitter — an OpenID Shared Signals Framework stream. Requires the **Shared Signals & Events** API credentials.
+Configure and monitor the Jamf Security Cloud Shared Signals & Events transmitter, an OpenID Shared Signals Framework stream. Requires the **Shared Signals & Events** API credentials.
 
 #### Stream configuration (`stream`)
 
@@ -307,7 +307,7 @@ jamf-cli security verification trigger --set state=<opaque-value>
 jamf-cli security verification trigger --scaffold
 ```
 
-#### Discovery (`well-known`, `jwks`) — read-only
+#### Discovery (`well-known`, `jwks`): read-only
 
 ```bash
 # Get the SSE transmitter discovery document (.well-known metadata)
@@ -319,7 +319,7 @@ jamf-cli security jwks get
 
 ## Platform gateway commands
 
-All of the following need a platform gateway credential, not the Radar pairs. An environment-scoped credential is verified to reach all of them.
+Every command below needs a platform gateway credential rather than the Radar pairs. An environment-scoped credential is verified to reach all of them.
 
 ### DNS & content filtering
 
@@ -358,12 +358,12 @@ The `create` / `patch` scaffold:
 }
 ```
 
-- **`nameServers[].ip` must be publicly routable.** A private address is rejected `422 NAMESERVER_IP_RESTRICTED` — `10.0.0.53` fails, `198.51.100.53` is accepted. An unknown `gatewayId` is `422 GATEWAY_NOT_FOUND`. Neither is documented in the spec. Note this is the **inverse** of the ZTNA IPSec rule below, where `ipsec.left.subnets[]` must be *private*.
-- `list` is **not paginated** — the full set comes back in one response, bounded by a per-customer zone cap. `--sort` accepts `name:asc` / `name:desc` and no other field.
+- **`nameServers[].ip` must be publicly routable.** The server rejects a private address with `422 NAMESERVER_IP_RESTRICTED`: `10.0.0.53` fails, `198.51.100.53` is accepted. An unknown `gatewayId` is `422 GATEWAY_NOT_FOUND`. Neither is documented in the spec. This is the **inverse** of the ZTNA IPSec rule below, where `ipsec.left.subnets[]` must be *private*.
+- `list` is **not paginated**: the full set comes back in one response, bounded by a per-customer zone cap. `--sort` accepts `name:asc` / `name:desc` and no other field.
 - Setting a *required* field to `null` in a `patch` is rejected with a 400. There is no optimistic locking, so concurrent patches are last-writer-wins.
-- The privileges are `ztna:read` / `ztna:create` / `ztna:update` / `ztna:delete` — DNS zones share the ZTNA permission family, not a `dns:*` one.
+- The privileges are `ztna:read` / `ztna:create` / `ztna:update` / `ztna:delete`: DNS zones share the ZTNA permission family rather than a `dns:*` one.
 
-#### Search domain (`dns-search-domains`) — singleton
+#### Search domain (`dns-search-domains`): singleton
 
 ```bash
 jamf-cli security dns-search-domains get
@@ -373,9 +373,9 @@ jamf-cli security dns-search-domains delete --yes
 
 Scaffold: `{"suffix": "corp.example.com"}`. `update` **overwrites** any previously set suffix.
 
-> **`get` on a tenant with no search domain renders `{}` and exits 0.** The server answers `404 SEARCH_DOMAIN_NOT_SET`; that is the documented empty state, so the CLI carries it through as an empty object rather than an error. A 404 arriving for any *other* reason still fails — the allowance matches on the error code as well as the status.
+> **`get` on a tenant with no search domain renders `{}` and exits 0.** The server answers `404 SEARCH_DOMAIN_NOT_SET`; that is the documented empty state, so the CLI carries it through as an empty object rather than an error. A 404 arriving for any *other* reason still fails: the allowance matches on the error code as well as the status.
 
-#### Custom hostname mappings (`dns-custom-hostname-mappings`) — whole-list replace
+#### Custom hostname mappings (`dns-custom-hostname-mappings`): whole-list replace
 
 ```bash
 jamf-cli security dns-custom-hostname-mappings get
@@ -402,15 +402,15 @@ The body is a **top-level JSON array** that replaces the entire mapping set:
 ]
 ```
 
-`--set` builds an object and therefore cannot express this body — **`--file` is the only route**. `update` fully overwrites the previous mappings (at most 500 entries); there is no per-entry edit. Note `get` returns the standard collection envelope `{results, totalCount}` rather than the bare array `update` wants, so unwrap `.results` when round-tripping.
+`--set` builds an object and therefore cannot express this body, so **`--file` is the only route**. `update` overwrites the previous mappings (at most 500 entries); there is no per-entry edit. `get` returns the standard collection envelope `{results, totalCount}` rather than the bare array `update` wants, so unwrap `.results` when round-tripping.
 
-#### Content categories (`content-categories`) — read-only
+#### Content categories (`content-categories`): read-only
 
 ```bash
 jamf-cli security content-categories list
 ```
 
-Not paginated. This is where the `categoryName` values that `ztna-apps create` requires come from.
+Not paginated. These are the `categoryName` values that `ztna-apps create` requires.
 
 ### Zero Trust Network Access (ZTNA)
 
@@ -431,8 +431,8 @@ Enum values in `--help`: `routing.type` (`CUSTOM`, `DIRECT`), `routing.dnsIpReso
 
 Four things the scaffold cannot tell you:
 
-- **`categoryName` is required and the scaffold renders it empty** — `""` is the one value the server explicitly rejects (`400 [INVALID_FIELD] categoryName: must not be blank`). `Uncategorized` is what tenants' own apps usually carry; `content-categories list` has the rest. A category that does not exist is a `409 MISSING_CATEGORY_NAME`, distinct from the 400 for a blank one.
-- **Setting `predefinedAppId` makes `name` and `hostnames` inherited from the template, and a supplied `name` is silently dropped** — the create answers `201` and the app reads back `name: null`. Consequence: **a predefined-derived app cannot be reached with `--name`**, and the failure reads `no item with name "…"`, indistinguishable from a typo. Address those apps by ID. Reusing a template another app already holds is refused, `409 CONFLICT`.
+- **`categoryName` is required and the scaffold renders it empty**, and `""` is the one value the server rejects (`400 [INVALID_FIELD] categoryName: must not be blank`). `Uncategorized` is what tenants' own apps usually carry; `content-categories list` has the rest. A category that does not exist is a `409 MISSING_CATEGORY_NAME`, distinct from the 400 for a blank one.
+- **Setting `predefinedAppId` makes `name` and `hostnames` inherited from the template, and a supplied `name` is silently dropped**: the create answers `201` and the app reads back `name: null`. Consequence: **a predefined-derived app cannot be reached with `--name`**, and the failure reads `no item with name "…"`, indistinguishable from a typo. Address those apps by ID. Reusing a template another app already holds is refused, `409 CONFLICT`.
 - **An unknown key under `security` is silently accepted and dropped.** The schema declares `additionalProperties: false` and the server does not enforce it, so `--set security.riskControls.enabld=true` answers 201 and does nothing.
 - **`create` returns `{id, href}`, not the created app.** Follow with a `get` if you need the fields back.
 
@@ -454,13 +454,13 @@ jamf-cli security ztna-shared-gateways list
 
 `--help` lists the full cipher-suite enums (`ipsec.{esp,ike}.{dhGroups,encryption,integrity}[]`), `ipsec.keyExchange` (`ikev1`, `ikev2`), the 13 `datacenter` values, and the 11 `ipsec.right.vendor` values.
 
-- **`ipsec.right.vendor` is case-sensitive.** `"cisco"` for `"Cisco"` is rejected with a `400 INVALID_FIELD` carrying **no `field`** and the generic "Request body is missing or malformed." — the correctly-cased value instead gets you properly attributed per-field errors.
-- **`ipsec.left.subnets` is capped at one element; `right.subnets` is not.** Two left subnets earn `400 [INVALID_FIELD] field=ipsec "IPSec configuration is not valid."` — which names neither the field nor the cardinality. Left subnets must be **private** (the inverse of the DNS nameserver rule). `right.subnets` round-trips more than one, but the server returns them in its own order, so an export/re-apply is not byte-stable.
-- **`contact` is required** — omitting it is `400 [INVALID_FIELD] contact: must not be null`.
+- **`ipsec.right.vendor` is case-sensitive.** `"cisco"` for `"Cisco"` is rejected with a `400 INVALID_FIELD` carrying **no `field`** and the generic "Request body is missing or malformed." The correctly-cased value instead gets properly attributed per-field errors.
+- **`ipsec.left.subnets` is capped at one element; `right.subnets` is not.** Two left subnets earn `400 [INVALID_FIELD] field=ipsec "IPSec configuration is not valid."`, which names neither the field nor the cardinality. Left subnets must be **private** (the inverse of the DNS nameserver rule). `right.subnets` round-trips more than one, but the server returns them in its own order, so an export/re-apply is not byte-stable.
+- **`contact` is required**: omitting it is `400 [INVALID_FIELD] contact: must not be null`.
 - **`patch` prints nothing on success.** It sends `application/merge-patch+json` and expects `204`, so there is no body to render. The server-side deep merge is real: patching `ipsec.esp.lifetimeInSec` alone leaves `ike`, `left.subnets` and `right.subnets` untouched.
 - **`create` returns `{id, href}`**, not the gateway.
 - `dedicatedIps.ips` is server-allocated and read-only, so it is correctly absent from the scaffold.
-- The per-datacenter **availability-zone source IPs a peer firewall must allow** are documented only in the spec's `availabilityZones` property description (`specs/platform/securitycloud_ztna_api.json`) — property descriptions are not rendered in `--help`.
+- The per-datacenter **availability-zone source IPs a peer firewall must allow** are documented only in the spec's `availabilityZones` property description (`specs/platform/securitycloud_ztna_api.json`), since `--help` does not render property descriptions.
 
 #### Grouped gateways (`ztna-grouped-gateways`)
 
@@ -484,7 +484,7 @@ Scaffold:
 }
 ```
 
-- **`recoveryDelayInSec` is a required enum of five integers** — `300`, `1800`, `3600`, `10800`, `28800`. `0` — the value you get by forgetting the field — is **rejected**, for every routing strategy including the two whose own prose says the field is ignored. Omitting it or sending `null` is `400 … must not be null`.
+- **`recoveryDelayInSec` is a required enum of five integers**: `300`, `1800`, `3600`, `10800`, `28800`. The server **rejects** `0`, the value you get by forgetting the field, for every routing strategy including the two whose own prose says the field is ignored. Omitting it or sending `null` is `400 … must not be null`.
 - `routingStrategy` is `ACTIVE_STANDBY`, `RANDOM` or `NEAREST`, and the scaffold renders it empty.
 - Grouping a gateway that belongs to a shared gateway is `422 SHARED_GATEWAY_MEMBER`.
 - **`create` returns `{id, href}`.**
@@ -509,9 +509,9 @@ jamf-cli security device-groups delete <groupId> --yes
 > See logs from the request templater.
 > ```
 >
-> on `GET /securitycloud/v2/groups`, exit code 1. The same command under **environment** scope returns data from the same v2 path. So the v2 groups path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. This is an upstream gateway fault — nothing on the CLI side changes it, and it is a *different* failure from the withheld v2 `PUT` below. Use an environment-scoped credential.
+> on `GET /securitycloud/v2/groups`, exit code 1. The same command under **environment** scope returns data from the same v2 path. The v2 groups path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. This is an upstream gateway fault: nothing on the CLI side changes it, and it is a *different* failure from the withheld v2 `PUT` below. Use an environment-scoped credential.
 
-> **`update` sends the v1 endpoint on purpose.** The v2 `PUT` is deprecated-in-favour-of on paper but does not work — it answers `404 NOT_FOUND` for a group `list` returns in the same invocation — so the CLI withholds it at generate time rather than letting the version-preference rule pick it and hand you a failure that looks like a permissions problem. `list` uses the routed v2 endpoint.
+> **`update` sends the v1 endpoint on purpose.** The v2 `PUT` is deprecated-in-favour-of on paper but does not work: it answers `404 NOT_FOUND` for a group `list` returns in the same invocation. The CLI therefore withholds it at generate time rather than letting the version-preference rule pick it and hand you a failure that looks like a permissions problem. `list` uses the routed v2 endpoint.
 
 ### UEM Connect (`uem-*`)
 
@@ -536,7 +536,7 @@ jamf-cli security uem-sync-settings update <configId> --file settings.json
 jamf-cli security uem-activation-profiles deploy-to-uem <code> --file deploy.json
 ```
 
-#### `uem-connectors create` — the hardest command in the namespace
+#### `uem-connectors create`: the hardest command in the namespace
 
 ```bash
 jamf-cli security uem-connectors create --scaffold > connector.json
@@ -561,14 +561,14 @@ jamf-cli security uem-connectors create --file connector.json
 ```
 
 - **A tenant holds at most one connector, whatever its vendor.** A second create answers `409 CONNECTOR_CONFIG_ALREADY_EXISTS`, and that check runs *after* auth-config validation but *before* the credentials are checked against the UEM instance.
-- **The request body is a discriminated union over ten vendor shapes, keyed on `vendor`.** `--help` names all ten and `--scaffold` renders the **first** — `JamfProConnectorCreateRequest`, which is the only wire-verified branch. So the `Allowed values:` line for `authStrategy` spans every variant (`JAMF_PRO_OAUTH`, `BASIC`, `M2M`, `USERNAME_PASSWORD`, `CITRIX_CLOUD_ADMIN`, `CITRIX_CLOUD_ADMIN_OAUTH`) and is **wider than the shape the scaffold shows** — the last three are Citrix/XenMobile strategies, not Jamf Pro ones. That is the honest rendering of a union in flat help text, and a trap when reading it.
-- **`deviceSyncAuth` in the scaffold is the union of the OAuth and BASIC credential pairs** — `clientId`/`clientSecret` *and* `username`/`password` together. Delete the half your `authStrategy` does not use.
-- **`authStrategy: M2M` takes a `tenantId` and no credentials at all** — Security Cloud self-provisions what it needs on the named Jamf Pro, and `url` is then ignored. **But the Jamf Pro API role and integration it provisions survives the connector's `DELETE`**, so repeated create/delete cycles leak an enabled integration per create onto the target instance, invisible from the connector response. `jamf-cli pro api-integrations list` against the instance (with an instance profile — that command is refused on a gateway profile) is the only way to see them.
+- **The request body is a discriminated union over ten vendor shapes, keyed on `vendor`.** `--help` names all ten and `--scaffold` renders the **first**, `JamfProConnectorCreateRequest`, which is the only wire-verified branch. The `Allowed values:` line for `authStrategy` therefore spans every variant (`JAMF_PRO_OAUTH`, `BASIC`, `M2M`, `USERNAME_PASSWORD`, `CITRIX_CLOUD_ADMIN`, `CITRIX_CLOUD_ADMIN_OAUTH`) and is **wider than the shape the scaffold shows**: the last three are Citrix/XenMobile strategies rather than Jamf Pro ones. That is the honest rendering of a union in flat help text, and a trap when reading it.
+- **`deviceSyncAuth` in the scaffold is the union of the OAuth and BASIC credential pairs**: `clientId`/`clientSecret` *and* `username`/`password` together. Delete the half your `authStrategy` does not use.
+- **`authStrategy: M2M` takes a `tenantId` and no credentials at all**: Security Cloud self-provisions what it needs on the named Jamf Pro, and `url` is then ignored. **But the Jamf Pro API role and integration it provisions survives the connector's `DELETE`**, so repeated create/delete cycles leak an enabled integration per create onto the target instance, invisible from the connector response. `jamf-cli pro api-integrations list` against the instance (with an instance profile, since that command is refused on a gateway profile) is the only way to see them.
 - **Put the secret in `--file`, never in `--set`.** `--set deviceSyncAuth.clientSecret=…` puts it in shell history and `ps` output.
 - Error ladder, in order: no `authStrategy` → `500 INTERNAL_ERROR`; `authStrategy` with no `deviceSyncAuth` → `422 VALIDATION_FAILED ": invalid auth configuration for Jamf PRO"`; a complete body on a tenant that already has a connector → `409 CONNECTOR_CONFIG_ALREADY_EXISTS`.
-- A read returns `clientId` and `username` but never a secret, so a `JAMF_PRO_OAUTH` connector cannot be exported and re-created. An `M2M` one can — `tenantId` is on both the request and the response.
+- A read returns `clientId` and `username` but never a secret, so a `JAMF_PRO_OAUTH` connector cannot be exported and re-created. An `M2M` one can, since `tenantId` is on both the request and the response.
 
-#### `uem-sync-settings update` — a full replacement
+#### `uem-sync-settings update`: a full replacement
 
 ```bash
 # Read the current values...
@@ -581,16 +581,16 @@ jamf-cli security uem-sync-settings update <configId> --file settings.json
 ```
 
 - **It replaces the whole settings object**, so every field you omit resets to its default. Start from the current values.
-- **`get` and `update` do not share a shape.** `get` returns the whole connector config — `id`, `customerId`, `connected`, `latestSync`, `url`, `deviceSyncAuth` and the rest, with `autoDeviceDeletion` and `disableSyncOnAuthError` nested under `syncConfig`. `update` accepts ten fields, with those two flat. So `get` output cannot be piped into `update --file`; read it, and transcribe into the scaffold.
-- **`refreshRateMinutes` enforces its enum** — `60`, `120`, `240`, `480`, `720`, `1440`. Anything else (including `0`, `1` and `360`) is `422 VALIDATION_FAILED`, and the message leaks the accepted set while leaving `field` null.
-- **`deviceUnmanagedThreshold` is silently ignored for `JAMF_PRO` connectors.** It answers `204` and reads back `0`, whatever you sent — so a grace period set on a Jamf Pro connector does not exist, with the enum in `--help` (`0, 1, 3, 5, 7, 14`) implying otherwise. Note the field was also *redefined* under the same name: it used to mean consecutive absent syncs with `0` disabling the grace period, and now means days since last check-in with `0` meaning "platform default (3 days)".
-- **The body's `vendor` must match the connector's stored vendor** — a mismatch is `422 VENDOR_MISMATCH`. The field selects which vendor-specific settings apply; it never selects *which* connector is updated (the `<configId>` path does), and a connector's vendor cannot be changed here at all. This is documented in the spec's operation description but not in `--help`, which renders only the first paragraph.
-- `concurrentSyncEnabled` is writable and part of the replacement — omit it and it resets to its default.
+- **`get` and `update` do not share a shape.** `get` returns the whole connector config (`id`, `customerId`, `connected`, `latestSync`, `url`, `deviceSyncAuth` and the rest), with `autoDeviceDeletion` and `disableSyncOnAuthError` nested under `syncConfig`. `update` accepts ten fields, with those two flat. `get` output therefore cannot be piped into `update --file`; read it and transcribe into the scaffold.
+- **`refreshRateMinutes` enforces its enum**: `60`, `120`, `240`, `480`, `720`, `1440`. Anything else (including `0`, `1` and `360`) is `422 VALIDATION_FAILED`, and the message leaks the accepted set while leaving `field` null.
+- **`deviceUnmanagedThreshold` is silently ignored for `JAMF_PRO` connectors.** It answers `204` and reads back `0`, whatever you sent, so a grace period set on a Jamf Pro connector does not exist, with the enum in `--help` (`0, 1, 3, 5, 7, 14`) implying otherwise. The field was also *redefined* under the same name: it used to mean consecutive absent syncs with `0` disabling the grace period, and now means days since last check-in with `0` meaning "platform default (3 days)".
+- **The body's `vendor` must match the connector's stored vendor**: a mismatch is `422 VENDOR_MISMATCH`. The field selects which vendor-specific settings apply; it never selects *which* connector is updated (the `<configId>` path does), and a connector's vendor cannot be changed here at all. This is documented in the spec's operation description but not in `--help`, which renders only the first paragraph.
+- `concurrentSyncEnabled` is writable and part of the replacement, so omitting it resets it to its default.
 
 #### Enablement, sync runs and UEM deployment
 
 - `uem-connector-enablement enable <configId>` takes a body (`{"enabled": true}`); `disable` takes none. Both are idempotent.
-- `uem-sync trigger` returns `202 Accepted` immediately — the sync is asynchronous. Poll `uem-sync list <configId>` for progress (newest first). `uem-sync cancel` is best-effort; the run may finish before it takes effect.
+- `uem-sync trigger` returns `202 Accepted` immediately, since the sync is asynchronous. Poll `uem-sync list <configId>` for progress (newest first). `uem-sync cancel` is best-effort; the run may finish before it takes effect.
 - `uem-activation-profiles deploy-to-uem <code>` is the last step of automated UEM Connect onboarding: it pushes the Jamf Security configuration profiles to the UEM platform for one activation-profile code. Enums: `platform` (`SUPERVISED_MAC`, `SUPERVISED_IOS`, `UNSUPERVISED_IOS`, `BYOD_IOS`), `uem` (`JAMF`).
 - Only `uem-sync list` declares pagination parameters upstream; most Security Cloud lists ignore `page`/`page-size` and return everything.
 
@@ -631,14 +631,14 @@ The `create` scaffold:
 
 This resource behaves unlike anything else in the namespace, and every point below is invisible from the spec:
 
-- **The read model is a `code` and nothing else.** `get` returns `{"code": "…"}` — not the name, platforms, capabilities or state the create sent. `list` unwraps to a bare array of the same one-field objects. **A create's input cannot be read back.**
+- **The read model is a `code` and nothing else.** `get` returns `{"code": "…"}` and not the name, platforms, capabilities or state the create sent. `list` unwraps to a bare array of the same one-field objects. **A create's input cannot be read back.**
 - **`create` answers `{"code": "…"}`**, despite declaring an `{id, href}` body with a `Location` header. Take the code; there is no `id` to read.
 - **`pause` and `resume` have no observable effect on any GET**, and print nothing on success (both are `204`-no-body and idempotent).
-- **`delete-multiple` is a soft delete the read surface does not reflect.** After it answers `204`, `get <code>` still answers `200` and `list` still returns the code — indistinguishable from a live profile. Only a *write* reveals it: `pause` on a deleted code answers `409 STATE_CONFLICT` ("… is already deleted."), in a framework error envelope carrying no `traceId`. So you can neither confirm a delete nor filter deleted profiles out of a list, and every profile ever created is a permanent row.
-- **`capabilities.networkSecurity` and `capabilities.vulnerabilityManagement` must be both on or both off** — `400 [INVALID_FIELD] capabilities: networkSecurity and vulnerabilityManagement must both be enabled or both disabled`.
-- `platforms` accepts `iOS` and `MAC` only, and the 1–2 size limit is applied **after** de-duplication, so `["iOS","MAC","iOS"]` is accepted.
+- **`delete-multiple` is a soft delete the read surface does not reflect.** After it answers `204`, `get <code>` still answers `200` and `list` still returns the code, indistinguishable from a live profile. Only a *write* reveals it: `pause` on a deleted code answers `409 STATE_CONFLICT` ("… is already deleted."), in a framework error envelope carrying no `traceId`. You can neither confirm a delete nor filter deleted profiles out of a list, and every profile ever created is a permanent row.
+- **`capabilities.networkSecurity` and `capabilities.vulnerabilityManagement` must be both on or both off**: `400 [INVALID_FIELD] capabilities: networkSecurity and vulnerabilityManagement must both be enabled or both disabled`.
+- `platforms` accepts `iOS` and `MAC` only, and the server applies the 1–2 size limit **after** de-duplication, so `["iOS","MAC","iOS"]` is accepted.
 - **`groupId` is not validated.** A mistyped group answers `201` with the profile scoped to nothing. `capabilities.note`'s length limit is likewise unenforced.
-- `--origin` is required by `list` — cobra refuses the call client-side without it. An out-of-enum origin is reported differently on each half: `400 … Unknown origin value.` on `list`, but `400 … Origin not provided.` on `create`, which misreports the cause.
+- `list` requires `--origin`; cobra refuses the call client-side without it. The two halves report an out-of-enum origin differently: `400 … Unknown origin value.` on `list`, but `400 … Origin not provided.` on `create`, which misreports the cause.
 
 ## Command Summary
 
@@ -675,9 +675,9 @@ This resource behaves unlike anything else in the namespace, and every point bel
 
 ## Notes
 
-- **No name-to-ID resolution on the Radar half.** Every identifier (`guid`, `externalId`, `deviceIds`) is supplied directly — there are no `--name` lookups. The gateway half does have `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection; the exceptions are a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name, so the flag has nothing to match), and — where the flag is not emitted at all — the enrollment activation profiles, whose read model is a `code` and nothing else.
-- **Body writes take `--file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--file` body. There is no piped-stdin route on these commands — pass a path (`--file /dev/stdin` if you must stream). See [[CLI Patterns]].
-- **Privileges.** The gateway half carries per-operation permissions the catalog reports — `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
+- **No name-to-ID resolution on the Radar half.** You supply every identifier (`guid`, `externalId`, `deviceIds`) directly; there are no `--name` lookups. The gateway half does have `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection. The exceptions are a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name, so the flag has nothing to match), and the enrollment activation profiles, where the flag is not emitted at all because the read model is a `code` and nothing else.
+- **Body writes take `--file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--file` body. There is no piped-stdin route on these commands: pass a path (`--file /dev/stdin` if you must stream). See [[CLI Patterns]].
+- **Privileges.** The gateway half carries per-operation permissions the catalog reports: `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
 - **A 403 names the permission in Jamf Account's own words and exits 5**, not 1:
 
   ```json
@@ -690,9 +690,9 @@ This resource behaves unlike anything else in the namespace, and every point bel
   }
   ```
 
-  The picker is searched by *name*, which is why the hint prints the name and not just the slug. `security dns-zones list` gives the same shape with **Secure enterprise access > Zero-Trust Network Access (ZTNA): Read (`ztna:read`)** — DNS zones need the **ztna** grant, not a `dns:` one, which is not guessable from the command name.
-- **A `403 BAD_PERMISSIONS` on the gateway half is a grants answer, not a routing one.** It says the integration in hand lacks the permission — it does not say the endpoint or the scope level is wrong. `jamf-cli platform setup` reports whether the credential you configured reaches Security Cloud at all.
+  You search the picker by *name*, which is why the hint prints the name and not the slug alone. `security dns-zones list` gives the same shape with **Secure enterprise access > Zero-Trust Network Access (ZTNA): Read (`ztna:read`)**: DNS zones need the **ztna** grant rather than a `dns:` one, which is not guessable from the command name.
+- **A `403 BAD_PERMISSIONS` on the gateway half is a grants answer, not a routing one.** It says the integration in hand lacks the permission; it does not say the endpoint or the scope level is wrong. `jamf-cli platform setup` reports whether the credential you configured reaches Security Cloud at all.
 - **Output defaults to JSON.** Add `-o table`/`-o yaml`/`-o csv` as needed. See [[Output Formats]].
 - Exit codes, including **8** (refused by policy) and **5** (a platform 403), are in [[Error Handling & Exit Codes]].
 
-For copy-paste recipes, see [[Security Cloud Workflows]]. For the gateway itself — regions, scope levels, the GA base URL — see [[Platform API GA Migration]] and [[Jamf Platform Commands]].
+For copy-paste recipes, see [[Security Cloud Workflows]]. For the gateway itself (regions, scope levels, the GA base URL) see [[Platform API GA Migration]] and [[Jamf Platform Commands]].

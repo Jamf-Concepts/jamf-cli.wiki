@@ -19,11 +19,11 @@ jamf-cli pro computers list | jq '.[].name' # piped     -> json
 
 To force one format everywhere regardless of TTY, set `default-output` in your config (e.g. `default-output: table`) or pass `-o` explicitly. Classic API commands (`classic-*`) default to `xml` when no `-o` flag is set.
 
-Color is also gated on the terminal: ANSI color is automatically disabled whenever stdout is not a terminal, so it never leaks into a pipe or file.
+Color is also gated on the terminal: the CLI disables ANSI color whenever stdout is not a terminal, so it never leaks into a pipe or file.
 
 ## Table
 
-Best for interactive use. Provides smart column selection, status indicators, and relative timestamps.
+Best for interactive use: curated column selection, status indicators, and relative timestamps.
 
 ```
 $ jamf-cli pro computers list -o table
@@ -64,7 +64,7 @@ FIELD          VALUE
  city          London
 ```
 
-Arrays still render as tables even when they contain a single element — the detail view applies only to a single object response.
+Arrays still render as tables even when they contain a single element. The detail view applies only to a single object response.
 
 ### Smart columns
 
@@ -93,7 +93,7 @@ In `--wide` mode, all dates are shown as absolute timestamps.
 
 ### Status indicators
 
-Boolean and status-like fields are rendered with colored symbols:
+The table renders boolean and status-like fields with colored symbols:
 
 | Symbol | Color | Meaning | Example values |
 |--------|-------|---------|----------------|
@@ -108,7 +108,7 @@ Disable colors with `--no-color`, by setting the `NO_COLOR` environment variable
 
 ## JSON
 
-Pretty-printed with 2-space indentation. Ideal for scripting and piping to `jq`:
+Pretty-printed with 2-space indentation, for scripting and piping to `jq`:
 
 ```bash
 # Get all computer names
@@ -130,15 +130,15 @@ $ jamf-cli security ztna-gateways list -o json
 []
 ```
 
-This was not always true, and the failure was tenant-dependent. The Pro, Platform and Security Cloud generators all aggregate paginated results into a slice, and an uninitialised Go slice marshals to `null` — so `list --all` on Jamf Pro, every Platform list and every Security Cloud list answered `null` on an empty collection while the single-page path answered `[]` for the byte-identical wire response. Anything piping to `jq` then failed with *"Cannot iterate over null"* on exactly the tenants where the collection happened to be empty.
+This was not always true, and the failure was tenant-dependent. The Pro, Platform and Security Cloud generators all aggregate paginated results into a slice, and an uninitialised Go slice marshals to `null`, so `list --all` on Jamf Pro, every Platform list and every Security Cloud list answered `null` on an empty collection while the single-page path answered `[]` for the byte-identical wire response. Anything piping to `jq` then failed with *"Cannot iterate over null"* on the tenants where the collection was empty.
 
-`-o ndjson` is different by design — an empty list prints nothing at all, not an empty array and not a `null` line.
+`-o ndjson` is different by design: an empty list prints nothing at all, not an empty array and not a `null` line.
 
 ### Table columns come from the first row
 
-A table's (and CSV's, and plain's) column set is the keys of its **first row**. The formatter does not union keys across rows, so a field that only some rows carry is a column only when the first row happens to carry it — and `--wide` does not help, since it reads the first row too.
+A table's (and CSV's, and plain's) column set is the keys of its **first row**. The formatter does not union keys across rows, so a field that only some rows carry is a column only when the first row carries it. `--wide` does not help, since it reads the first row too.
 
-If you are parsing for a field that is optional on the resource, parse `-o json` rather than the table. A concrete instance: `jamf-cli config list` sorted alphabetically, so a single instance profile sorting first used to hide the scope of every platform profile below it. Its `table` / `csv` / `plain` forms now carry `environment-id` and `default` on every row — and, as the deliberate trade, **not** `tenant-id`, environment being the scope level to prefer and tenant the legacy one. `-o json` and `-o yaml` still carry `tenant-id`.
+If you are parsing for a field that is optional on the resource, parse `-o json` rather than the table. A concrete instance: `jamf-cli config list` sorted alphabetically, so a single instance profile sorting first used to hide the scope of every platform profile below it. Its `table` / `csv` / `plain` forms now carry `environment-id` and `default` on every row, and, as the deliberate trade, **not** `tenant-id`: environment is the scope level to prefer and tenant the legacy one. `-o json` and `-o yaml` still carry `tenant-id`.
 
 When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
 
@@ -181,7 +181,7 @@ done
 
 ## NDJSON (v1.22.0+)
 
-`-o ndjson` prints one compact, newline-terminated JSON object per line — no enclosing `[]`. Unlike `-o json`, a list is never buffered into a single array, so a consumer can process records as they arrive:
+`-o ndjson` prints one compact, newline-terminated JSON object per line, with no enclosing `[]`. Unlike `-o json`, a list is never buffered into a single array, so a consumer can process records as they arrive:
 
 ```bash
 # Stream computers one JSON object per line
@@ -191,11 +191,11 @@ jamf-cli pro computers list --all -o ndjson
 jamf-cli pro computers list --all -o ndjson | jq -c 'select(.isManaged == true)'
 ```
 
-A `get` (single object) prints exactly one line. An empty list prints nothing at all — not a `null` line. List commands unwrap the API's `{"results": [...]}` envelope automatically, so `-o ndjson` always emits records, never the wrapper.
+A `get` (single object) prints exactly one line. An empty list prints nothing at all, not a `null` line. List commands unwrap the API's `{"results": [...]}` envelope, so `-o ndjson` always emits records, never the wrapper.
 
 ## Output to File
 
-Use `--out-file` to write output directly to a file instead of stdout. Colors are automatically disabled.
+Use `--out-file` to write output directly to a file instead of stdout. The CLI disables colors.
 
 ```bash
 jamf-cli pro computers list -o csv --out-file inventory.csv
@@ -203,7 +203,7 @@ jamf-cli pro computers list -o csv --out-file inventory.csv
 
 ## Field Extraction
 
-Use `--field` to extract a single field from every object in the JSON response. Output is one value per line, ideal for piping.
+Use `--field` to extract a single field from every object in the JSON response. Output is one value per line, for piping.
 
 ```bash
 # Get just the IDs
@@ -225,13 +225,13 @@ jamf-cli pro buildings list --field id | wc -l
 
 ## Field Projection
 
-Two flags narrow output beyond `--field` — useful for AI agents, token-efficient pipelines, or extracting a few specific paths from a large response. Both are global flags available on all list and get commands.
+Two flags narrow output beyond `--field`, for AI agents, token-efficient pipelines, or extracting a few specific paths from a large response. Both are global flags available on all list and get commands.
 
 ### `--compact`
 
 Keeps only **high-signal scalar fields** and drops rare noise. As of v1.19.0 it is *semantic* rather than a blunt "drop all nested" filter:
 
-- In a list, it keeps an identity/allowlist of leaf fields (`id`, `name`, etc.) plus any scalar present in **≥ 80% of rows** — fields that appear on only a handful of objects are dropped as noise.
+- In a list, it keeps an identity/allowlist of leaf fields (`id`, `name`, etc.) plus any scalar present in **≥ 80% of rows**; fields that appear on only a handful of objects are dropped as noise.
 - For a single object, it keeps scalars except a verbose blocklist.
 
 ```bash
@@ -242,7 +242,7 @@ jamf-cli pro computers list --all --compact -o json
 jamf-cli pro computers get --serial C02X1234 --compact -o json
 ```
 
-Need a specific rare field that `--compact` drops? Use `--select` to name it explicitly. `--compact` is ignored when `--field` is also set — `--field` already reduces to a single value per object.
+To keep a rare field that `--compact` drops, name it with `--select`. `--compact` is ignored when `--field` is also set: `--field` already reduces to a single value per object.
 
 ### `--select`
 
@@ -263,7 +263,7 @@ Dot-path notation follows JSON key nesting (`general.name` → `{"general": {"na
 
 ## XML
 
-Classic API commands (`classic-*`) return pretty-printed XML by default — the native wire format for these endpoints. You can also request XML explicitly:
+Classic API commands (`classic-*`) return pretty-printed XML by default, the native wire format for these endpoints. You can also request XML explicitly:
 
 ```bash
 # Default for Classic API — pretty-printed XML
@@ -283,7 +283,7 @@ jamf-cli pro classic-policies list -o table
 
 ## Raw
 
-`-o raw` outputs exact bytes from the API — no pretty-printing, no conversion. Useful when you need the wire response verbatim:
+`-o raw` outputs exact bytes from the API: no pretty-printing, no conversion. Useful when you need the wire response verbatim:
 
 ```bash
 # Write exact API response to file
@@ -293,11 +293,11 @@ jamf-cli pro classic-policies get 100 -o raw > policy.xml
 jamf-cli pro classic-policies get 100 -o raw | xmllint --format -
 ```
 
-Unlike `-o xml`, raw output is not reformatted — the indentation and line breaks are whatever the server returned.
+Unlike `-o xml`, raw output is not reformatted: the indentation and line breaks are whatever the server returned.
 
 ## Spinner Animation
 
-During API requests, a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`) is displayed on stderr. The spinner:
+During API requests, the CLI displays a braille spinner animation (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`) on stderr. The spinner:
 
 - Only appears when stderr is a TTY
 - Is suppressed by `--quiet` or `--verbose`
@@ -312,7 +312,7 @@ When a list returns **50 or more** results, the CLI prints a one-line advisory h
 hint: 137 results returned. Narrow with --select=<fields>, --compact, or command-specific filter flags.
 ```
 
-The hint is informational only — it goes to stderr and never touches stdout, so it's safe alongside machine-parseable output. It fires for `json`, `csv`, and `yaml` output, and is skipped for `table` (which already shows a row count) and below the 50-result threshold.
+The hint is informational only: it goes to stderr and never touches stdout, so it's safe alongside machine-parseable output. It fires for `json`, `csv`, and `yaml` output, and is skipped for `table` (which already shows a row count) and below the 50-result threshold.
 
 Suppress it with the `--no-hints` flag or the `JAMF_CLI_NO_HINTS` environment variable:
 
@@ -327,7 +327,7 @@ export JAMF_CLI_NO_HINTS=1        # suppress for the whole session
 
 ## Verbose Mode
 
-Verbose is a **count flag** — repeat to add detail. Three levels (added in v1.14.0):
+Verbose is a **count flag**: repeat to add detail. Three levels (added in v1.14.0):
 
 | Flag | Shows |
 |------|-------|
@@ -352,6 +352,6 @@ A retried request carries the attempt number and how long the CLI waited, so a s
 --> GET https://eu.api.jamfcloud.com/sso/v1/connections (retry 2, waited 2.5s)
 ```
 
-Without the label, a bounded backoff ladder came out as N identical request/response pairs with no timing and read as the CLI hanging. A repeat is only labelled a retry when the *previous* attempt failed, so a command that legitimately re-issues one request — a poll, or a `--name` lookup followed by a list of the same collection — is not mislabelled. This applies to requests through the Platform gateway (Platform API commands and the gateway-served Jamf Security Cloud commands).
+Without the label, a bounded backoff ladder came out as N identical request/response pairs with no timing and read as the CLI hanging. A repeat is only labelled a retry when the *previous* attempt failed, so a command that re-issues one request (a poll, or a `--name` lookup followed by a list of the same collection) is not mislabelled. This applies to requests through the Platform gateway (Platform API commands and the gateway-served Jamf Security Cloud commands).
 
-> **Note:** Verbose output goes to **stderr** so it does not interfere with machine-parseable stdout. Bodies at `-vvv` are **redacted for credentials** — a field whose name contains `password`, `passphrase`, `secret`, `client_secret`, `api-key`, `private-key`, `encryption-key`, `recovery-key`, `signing-key` or `service-token` has its value replaced with `[REDACTED]`, across all three encodings the CLI logs (JSON, form-encoded, and Classic XML), on requests and responses alike, so the OAuth token exchange and a Classic read of a distribution point or SMTP server are both safe to log. Redaction is field-name based, though, so still use `-vvv` sparingly: a body can carry sensitive data in fields that are not named like a credential.
+> **Note:** Verbose output goes to **stderr** so it does not interfere with machine-parseable stdout. Bodies at `-vvv` are **redacted for credentials**: a field whose name contains `password`, `passphrase`, `secret`, `client_secret`, `api-key`, `private-key`, `encryption-key`, `recovery-key`, `signing-key` or `service-token` has its value replaced with `[REDACTED]`, across all three encodings the CLI logs (JSON, form-encoded, and Classic XML), on requests and responses alike, so the OAuth token exchange and a Classic read of a distribution point or SMTP server are both safe to log. Redaction is field-name based, though, so still use `-vvv` sparingly: a body can carry sensitive data in fields that are not named like a credential.

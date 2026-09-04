@@ -12,11 +12,11 @@ jamf-cli pro computers list --no-input -o json
 
 > **Important:** When `--no-input` is set, destructive operations (delete, erase, lock, wipe, etc.) will fail with an error unless `--yes` is also passed. This prevents accidental data loss in automated environments.
 
-> **Since v1.26.0:** the daily "new jamf-cli release" advisory (see [[Configuration & Profiles#Release Update Notice (v1.26.0+)]]) never fires in a pipeline — it is vetoed by any of `CI`, `CONTINUOUS_INTEGRATION`, `BUILD_NUMBER`, `RUN_ID`, `GITHUB_ACTIONS`, `GITLAB_CI`, or `TF_BUILD`, and again by stdout or stderr not being a terminal. No flag is needed. If you run jamf-cli from an interactive shell inside a container that sets none of those markers and want it off anyway, pass `--no-update-check` or export `JAMF_CLI_NO_UPDATE_CHECK=1`.
+> **Since v1.26.0:** the daily "new jamf-cli release" advisory (see [[Configuration & Profiles#Release Update Notice (v1.26.0+)]]) never fires in a pipeline: any of `CI`, `CONTINUOUS_INTEGRATION`, `BUILD_NUMBER`, `RUN_ID`, `GITHUB_ACTIONS`, `GITLAB_CI`, or `TF_BUILD` vetoes it, and so does stdout or stderr not being a terminal. No flag is needed. If you run jamf-cli from an interactive shell inside a container that sets none of those markers and want it off anyway, pass `--no-update-check` or export `JAMF_CLI_NO_UPDATE_CHECK=1`.
 
 ### Destructive Operations in CI
 
-Destructive commands — `delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown` — require explicit confirmation. In CI/CD, pass both `--no-input` and `--yes` to run them unattended:
+Destructive commands (`delete`, `delete-multiple`, `erase`, `lock`, `wipe`, `remove`, `restart`, `shutdown`) require explicit confirmation. In CI/CD, pass both `--no-input` and `--yes` to run them unattended:
 
 ```bash
 # Will fail: --no-input blocks the confirmation prompt
@@ -28,11 +28,11 @@ jamf-cli pro scripts delete 42 --no-input --yes
 
 ## Authentication in CI
 
-### Environment variables (Jamf Platform Gateway — recommended)
+### Environment variables (Jamf Platform Gateway, recommended)
 
-The platform gateway enables both Pro API and Platform API commands. The base URL is `https://{region}.api.jamfcloud.com` — there is **no `/api` segment**, and a profile or `JAMF_URL` still naming the retired pre-GA host `{region}.apigw.jamf.com` is refused by name before any request is sent. See [[Platform API GA Migration]].
+The platform gateway enables both Pro API and Platform API commands. The base URL is `https://{region}.api.jamfcloud.com` with **no `/api` segment**, and a profile or `JAMF_URL` still naming the retired pre-GA host `{region}.apigw.jamf.com` is refused by name before any request is sent. See [[Platform API GA Migration]].
 
-An API integration is created at **one** of three scope levels in Jamf Account, and its credential only works with that level, so pick the variable that matches the integration:
+You create an API integration at **one** of three scope levels in Jamf Account, and its credential only works with that level, so pick the variable that matches the integration:
 
 ```bash
 export JAMF_URL="https://eu.api.jamfcloud.com"
@@ -55,11 +55,11 @@ jamf-cli pro blueprints list --no-input -o json
 jamf-cli pro ddm-reports device declarations <device-id> --filter 'active=in=(true,false)' --no-input -o json   # --filter is required
 ```
 
-Setting `JAMF_ENVIRONMENT_ID` and `JAMF_TENANT_ID` together is **refused** — the levels are mutually exclusive on the wire, and precedence would only hide the mistake behind a 403 from whichever half the credential does not match. Either one supplied in the environment *replaces* a profile's scope rather than joining it, the same as every other `JAMF_*` override. The equivalent flags are `--environment-id` and `--tenant-id`.
+Setting `JAMF_ENVIRONMENT_ID` and `JAMF_TENANT_ID` together is **refused**: the levels are mutually exclusive on the wire, and precedence would only hide the mistake behind a 403 from whichever half the credential does not match. Either one supplied in the environment *replaces* a profile's scope rather than joining it, the same as every other `JAMF_*` override. The equivalent flags are `--environment-id` and `--tenant-id`.
 
-> **Refusals key on the resolved auth method, not on a profile.** A CI job supplying `JAMF_URL` + `JAMF_CLIENT_ID` + `JAMF_CLIENT_SECRET` (plus a scope ID, or the gateway host alone) gets exactly the same pre-flight refusals a named profile would — in both directions, and *before* the token exchange, so on invalid credentials too. See [Refused commands on a gateway profile](#refused-commands-on-a-gateway-profile-exit-8) below.
+> **Refusals key on the resolved auth method, not on a profile.** A CI job supplying `JAMF_URL` + `JAMF_CLIENT_ID` + `JAMF_CLIENT_SECRET` (plus a scope ID, or the gateway host alone) gets exactly the same pre-flight refusals a named profile would, in both directions, and *before* the token exchange, so on invalid credentials too. See [Refused commands on a gateway profile](#refused-commands-on-a-gateway-profile-exit-8) below.
 
-### Environment variables (Jamf Pro — direct instance)
+### Environment variables (Jamf Pro, direct instance)
 
 For on-premises instances or when platform gateway credentials are not available:
 
@@ -121,7 +121,7 @@ profiles:
 
 ### Installation
 
-**`setup-jamf-cli` action (recommended)** — one-line install, handles platform detection, checksum verification, and PATH setup automatically:
+**`setup-jamf-cli` action (recommended)** installs in one line and handles platform detection, checksum verification, and PATH setup:
 
 ```yaml
 - uses: Jamf-Concepts/setup-jamf-cli@v1
@@ -144,7 +144,7 @@ Available outputs:
 
 Supports `ubuntu-latest` and `macos-latest`. Windows runners are not supported.
 
-**From source** — requires Go, useful when you need a specific unreleased commit:
+**From source** requires Go, and is useful when you need a specific unreleased commit:
 
 ```yaml
       - uses: actions/setup-go@v5
@@ -190,7 +190,7 @@ jobs:
             mobile-devices.csv
 ```
 
-> **Note:** When `extra-args: '--quiet --no-input'` is set, those flags are prepended to every `jamf-cli` call in subsequent steps via `JAMF_CLI_ARGS` — you don't need to repeat them on each command.
+> **Note:** When `extra-args: '--quiet --no-input'` is set, those flags are prepended to every `jamf-cli` call in subsequent steps via `JAMF_CLI_ARGS`, so you don't need to repeat them on each command.
 
 ### Platform API example (blueprints + compliance)
 
@@ -247,7 +247,7 @@ jobs:
 
 ### Jamf Pro config-as-code with apply
 
-Sync Jamf Pro resources from a Git repository. The `apply` command is idempotent — it creates resources that don't exist and replaces ones that do, making it safe to run on every merge.
+Sync Jamf Pro resources from a Git repository. The `apply` command is idempotent: it creates resources that don't exist and replaces ones that do, so it is safe to run on every merge.
 
 ```yaml
 name: Sync Jamf Pro Config
@@ -353,13 +353,13 @@ jobs:
           path: backup/
 ```
 
-`protect backup` exits non-zero when any resource failed to export, so the job above fails on a partial capture; add `--allow-partial-failure` to tolerate one. It also **prunes** documents an earlier run left that no longer match the tenant (a backup directory is otherwise the union of every run that ever wrote to it, and `protect restore` applies whatever it finds) — `--no-prune` keeps them. Both take `--resources` and `--exclude`.
+`protect backup` exits non-zero when any resource failed to export, so the job above fails on a partial capture; add `--allow-partial-failure` to tolerate one. It also **prunes** documents an earlier run left that no longer match the tenant (a backup directory is otherwise the union of every run that ever wrote to it, and `protect restore` applies whatever it finds). `--no-prune` keeps them. Both take `--resources` and `--exclude`.
 
 ### A backup tree can contain secrets
 
 Two Protect resources capture third-party credentials verbatim: `action-configs` (an HTTP report client's request headers carry its bearer token or API key) and `data-forwarding` (its CloudFormation blob embeds a tenant-specific IAM ExternalId). Those documents are written `0600` rather than `0644`, and the command reports which ones they are so you know what is in the tree before committing it.
 
-> **Git records no non-exec permissions.** A clone of a backup repository hands every file back `0644`, so the mode does not survive the round trip. If a pipeline commits a Protect backup to a repository, either exclude those two resources (`--exclude action-configs,data-forwarding`) or treat the repository itself as a secret store — private, with access controlled the way you would control the credentials it contains.
+> **Git records no non-exec permissions.** A clone of a backup repository hands every file back `0644`, so the mode does not survive the round trip. If a pipeline commits a Protect backup to a repository, either exclude those two resources (`--exclude action-configs,data-forwarding`) or treat the repository itself as a secret store: private, with access controlled the way you would control the credentials it contains.
 
 ### Pin to a specific version
 
@@ -467,7 +467,7 @@ export JAMF_CLI_ARGS='--profile "My CI Profile"'
 export JAMF_CLI_ARGS='--no-input --no-color -o json'
 ```
 
-`JAMF_CLI_ARGS` is parsed with full shell-quoting support, so values containing spaces are handled correctly. The flags are prepended before any command-line arguments, so per-invocation flags always take precedence.
+`JAMF_CLI_ARGS` is parsed with full shell-quoting support, so a value containing spaces works. The CLI prepends the flags before any command-line arguments, so per-invocation flags always take precedence.
 
 ## Reliable Machine Output
 
@@ -501,7 +501,7 @@ jamf-cli pro computers list -q -o json
 
 On a platform gateway credential, a Jamf Pro or Classic command whose endpoint is outside the gateway's published API is **refused before the request is sent**, with exit code **8** (`unsupported`). The reverse is refused the same way: a Platform-only command on an instance profile.
 
-Exit 8 exists precisely so a pipeline can tell this apart from a bad invocation. Exit 2 already covers every flag error, unknown subcommand, missing URL, missing credential, the retired-host refusal and the scope conflict, so a wrapper had no way to distinguish "refused by policy on this credential" from "you typed it wrong":
+Exit 8 exists so a pipeline can tell this apart from a bad invocation. Exit 2 already covers every flag error, unknown subcommand, missing URL, missing credential, the retired-host refusal and the scope conflict, so a wrapper had no way to distinguish "refused by policy on this credential" from "you typed it wrong":
 
 ```bash
 jamf-cli pro mobile-devices lock --serial F4GH5678 --yes --no-input -o json
@@ -521,11 +521,11 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 
 The refusals are not all obscure endpoints: `POST /v2/mdm/commands` is unpublished, so every MDM device action under `pro mobile-devices` and `pro computers-inventory` is refused on a gateway profile. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
 
-`JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request anyway — a stopgap for one job, not a mode to settle into. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it unconditionally can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` rather than unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning**, deliberately: a pipeline running against a transitional route should say so on every run. Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
+`JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request anyway. Treat it as a stopgap for one job rather than a mode to settle into. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it unconditionally can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` rather than unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning**, deliberately: a pipeline running against a transitional route should say so on every run. Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
 
 ### The `-o` shorthand is gone on the backup commands
 
-`pro backup` and `protect backup` take `--output` as a **destination directory**. Cobra drops an inherited persistent flag whose name is already taken locally, and the shorthand goes with it — so on those two commands `-o` does not exist:
+`pro backup` and `protect backup` take `--output` as a **destination directory**. Cobra drops an inherited persistent flag whose name is already taken locally, and the shorthand goes with it, so on those two commands `-o` does not exist:
 
 ```bash
 $ jamf-cli pro backup -o json --output ./backup
@@ -538,7 +538,7 @@ This bites hardest through `JAMF_CLI_ARGS`, which is prepended to *every* invoca
 
 Since v1.19.0, batch commands return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure: `pro bulk *`, generated `bulk-delete`, `pro backup`, `protect backup`, and `protect restore`.
 
-The three backup/restore commands **exit non-zero by default and that is the point** — a backup that exits 0 with a resource missing is indistinguishable from a good one to the job that scheduled it. `--allow-partial-failure` (a global flag, not a per-command one) downgrades it to a warning and exit 0, so one job can observe both halves of a restore round trip identically. In CI you can either treat 7 as a hard failure or tolerate it:
+The three backup/restore commands **exit non-zero by default, by design**: a backup that exits 0 with a resource missing is indistinguishable from a good one to the job that scheduled it. `--allow-partial-failure` (a global flag, not a per-command one) downgrades it to a warning and exit 0, so one job can observe both halves of a restore round trip identically. In CI you can either treat 7 as a hard failure or tolerate it:
 
 ```bash
 # Fail the job on any partial failure (default — exit 7 is non-zero)
@@ -557,7 +557,7 @@ case $? in
 esac
 ```
 
-The JSON envelope on a partial failure carries `succeeded` / `failed` counts alongside the standard error fields — see [[Error Handling & Exit Codes]].
+The JSON envelope on a partial failure carries `succeeded` / `failed` counts alongside the standard error fields; see [[Error Handling & Exit Codes]].
 
 ## Script Templates
 
