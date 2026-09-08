@@ -182,7 +182,7 @@ jamf-cli pro classic-network-segments update --name "Amsterdam Office" --set nam
 
 ### `--set` builds the whole body
 
-Classic `--set` is **not** the Platform/Security Cloud `--set`, which overlays onto a `--file` body. Classic `--set` builds the entire body, so it is **mutually exclusive with `--from-file`**:
+Classic `--set` is **not** the Platform/Security Cloud `--set`, which overlays onto a `--from-file` body. Classic `--set` builds the entire body, so it is **mutually exclusive with `--from-file`**:
 
 ```
 --set and --from-file are mutually exclusive; --set builds the whole body, so pass the file

@@ -91,7 +91,7 @@ jamf-cli security risk override --scaffold > override.json
 #    (deviceIds has no element schema upstream, so the scaffold renders it as [])
 
 # 3. Apply the override
-jamf-cli security risk override --file override.json
+jamf-cli security risk override --from-file override.json
 ```
 
 ## Purging Devices (Device Lifecycle)
@@ -107,10 +107,10 @@ jamf-cli security device-lifecycle purge --scaffold > purge.json
 # 2. Edit purge.json — fill externalIds and/or guids
 
 # 3. Preview (method, resolved path and body to stderr; nothing is sent)
-jamf-cli security dl purge --file purge.json --dry-run
+jamf-cli security dl purge --from-file purge.json --dry-run
 
 # 4. Execute
-jamf-cli security dl purge --file purge.json --yes
+jamf-cli security dl purge --from-file purge.json --yes
 ```
 
 `jamf-cli` fills the customer ID in from the Device Lifecycle credentials at request time. A body that scopes nothing is refused before the preview, since there is nothing worth previewing about a request that cannot be built.
@@ -128,7 +128,7 @@ jamf-cli security stream get
 # 2. Scaffold, edit (aud, delivery, events_requested, format...), and apply
 jamf-cli security stream update --scaffold > stream.json
 # ... edit stream.json ...
-jamf-cli security stream update --file stream.json
+jamf-cli security stream update --from-file stream.json
 
 # 3. Check the stream status
 jamf-cli security status get
@@ -179,8 +179,8 @@ jamf-cli security dns-zones create --scaffold > zone.json
 
 ```bash
 # 3. Preview, then create
-jamf-cli security dns-zones create --file zone.json --dry-run
-jamf-cli security dns-zones create --file zone.json
+jamf-cli security dns-zones create --from-file zone.json --dry-run
+jamf-cli security dns-zones create --from-file zone.json
 
 # 4. Read it back — by ID, or by the name you gave it
 jamf-cli security dns-zones get --name corp-internal
@@ -209,7 +209,7 @@ jamf-cli security dns-search-domains update --set suffix=corp.example.com
 # wants the bare array, so unwrap .results on the way through.
 jamf-cli security dns-custom-hostname-mappings get | jq '.results' > mappings.json
 # ... edit mappings.json — it replaces the entire set, max 500 entries ...
-jamf-cli security dns-custom-hostname-mappings update --file mappings.json
+jamf-cli security dns-custom-hostname-mappings update --from-file mappings.json
 ```
 
 ## Publishing a ZTNA App
@@ -242,10 +242,10 @@ A minimal custom app, routed through a gateway:
 
 ```bash
 # 4. Create — this returns {id, href}, NOT the created app
-jamf-cli security ztna-apps create --file app.json
+jamf-cli security ztna-apps create --from-file app.json
 
 # 5. So read it back for the fields
-APP_ID=$(jamf-cli security ztna-apps create --file app.json --field id)
+APP_ID=$(jamf-cli security ztna-apps create --from-file app.json --field id)
 jamf-cli security ztna-apps get "$APP_ID"
 
 # 6. Tighten it later — patch is all-optional
@@ -270,7 +270,7 @@ jamf-cli security ztna-shared-gateways list -o table
 # Dedicated gateways
 jamf-cli security ztna-gateways list -o table
 jamf-cli security ztna-gateways create --scaffold > gw.json
-jamf-cli security ztna-gateways create --file gw.json
+jamf-cli security ztna-gateways create --from-file gw.json
 
 # A partial IPSec change — deep-merged server-side, so send only what changes.
 # Note: patch prints NOTHING on success (204, no body).
@@ -278,7 +278,7 @@ jamf-cli security ztna-gateways patch <gatewayId> --set ipsec.esp.lifetimeInSec=
 jamf-cli security ztna-gateways get <gatewayId>
 
 # Group dedicated gateways for failover / nearest routing
-jamf-cli security ztna-grouped-gateways create --file group.json
+jamf-cli security ztna-grouped-gateways create --from-file group.json
 ```
 
 - **`ipsec.left.subnets` accepts one element; `right.subnets` accepts several.** Two left subnets earn `400 [INVALID_FIELD] field=ipsec "IPSec configuration is not valid."`, which names neither the field nor the cardinality. Left subnets must be **private**.
@@ -322,7 +322,7 @@ Edit it down to one credential shape. The scaffold's `deviceSyncAuth` carries th
 ```bash
 # 3. Create. Keep the secret in the file — never in --set, which puts it in
 #    shell history and ps output.
-jamf-cli security uem-connectors create --file connector.json
+jamf-cli security uem-connectors create --from-file connector.json
 
 # The connector read model carries no name, so --name cannot resolve one.
 # A tenant holds at most one connector, so the id off the list is the id.
@@ -339,7 +339,7 @@ jamf-cli security uem-sync-settings get "$CONFIG_ID"
 jamf-cli security uem-sync-settings update --scaffold > settings.json
 # ... edit settings.json: the ten fields update accepts, at their current
 #     values, plus whatever you are changing ...
-jamf-cli security uem-sync-settings update "$CONFIG_ID" --file settings.json
+jamf-cli security uem-sync-settings update "$CONFIG_ID" --from-file settings.json
 
 # 6. Kick off a sync (202 Accepted — it runs asynchronously) and watch it
 jamf-cli security uem-sync trigger "$CONFIG_ID"
@@ -391,7 +391,7 @@ jamf-cli security eap create --scaffold > profile.json
 
 ```bash
 # 4. Create — the response is {"code": "…"} and the code is the only handle
-CODE=$(jamf-cli security eap create --file profile.json --field code)
+CODE=$(jamf-cli security eap create --from-file profile.json --field code)
 
 # 5. Deploy the Jamf Security configuration profiles to the UEM for that code
 #    (the last step of automated UEM Connect onboarding)
@@ -453,7 +453,7 @@ jamf-cli multi --filter 'jsc-*' -- security dns-zones list -o table
 ## Scripting Tips
 
 - Output defaults to JSON, so pipe to `jq` or use `--field` to extract one value. An empty list prints `[]`, never `null`, so a `jq` pipeline no longer breaks on a tenant with nothing configured. See [[Output Formats]].
-- **Writes take `--file` (JSON *or* YAML) and/or `--set key=value`, not piped stdin.** `--set` overlays onto a `--file` body, decodes JSON literals (`--set codes='["a","b"]'`), and errors rather than clobbering when a path segment already holds a non-object.
+- **Writes take `--from-file` (JSON *or* YAML), piped stdin, and/or `--set key=value`.** Leave `--from-file` off and the body is read from stdin. `--set` overlays onto whichever of the two supplied the body, decodes JSON literals (`--set codes='["a","b"]'`), and errors rather than clobbering when a path segment already holds a non-object.
 - `-n, --dry-run` prints the method, resolved path and body to **stderr** and sends nothing. The preview comes before the confirmation prompt, so `-n` works on destructive commands without `--yes`. Never pair `-n --yes` in a script: the day `-n` falls off the command line the confirmation is already suppressed.
 - Destructive commands (`device-lifecycle purge`, `stream delete`, every gateway `delete`, `eap delete-multiple`) refuse to run under `--no-input` without `--yes`. See [[CLI Patterns#Destructive Operations]].
 - Each Radar API is independent: a recipe that only touches Risk works even if SSE credentials were never configured. A command for an unconfigured Radar API names that API and exits 1 (`list: Risk API credentials are not configured; run 'jamf-cli security setup'`), so a profile carrying only the gateway credential runs the whole gateway half and tells you exactly which pair is missing when you reach for a Radar command. A gateway-served command with no platform credentials fails with `this command requires platform gateway auth` and the `config add-profile` line to fix it.

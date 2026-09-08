@@ -88,7 +88,10 @@ jamf-cli platform ai-policies create --scaffold
 
 ```bash
 # Create (writes a draft — nothing is published yet)
-jamf-cli platform ai-policies create --file policy.json
+jamf-cli platform ai-policies create --from-file policy.json
+
+# Or idempotently, keyed on the policy name in the body
+jamf-cli platform ai-policies apply --from-file policy.json --yes
 
 # Publish the draft as an immutable version
 jamf-cli platform ai-policies publish <policyId>
@@ -118,12 +121,12 @@ jamf-cli platform ai-policies publish <policyId>
 
 > **`patch` replaces `settings` wholesale; it does not merge.** Despite being a PATCH sent as `application/merge-patch+json`, the server treats `settings` as a full replacement. Seed `{permissions: …, env: …}`, patch with `{permissions: …}` alone, and `env` is gone. `name` and `description` *are* leave-unchanged-if-omitted, so the two halves of one request body behave differently. Both `schemaVersion` and `settings` are required, so there is no partial-edit body to build in the first place.
 >
-> **Consequence: `--set settings.x=y` silently discards every other setting.** Read the policy, edit the whole `settings` object, send it back with `--file`:
+> **Consequence: `--set settings.x=y` silently discards every other setting**, and the same applies to `apply`, whose update is this PATCH. `apply --help` names `settings` as replaced-wholesale rather than claiming the merge semantics the content type implies. Read the policy, edit the whole `settings` object, send it back with `--from-file`:
 >
 > ```bash
 > jamf-cli platform ai-policies get <policyId> -o json > policy.json
 > # edit the whole settings object in policy.json
-> jamf-cli platform ai-policies patch <policyId> --file policy.json
+> jamf-cli platform ai-policies patch <policyId> --from-file policy.json
 > ```
 
 ### `list` paginates and sorts
@@ -209,13 +212,13 @@ For organizations registered as Jamf distributors: read the integration configur
 
 ```bash
 jamf-cli platform distributor-configuration get
-jamf-cli platform distributor-configuration patch --file config.json
+jamf-cli platform distributor-configuration patch --from-file config.json
 
 jamf-cli platform distributor-quotes get Q-0012345
 
 # Validate before submitting — same rules, no side effect
-jamf-cli platform distributor-purchase-orders validate --file po.json
-jamf-cli platform distributor-purchase-orders create --file po.json
+jamf-cli platform distributor-purchase-orders validate --from-file po.json
+jamf-cli platform distributor-purchase-orders create --from-file po.json
 jamf-cli platform distributor-purchase-orders get PO-88231
 
 # Templates for the three write bodies
@@ -252,8 +255,8 @@ jamf-cli platform sso-connections list
 jamf-cli platform sso-connections get --name "Example Corp Entra"
 
 jamf-cli platform sso-connections create --scaffold
-jamf-cli platform sso-connections create --file connection.json
-jamf-cli platform sso-connections update <connectionId> --file connection.json
+jamf-cli platform sso-connections create --from-file connection.json
+jamf-cli platform sso-connections update <connectionId> --from-file connection.json
 jamf-cli platform sso-connections delete <connectionId> --yes
 ```
 
@@ -425,4 +428,4 @@ A permission failure on any `platform` command exits **5** rather than 1. See [[
 - [[Setup Guide]]: `platform setup` and first-run configuration
 - [[Configuration & Profiles]]: profiles, scope IDs and secret references
 - [[Error Handling & Exit Codes]]: exit 5 for a 403, exit 8 for a policy refusal
-- [[CLI Patterns]]: `--file`, `--set`, `--scaffold`, `--dry-run`, output formats
+- [[CLI Patterns]]: `--from-file`, `--set`, `--scaffold`, `--dry-run`, output formats

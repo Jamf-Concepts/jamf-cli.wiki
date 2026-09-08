@@ -8,7 +8,7 @@ jamf-cli/
 ├── internal/
 │   ├── auth/                 # Auth providers (OAuth2, Platform OAuth2, Token), Expirer/Refresher,
 │   │                         #   and Scope (organization / platform environment / tenant)
-│   ├── bodyinput/            # Shared JSON-or-YAML request-body decoding (Platform + Security Cloud --file)
+│   ├── bodyinput/            # Shared JSON-or-YAML request-body decoding (Platform + Security Cloud --from-file)
 │   ├── blueprintcomponents/  # DDM component scaffolds
 │   ├── client/               # HTTP client with retry, gateway path rewriting, 403 hints — Jamf Pro only
 │   ├── commands/             # Hand-written commands (config, setup, completion)

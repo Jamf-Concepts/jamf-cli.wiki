@@ -135,32 +135,61 @@ Set both halves of a pair or neither: an ID via env with the secret coming from 
 
 ## Request bodies on write commands
 
-Every `security` write command that takes a body, on both halves, accepts the same three inputs, and `--scaffold` prints the template:
+Every `security` write command that takes a body, on both halves, accepts the same inputs, and `--scaffold` prints the template:
 
 ```bash
 jamf-cli security dns-zones create --scaffold > zone.json
 # ... edit zone.json ...
-jamf-cli security dns-zones create --file zone.json
+jamf-cli security dns-zones create --from-file zone.json
 
-# Overlay individual fields onto the file body, or build a small body outright
-jamf-cli security dns-zones create --file zone.json --set name=corp-internal
+# Or skip the file entirely — the body can arrive on stdin
+jamf-cli security dns-zones create --scaffold | vipe | jamf-cli security dns-zones create
+
+# Overlay individual fields onto the body, or build a small body outright
+jamf-cli security dns-zones create --from-file zone.json --set name=corp-internal
 ```
 
 | Flag | Behaviour |
 |------|-----------|
-| `--file <path>` | Request body from a **JSON or YAML** file |
-| `--set key=value` | Repeatable, supports `nested.keys`; **overlays onto** a `--file` body |
+| `--from-file <path>` | Request body from a **JSON or YAML** file. Omit it and the body is read from **stdin** |
+| `--set key=value` | Repeatable, supports `nested.keys`; **overlays onto** the body |
 | `--scaffold` | Print an example body and exit (no auth needed) |
 
 Points worth knowing:
 
-- The flag is `--file`, **not** `--from-file`. Jamf Pro's generated modern and Classic commands use `--from-file`; every Platform and Security Cloud command uses `--file`.
-- `--set` here **overlays** onto a `--file` body. Classic's `--set` differs: it builds the whole body and refuses to be combined with a file.
-- `--set` builds an *object*, so it cannot express a request body that is a **top-level JSON array**. `dns-custom-hostname-mappings update` is one; use `--file` for it.
+- The flag is `--from-file`, the same name Jamf Pro's modern and Classic commands use, and the same one Protect and School use. It was `--file` on Platform and Security Cloud alone until those were unified. **That spelling is gone rather than deprecated** — `--file` now answers `unknown flag`, so a script passing it fails loudly instead of two spellings surviving in parallel. (`--file` does still mean an *upload* payload on the commands that send one, such as `pro packages upload`. That is a different thing: there is no pipe equivalent, because the transport needs a filename and a length.)
+- **Stdin works** when `--from-file` is absent. An empty pipe is not a body: a CI runner hands every process a stdin that is not a terminal and carries nothing, so that reads as "no body given". A named `--from-file` that is empty *is* an error — naming a file and not naming one are different instructions.
+- `--set` here **overlays** onto a `--from-file` or piped body. Classic's `--set` differs: it builds the whole body and refuses to be combined with a file.
+- `--set` builds an *object*, so it cannot express a request body that is a **top-level JSON array**. `dns-custom-hostname-mappings update` is one; use `--from-file` for it.
 - **Enum-constrained fields list their values in `--help`**, under `Allowed values:`, one line per dotted field path. A `[]` suffix on the path means the constraint is on each array *element*: `ipsec.esp.encryption[]: 3des, aes128, aes256` means every element of that array must be one of the three. A scaffold cannot show this; it renders an enum as `""`.
 - A scaffold shows **one specimen element** inside an array of objects, and prefers a spec example over a placeholder. It is a template to edit, never something to pipe through unread.
 - `-n, --dry-run` is honoured on these writes: the method, resolved path and body go to **stderr** and nothing is sent. The preview comes **before** the confirmation prompt, so `-n` works on destructive commands without `--yes`.
 - An empty list prints `[]`, never `null`, so it is safe to pipe into `jq`.
+
+## `apply`: create-or-update by name
+
+Five gateway resources take `apply`, the same idempotent verb the `pro` namespace has: `dns-zones`, `ztna-apps`, `ztna-gateways`, `ztna-grouped-gateways` and `device-groups`.
+
+`apply` reads a body, takes the `name` out of it, and looks that name up in the collection. Absent, it creates. Present, it updates — after a confirmation, since you asked for "apply" and may not have known the name was taken. `--yes` skips the prompt, which is what a pipeline wants.
+
+```bash
+# Idempotent: run it twice, get one gateway
+jamf-cli security ztna-gateways apply --from-file gateway.yaml --yes
+
+# Scaffold, edit, apply — no temp file
+jamf-cli security ztna-gateways apply --scaffold | vipe | jamf-cli security ztna-gateways apply --yes
+
+# Which branch would run? The lookup is a read, so -n answers honestly
+jamf-cli security dns-zones apply --from-file zone.yaml --dry-run
+```
+
+Three things to know:
+
+- **The name comes from the body, never a flag.** `apply`'s contract is that the input is the desired state and carries its own identity, so there is no `--name` to disagree with it. A body with no `name`, or a `name` that is not a non-empty string, is refused before anything is sent.
+- **Most of these update with PATCH, so fields you omit keep their current values.** `pro` and `classic` `apply` replace, because those resources publish a PUT. Each command's `--help` says which it has. If you mean "make it exactly this", send a complete body — `--scaffold` prints one.
+- **A failed lookup is not a create.** Only a genuine "not found" takes the create branch; an auth error or a 5xx during the lookup aborts, because treating a failed read as absence is how you get a duplicate.
+
+The Radar half has no `apply` and should not: `/sse/v1/stream` and `/sse/v1/status` are singletons whose `update` is already an idempotent create-or-replace, `/risk/v1/override`, `/sse/v1/verification` and the device-lifecycle purge are actions, and `/risk/v2/devices` is read-only. There is no named collection to resolve against. A generator test (`TestNoSecurityResourceQualifiesForApply`) fails if a spec refresh ever adds one.
 
 ## Radar API commands
 
@@ -181,7 +210,7 @@ jamf-cli security risk list --external-id <external-id>
 # Override the calculated risk — scaffold, edit, then apply (deviceIds is a list)
 jamf-cli security risk override --scaffold > override.json
 # ... edit override.json ...
-jamf-cli security risk override --file override.json
+jamf-cli security risk override --from-file override.json
 
 # Set the scalar fields inline (combine with a body file for deviceIds)
 jamf-cli security risk override --set risk=<risk-level> --set source="manual review"
@@ -217,10 +246,10 @@ jamf-cli security device-lifecycle purge --scaffold > purge.json
 
 # Preview first — the dry-run preview is printed before any confirmation prompt,
 # so this works without --yes
-jamf-cli security dl purge --file purge.json --dry-run
+jamf-cli security dl purge --from-file purge.json --dry-run
 
 # Execute
-jamf-cli security dl purge --file purge.json --yes
+jamf-cli security dl purge --from-file purge.json --yes
 ```
 
 #### `device-lifecycle purge` body
@@ -245,7 +274,7 @@ Configure and monitor the Jamf Security Cloud Shared Signals & Events transmitte
 jamf-cli security stream get
 
 # Create or replace the event stream configuration
-jamf-cli security stream update --file stream.json
+jamf-cli security stream update --from-file stream.json
 
 # Set individual scalar fields
 jamf-cli security stream update --set format=<format> --set aud="https://receiver.example.com"
@@ -332,7 +361,7 @@ jamf-cli security dns-zones get <id>
 jamf-cli security dns-zones get --name corp-internal
 
 jamf-cli security dns-zones create --scaffold > zone.json
-jamf-cli security dns-zones create --file zone.json
+jamf-cli security dns-zones create --from-file zone.json
 
 # Partial update — JSON Merge Patch (RFC 7396). Omitted fields are left alone;
 # null clears an optional field.
@@ -383,7 +412,7 @@ jamf-cli security dns-custom-hostname-mappings get
 # get returns the collection envelope; update wants the bare array
 jamf-cli security dns-custom-hostname-mappings get | jq '.results' > mappings.json
 # ... edit mappings.json ...
-jamf-cli security dns-custom-hostname-mappings update --file mappings.json
+jamf-cli security dns-custom-hostname-mappings update --from-file mappings.json
 
 jamf-cli security dns-custom-hostname-mappings delete --yes
 ```
@@ -402,7 +431,7 @@ The body is a **top-level JSON array** that replaces the entire mapping set:
 ]
 ```
 
-`--set` builds an object and therefore cannot express this body, so **`--file` is the only route**. `update` overwrites the previous mappings (at most 500 entries); there is no per-entry edit. `get` returns the standard collection envelope `{results, totalCount}` rather than the bare array `update` wants, so unwrap `.results` when round-tripping.
+`--set` builds an object and therefore cannot express this body, so **`--from-file` is the only route**. `update` overwrites the previous mappings (at most 500 entries); there is no per-entry edit. `get` returns the standard collection envelope `{results, totalCount}` rather than the bare array `update` wants, so unwrap `.results` when round-tripping.
 
 #### Content categories (`content-categories`): read-only
 
@@ -419,7 +448,7 @@ Not paginated. These are the `categoryName` values that `ztna-apps create` requi
 ```bash
 jamf-cli security ztna-apps list
 jamf-cli security ztna-apps get <appId>
-jamf-cli security ztna-apps create --file app.json
+jamf-cli security ztna-apps create --from-file app.json
 jamf-cli security ztna-apps patch <appId> --set security.riskControls.levelThreshold=HIGH
 jamf-cli security ztna-apps delete <appId> --yes
 
@@ -441,7 +470,7 @@ Four things the scaffold cannot tell you:
 ```bash
 jamf-cli security ztna-gateways list
 jamf-cli security ztna-gateways get <gatewayId>
-jamf-cli security ztna-gateways create --file gw.json
+jamf-cli security ztna-gateways create --from-file gw.json
 
 # Partial IPSec edit — deep-merged server-side, so send only what changes
 jamf-cli security ztna-gateways patch <gatewayId> --set ipsec.esp.lifetimeInSec=14400
@@ -467,7 +496,7 @@ jamf-cli security ztna-shared-gateways list
 ```bash
 jamf-cli security ztna-grouped-gateways list
 jamf-cli security ztna-grouped-gateways get <groupedGatewayId>
-jamf-cli security ztna-grouped-gateways create --file group.json
+jamf-cli security ztna-grouped-gateways create --from-file group.json
 jamf-cli security ztna-grouped-gateways patch <groupedGatewayId> --set routingStrategy=NEAREST
 jamf-cli security ztna-grouped-gateways delete <groupedGatewayId> --yes
 ```
@@ -520,7 +549,7 @@ Connect a UEM platform to Jamf Security Cloud and manage its device sync.
 ```bash
 jamf-cli security uem-connectors list
 jamf-cli security uem-connectors get <configId>   # no name to resolve — take the id off the list
-jamf-cli security uem-connectors create --file connector.json
+jamf-cli security uem-connectors create --from-file connector.json
 jamf-cli security uem-connectors delete <configId> --yes
 
 jamf-cli security uem-connector-enablement enable <configId> --set enabled=true
@@ -531,9 +560,9 @@ jamf-cli security uem-sync list <configId>
 jamf-cli security uem-sync cancel <configId>
 
 jamf-cli security uem-sync-settings get <configId>
-jamf-cli security uem-sync-settings update <configId> --file settings.json
+jamf-cli security uem-sync-settings update <configId> --from-file settings.json
 
-jamf-cli security uem-activation-profiles deploy-to-uem <code> --file deploy.json
+jamf-cli security uem-activation-profiles deploy-to-uem <code> --from-file deploy.json
 ```
 
 #### `uem-connectors create`: the hardest command in the namespace
@@ -541,7 +570,7 @@ jamf-cli security uem-activation-profiles deploy-to-uem <code> --file deploy.jso
 ```bash
 jamf-cli security uem-connectors create --scaffold > connector.json
 # ... edit, then ...
-jamf-cli security uem-connectors create --file connector.json
+jamf-cli security uem-connectors create --from-file connector.json
 ```
 
 ```json
@@ -564,7 +593,7 @@ jamf-cli security uem-connectors create --file connector.json
 - **The request body is a discriminated union over ten vendor shapes, keyed on `vendor`.** `--help` names all ten and `--scaffold` renders the **first**, `JamfProConnectorCreateRequest`, which is the only wire-verified branch. The `Allowed values:` line for `authStrategy` therefore spans every variant (`JAMF_PRO_OAUTH`, `BASIC`, `M2M`, `USERNAME_PASSWORD`, `CITRIX_CLOUD_ADMIN`, `CITRIX_CLOUD_ADMIN_OAUTH`) and is **wider than the shape the scaffold shows**: the last three are Citrix/XenMobile strategies rather than Jamf Pro ones. That is the honest rendering of a union in flat help text, and a trap when reading it.
 - **`deviceSyncAuth` in the scaffold is the union of the OAuth and BASIC credential pairs**: `clientId`/`clientSecret` *and* `username`/`password` together. Delete the half your `authStrategy` does not use.
 - **`authStrategy: M2M` takes a `tenantId` and no credentials at all**: Security Cloud self-provisions what it needs on the named Jamf Pro, and `url` is then ignored. **But the Jamf Pro API role and integration it provisions survives the connector's `DELETE`**, so repeated create/delete cycles leak an enabled integration per create onto the target instance, invisible from the connector response. `jamf-cli pro api-integrations list` against the instance (with an instance profile, since that command is refused on a gateway profile) is the only way to see them.
-- **Put the secret in `--file`, never in `--set`.** `--set deviceSyncAuth.clientSecret=…` puts it in shell history and `ps` output.
+- **Put the secret in `--from-file`, never in `--set`.** `--set deviceSyncAuth.clientSecret=…` puts it in shell history and `ps` output.
 - Error ladder, in order: no `authStrategy` → `500 INTERNAL_ERROR`; `authStrategy` with no `deviceSyncAuth` → `422 VALIDATION_FAILED ": invalid auth configuration for Jamf PRO"`; a complete body on a tenant that already has a connector → `409 CONNECTOR_CONFIG_ALREADY_EXISTS`.
 - A read returns `clientId` and `username` but never a secret, so a `JAMF_PRO_OAUTH` connector cannot be exported and re-created. An `M2M` one can, since `tenantId` is on both the request and the response.
 
@@ -577,11 +606,11 @@ jamf-cli security uem-sync-settings get <configId>
 # ...but build the body from the scaffold: get and update do NOT share a shape
 jamf-cli security uem-sync-settings update --scaffold > settings.json
 # ... edit settings.json ...
-jamf-cli security uem-sync-settings update <configId> --file settings.json
+jamf-cli security uem-sync-settings update <configId> --from-file settings.json
 ```
 
 - **It replaces the whole settings object**, so every field you omit resets to its default. Start from the current values.
-- **`get` and `update` do not share a shape.** `get` returns the whole connector config (`id`, `customerId`, `connected`, `latestSync`, `url`, `deviceSyncAuth` and the rest), with `autoDeviceDeletion` and `disableSyncOnAuthError` nested under `syncConfig`. `update` accepts ten fields, with those two flat. `get` output therefore cannot be piped into `update --file`; read it and transcribe into the scaffold.
+- **`get` and `update` do not share a shape.** `get` returns the whole connector config (`id`, `customerId`, `connected`, `latestSync`, `url`, `deviceSyncAuth` and the rest), with `autoDeviceDeletion` and `disableSyncOnAuthError` nested under `syncConfig`. `update` accepts ten fields, with those two flat. `get` output therefore cannot be piped into `update --from-file`; read it and transcribe into the scaffold.
 - **`refreshRateMinutes` enforces its enum**: `60`, `120`, `240`, `480`, `720`, `1440`. Anything else (including `0`, `1` and `360`) is `422 VALIDATION_FAILED`, and the message leaks the accepted set while leaving `field` null.
 - **`deviceUnmanagedThreshold` is silently ignored for `JAMF_PRO` connectors.** It answers `204` and reads back `0`, whatever you sent, so a grace period set on a Jamf Pro connector does not exist, with the enum in `--help` (`0, 1, 3, 5, 7, 14`) implying otherwise. The field was also *redefined* under the same name: it used to mean consecutive absent syncs with `0` disabling the grace period, and now means days since last check-in with `0` meaning "platform default (3 days)".
 - **The body's `vendor` must match the connector's stored vendor**: a mismatch is `422 VENDOR_MISMATCH`. The field selects which vendor-specific settings apply; it never selects *which* connector is updated (the `<configId>` path does), and a connector's vendor cannot be changed here at all. This is documented in the spec's operation description but not in `--help`, which renders only the first paragraph.
@@ -604,7 +633,7 @@ jamf-cli security eap list --origin PUBLIC_API
 
 jamf-cli security eap create --scaffold > profile.json
 # ... edit profile.json ...
-jamf-cli security eap create --file profile.json
+jamf-cli security eap create --from-file profile.json
 
 jamf-cli security eap get <activationProfileId>
 jamf-cli security eap pause <activationProfileId>
@@ -656,16 +685,16 @@ This resource behaves unlike anything else in the namespace, and every point bel
 | `security verification trigger` | Trigger stream verification | Radar | |
 | `security well-known get` | Get transmitter discovery document | Radar | |
 | `security jwks get` | Get transmitter JSON Web Key Set | Radar | |
-| `security dns-zones list` / `get` / `create` / `patch` / `delete` | DNS zone CRUD | Gateway | `delete` |
+| `security dns-zones list` / `get` / `create` / `apply` / `patch` / `delete` | DNS zone CRUD | Gateway | `delete` |
 | `security dns-search-domains get` / `update` / `delete` | Tenant search domain (singleton) | Gateway | `delete` |
 | `security dns-custom-hostname-mappings get` / `update` / `delete` | Custom hostname mappings (whole-list) | Gateway | `delete` |
 | `security content-categories list` | List content categories | Gateway | |
-| `security ztna-apps list` / `get` / `create` / `patch` / `delete` | ZTNA access policies | Gateway | `delete` |
+| `security ztna-apps list` / `get` / `create` / `apply` / `patch` / `delete` | ZTNA access policies | Gateway | `delete` |
 | `security ztna-predefined-apps list` | Predefined SaaS app catalog | Gateway | |
-| `security ztna-gateways list` / `get` / `create` / `patch` / `delete` | Dedicated ZTNA gateways | Gateway | `delete` |
+| `security ztna-gateways list` / `get` / `create` / `apply` / `patch` / `delete` | Dedicated ZTNA gateways | Gateway | `delete` |
 | `security ztna-shared-gateways list` | Jamf-managed shared gateways | Gateway | |
-| `security ztna-grouped-gateways list` / `get` / `create` / `patch` / `delete` | Grouped ZTNA gateways | Gateway | `delete` |
-| `security device-groups list` / `get` / `create` / `update` / `delete` | Security Cloud device groups | Gateway | `delete` |
+| `security ztna-grouped-gateways list` / `get` / `create` / `apply` / `patch` / `delete` | Grouped ZTNA gateways | Gateway | `delete` |
+| `security device-groups list` / `get` / `create` / `apply` / `update` / `delete` | Security Cloud device groups | Gateway | `delete` |
 | `security uem-connectors list` / `get` / `create` / `delete` | UEM connector | Gateway | `delete` |
 | `security uem-connector-enablement enable` / `disable` | Pause/resume connector sync | Gateway | |
 | `security uem-sync trigger` / `list` / `cancel` | Sync runs | Gateway | |
@@ -676,7 +705,7 @@ This resource behaves unlike anything else in the namespace, and every point bel
 ## Notes
 
 - **No name-to-ID resolution on the Radar half.** You supply every identifier (`guid`, `externalId`, `deviceIds`) directly; there are no `--name` lookups. The gateway half does have `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection. The exceptions are a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name, so the flag has nothing to match), and the enrollment activation profiles, where the flag is not emitted at all because the read model is a `code` and nothing else.
-- **Body writes take `--file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--file` body. There is no piped-stdin route on these commands: pass a path (`--file /dev/stdin` if you must stream). See [[CLI Patterns]].
+- **Body writes take `--from-file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--from-file` body. Leave `--from-file` off and the body is read from **stdin**, so `--scaffold | edit | apply` pipes end to end. (Both the flag name and the stdin route are new: these commands took `--file` and read no pipe, which made them the only namespace where a body had to reach a temp file first.) See [[CLI Patterns]].
 - **Privileges.** The gateway half carries per-operation permissions the catalog reports: `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
 - **A 403 names the permission in Jamf Account's own words and exits 5**, not 1:
 

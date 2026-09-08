@@ -256,7 +256,7 @@ jamf-cli pro classic-printers apply --from-file printer.xml
 
 | Flag | Description |
 |------|-------------|
-| `--from-file` | Path to input file (JSON/YAML for modern API, XML for classic API) |
+| `--from-file` | Path to input file (JSON/YAML for modern API, XML for classic API). Omit it and the body is read from stdin. The one flag name across every product — Platform and Security Cloud spelled it `--file` until this was unified, and that spelling is gone, not deprecated. `--file` still means an *upload* payload on the commands that send one (`pro packages upload`, `protect analytics import`), which is a different thing and cannot be piped. |
 | `--scaffold` | Print a JSON template of the input format (no auth required, skips apply logic) |
 | `--yes` | Skip replacement confirmation (still prompts for collision resolution) |
 | `-n`, `--dry-run` | Resolve existence and preview, but don't create or replace |
@@ -366,7 +366,7 @@ jamf-cli school classes get "Math 101"
 | Modern Pro `update` | Fetches the record, merges your changes, drops read-only fields, writes the whole record back (fetch-merge-replace) | Alternative to piping a full body on stdin |
 | Modern Pro `patch` | Builds a JSON Merge Patch body (RFC 7386); sends only what you name | Alternative to `--from-file` |
 | Classic (`pro classic-*`) | **Builds the whole XML body from scratch** | **Mutually exclusive with `--from-file`** |
-| Platform and Security Cloud | **Overlays onto the `--file` body** | Composes with `--file`; `--file` accepts JSON *or* YAML |
+| Platform and Security Cloud | **Overlays onto the `--from-file` body** | Composes with `--from-file`; `--from-file` accepts JSON *or* YAML |
 
 ### Classic `--set` builds the body, and validates it
 
@@ -393,14 +393,22 @@ A non-enum field still accepts `key=` and still renders an empty element, becaus
 
 ### Platform and Security Cloud `--set` overlays
 
-Here `--set` layers on top of a body, so the usual pattern is scaffold → edit → `--file`, with `--set` for the last-minute differences. Both accept **JSON or YAML** in `--file`.
+Here `--set` layers on top of a body, so the usual pattern is scaffold → edit → `--from-file`, with `--set` for the last-minute differences. Both accept **JSON or YAML** in `--from-file`.
 
 ```bash
-jamf-cli security ztna-gateways create --file gateway.yaml --set datacenter=eu-west-1
+jamf-cli security ztna-gateways create --from-file gateway.yaml --set datacenter=eu-west-1
 jamf-cli security ztna-gateways patch <id> --set ipsec.esp.lifetimeInSec=14400
 ```
 
-Two limits. `--set` builds an object, so it cannot express a request body that is a **top-level array** (the two DNS whole-list replaces); use `--file` there. And it never puts a secret on a command line: `--set deviceSyncAuth.clientSecret=…` would land in shell history and `ps`, so pass credentials in `--file`.
+The body can also arrive on **stdin**, with `--from-file` left off, which is what makes scaffold → edit → apply a pipeline rather than a detour through a temp file:
+
+```bash
+jamf-cli security ztna-gateways apply --scaffold | vipe | jamf-cli security ztna-gateways apply --yes
+```
+
+An **empty** pipe is not a body — a CI runner hands every process a stdin that is not a terminal and carries nothing, so that case is read as "no body given", exactly as if nothing were piped at all. A named `--from-file` that is empty *is* an error, because a file you named and a file you did not are different instructions.
+
+Two limits. `--set` builds an object, so it cannot express a request body that is a **top-level array** (the two DNS whole-list replaces); use `--from-file` there. And it never puts a secret on a command line: `--set deviceSyncAuth.clientSecret=…` would land in shell history and `ps`, so pass credentials in `--from-file`.
 
 ## Update with `--set` (fetch-merge-replace)
 
@@ -489,7 +497,7 @@ The API changes only the keys you send and leaves every other field unchanged. S
 
 ```bash
 # Only changes the asset tag — all other fields remain
-echo '{"general":{"assetTag":"CORP-9"}}' | jamf-cli pro computers patch 101 --from-file /dev/stdin
+echo '{"general":{"assetTag":"CORP-9"}}' | jamf-cli pro computers patch 101
 
 # Clear the asset tag field
 jamf-cli pro computers patch 101 --set general.assetTag=null
