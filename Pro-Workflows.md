@@ -2,7 +2,7 @@
 
 Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro Commands]]. For shared patterns (apply, scaffold, pagination), see [[CLI Patterns]]. For output format options, see [[Output Formats]].
 
-> **If you run these against a platform gateway profile**, a handful of them are refused before a request is sent (exit code **8**), the MDM device actions most notably. See [[Jamf Pro Commands#Gateway Profiles: Refused Commands]] and [[Platform API GA Migration]].
+> **If you run these against a platform gateway profile**, a handful are refused before a request is sent (exit code **8**), the MDM device actions above all. See [[Jamf Pro Commands#Gateway Profiles: Refused Commands]] and [[Platform API GA Migration]].
 
 > **Recipes written against v1.28.0 or earlier may print a warning.** 103 `pro` resource spellings were retired in v1.29.0. 100 of them still run, after a line on **stderr** naming the replacement:
 >
@@ -10,7 +10,7 @@ Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro
 > warning: `computers-inventory` is a deprecated name for `computer-inventory` and stops working after 2027-03-09. Use `pro computer-inventory`.
 > ```
 >
-> Neither `--quiet` nor `--no-hints` silences it, and it now fires wherever a global flag sits, so `jamf-cli pro -p ci-svc icons get 1` warns where it used to say nothing at all. A job that folds stderr into a log will start seeing these; that is the point. Short aliases (`pro computers`, `pro comp`, `pro md`) are permanent and never warn. Full tables: [[Pro Command Renames]].
+> Neither `--quiet` nor `--no-hints` silences it, so a job that folds stderr into a log will collect these lines. Short aliases (`pro computers`, `pro comp`, `pro md`) are permanent and print no warning. Full tables: [[Pro Command Renames]].
 
 ## Instance Health Check
 
@@ -55,7 +55,7 @@ jamf-cli pro computers list -o table -w
 
 ```bash
 # Computers that haven't checked in for 30+ days
-# Uses epoch comparison — works regardless of locale or date format
+# Epoch comparison works in any locale and date format
 jamf-cli pro computers list -o json | jq --argjson cutoff "$(date -v-30d +%s)" '
   [ .[]
     | select(.lastContactTime != null)
@@ -165,25 +165,25 @@ for policy in "Deploy Chrome" "Deploy Firefox" "Deploy Slack"; do
     --section exclusion --computer-group "Test Machines"
 done
 
-# Audit scope across policies — export as JSON for processing
+# Audit scope across policies: export as JSON for processing
 for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
   echo "=== $policy ==="
   jamf-cli pro classic-policies scope get "$policy" -o json
 done
 ```
 
-> **Note:** All add/remove operations are idempotent. Adding a group that already exists or removing one that isn't there is a silent no-op, so they are safe to run in loops.
+> **Note:** the add and remove operations are idempotent. Adding a group that is already scoped, or removing one that is not, changes nothing, so both are safe in loops.
 
 ## Apply (Upsert): Create or Replace by Name
 
 `apply` is a name-based upsert: it creates the resource if it doesn't exist and replaces it (with confirmation) if it does. For flag details and collision handling see [[CLI Patterns#Apply (Upsert)]].
 
 ```bash
-# Apply from stdin or file — creates or replaces by name
+# Apply from stdin or file: creates or replaces by name
 echo '{"name":"HQ","city":"Cupertino"}' | jamf-cli pro buildings apply --yes
 jamf-cli pro buildings apply --from-file building.json --yes
 
-# Classic API — same pattern with XML
+# Classic API: same pattern with XML
 cat policy.xml | jamf-cli pro classic-policies apply --yes
 
 # Dry-run to preview without executing
@@ -201,23 +201,23 @@ jamf-cli pro classic-network-segments create \
   --set starting_address=10.1.1.1 \
   --set ending_address=10.1.1.254
 
-# Rename one and change nothing else — the omitted fields keep their values
+# Rename one and change nothing else: omitted fields keep their values
 jamf-cli pro classic-network-segments update --name "Amsterdam Office" --set name="AMS Office"
 
 # Learn the shape first: required fields, sections, enums, credential fields
 jamf-cli pro classic-policies create --help
 jamf-cli pro classic-policies create --scaffold > policy.xml
-# ... delete the sections you do not need — the scaffold's specimen references
+# ... delete the sections you do not need: the scaffold's specimen references
 #     point at objects that do not exist on your instance ...
 jamf-cli pro classic-policies create --from-file policy.xml
 ```
 
-`--set` refuses an unknown field, an out-of-enum value, an empty value for an enum field, and any credential field. That is the only validation this CLI does that the server does not: the Classic API answers `201` for an unknown element (silently dropping it) and `201` for an out-of-enum value (silently substituting its default). Put secrets in `--from-file`, never in a flag value.
+`--set` refuses an unknown field, an out-of-enum value, an empty value for an enum field, and any credential field. The server refuses none of those: the Classic API answers `201` for an unknown element and drops it, and `201` for an out-of-enum value, which reads back as the field's default. Put secrets in `--from-file`, never in a flag value.
 
 ### Ensure categories exist (idempotent)
 
 ```bash
-# Safe to run repeatedly — creates only if missing, replaces if present
+# Safe to re-run: creates when missing, replaces when present
 for name in "Security" "Productivity" "Development" "Utilities"; do
   echo "{\"name\":\"$name\",\"priority\":0}" | jamf-cli pro categories apply --yes
 done
@@ -276,10 +276,10 @@ Use `--scaffold` to see the full list of patchable fields. The API touches only 
 
 ## Bulk Policy/Group Operations
 
-**Always preview with `--dry-run` before executing destructive operations.**
+**Preview a destructive operation with `--dry-run` before you run it.**
 
 ```bash
-# Delete scripts by ID — always dry-run first
+# Delete scripts by ID: dry-run first
 jamf-cli pro scripts list --field id | while read id; do
   jamf-cli pro scripts delete "$id" --dry-run
 done
@@ -289,7 +289,7 @@ jamf-cli pro scripts list --field id | while read id; do
   jamf-cli pro scripts delete "$id" --yes
 done
 
-# Or delete by name — no ID lookup needed
+# Or delete by name, with no ID lookup
 jamf-cli pro scripts delete --name "Old Script" --yes
 
 # Scaffold a building JSON template, edit it, then apply
@@ -303,7 +303,7 @@ jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-
 
 ## Bulk Delete from File or Group
 
-All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices). So do the destructive **actions** — `erase`, `unmanage` and the rest — and since v1.29.0 those send their own HTTP method on the bulk path. They used to send `DELETE` and report `Deleted`, which for a `POST`-only endpoint such as `/v2/mobile-device-groups/{id}/erase` meant the request failed and the output said it had worked.
+All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices), and so do the destructive **actions**: `erase`, `unmanage` and the rest. Each action sends its own HTTP method on the bulk path, so a `POST`-only endpoint such as `/v2/mobile-device-groups/{id}/erase` gets a `POST`.
 
 ```bash
 # Build a list of decommissioned computers and delete them all
@@ -338,7 +338,7 @@ C02Y5678
 Mirror JCDS to a local file-share distribution point using `packages sync`. Runs unattended; SHA3-512 checksums detect remote updates so only changed files are re-downloaded.
 
 ```bash
-# One-shot sync (safe — no deletion)
+# One-shot sync (safe: no deletion)
 jamf-cli pro packages sync --dir /Volumes/Packages
 
 # Full mirror: download new/changed files and delete orphans
@@ -412,21 +412,21 @@ Then reference the profile with `-p` in the launch daemon, which keeps credentia
 
 ### Scheduled sync via systemd
 
-Same `file:` secret approach. Run as a dedicated service account rather than root.
+Same `file:` secret approach, under a dedicated service account.
 
-Headless servers have no D-Bus keychain daemon, so create the config directly rather than using `config add-profile` (which would try to store credentials in a keychain that doesn't exist).
+Headless servers have no D-Bus keychain daemon, so write the config file by hand; `config add-profile` would try to store the credentials in a keychain that does not exist.
 
 ```bash
 # Create service account with home directory
 sudo useradd -r -m -s /usr/sbin/nologin jcds-sync
 
-# Store client secret — readable only by the service account
+# Store client secret, readable by the service account alone
 sudo mkdir -p /etc/jamf-cli
 printf '%s' 'your-client-secret' | sudo tee /etc/jamf-cli/jcds-sync-secret > /dev/null
 sudo chmod 600 /etc/jamf-cli/jcds-sync-secret
 sudo chown jcds-sync:jcds-sync /etc/jamf-cli/jcds-sync-secret
 
-# Write config directly — client-id is not a secret, client-secret uses file: ref
+# Write the config by hand: client-id is no secret, client-secret uses a file: ref
 sudo -u jcds-sync mkdir -p /home/jcds-sync/.config/jamf-cli
 sudo tee /home/jcds-sync/.config/jamf-cli/config.yaml > /dev/null <<'EOF'
 default-profile: jcds-sync
@@ -523,13 +523,13 @@ jamf-cli pro mobile-devices unmanage --serial F4K3SER1AL --yes
 
 ### Flush MDM command queue
 
-When devices have stuck or failed MDM commands, `flush-commands` clears them without a device wipe.
+`flush-commands` clears stuck or failed MDM commands off a device, with no wipe.
 
 ```bash
 # Flush failed commands from a computer (safe default)
 jamf-cli pro computers flush-commands --serial C02X1234 --yes
 
-# Flush both pending and failed (clears entire queue — use with care)
+# Flush both pending and failed (clears the whole queue: use with care)
 jamf-cli pro computers flush-commands --serial C02X1234 --status both --yes
 
 # Flush failed commands from an entire group (one API call)
@@ -553,7 +553,7 @@ jamf-cli pro computers erase --group "Decommissioned" --dry-run
 jamf-cli pro computers erase --group "Decommissioned" --yes --confirm-destructive
 ```
 
-The four commands above are hand-written and word their own previews (`[dry-run] Would erase computer "FVFC41HCLYWP" (serial: …, id: 5)`). **A *generated* destructive action now quotes its own name instead of calling itself a delete.** A plain `DELETE` still reads `This will delete …`; anything else names the operation, because there is no English verb for `remove-mdm-profile` and inventing one is how a prompt comes to describe a different action from the one it performs:
+The four commands above are hand-written and word their own previews (`[dry-run] Would erase computer "FVFC41HCLYWP" (serial: …, id: 5)`). A **generated** destructive action quotes its own name: a plain `DELETE` reads `This will delete …`, and every other operation is named in the prompt.
 
 ```
 $ jamf-cli pro mobile-device-groups erase 67
@@ -563,7 +563,7 @@ $ jamf-cli pro mobile-device-groups erase --from-file groups.txt
 ⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
 ```
 
-`--dry-run` follows the same rule, and so does the `--from-file` flag's own help text (`Path to file listing IDs or names to run "erase" on`):
+`--dry-run` follows the same rule, and so does the `--from-file` flag's help text (`Path to file listing IDs or names to run "erase" on`):
 
 ```
 $ jamf-cli pro mobile-device-groups erase --from-file groups.txt --dry-run
@@ -571,7 +571,6 @@ $ jamf-cli pro mobile-device-groups erase --from-file groups.txt --dry-run
 [dry-run] Would run "erase" on mobile-device-group "66" (id: 66)
 ```
 
-Before v1.29.0 that group prompt offered to "delete 2 mobile-device-groups" for what is a fleet wipe, and the bulk request it then sent was a `DELETE` to a `POST`-only path — so it failed and reported `Deleted` for every entry.
 
 ### Device deep-dive
 
@@ -596,7 +595,7 @@ jamf-cli pro report security -o json
 
 ### Application usage for one device (v1.25.0+)
 
-`classic-computer-app-usage` answers "what has this Mac actually been running?" over a date range, which is useful for licence reclaim and for checking whether a deployed app is being used at all.
+`classic-computer-app-usage` reports which apps ran on one Mac over a date range, for licence reclaim and for checking whether a deployed app is used.
 
 ```bash
 # Last 30 days for one machine, as a spreadsheet
@@ -604,7 +603,7 @@ jamf-cli pro classic-computer-app-usage --serial C02XL0ABCDEF --last 30d \
   -o csv --out-file app-usage.csv
 
 # Top 10 apps by foreground minutes last month
-# (rows are already flat — one per date + app — so jq needs no unnesting)
+# (rows are flat, one per date + app, so jq needs no unnesting)
 jamf-cli pro classic-computer-app-usage --id 42 --start 2026-06-01 --end 2026-06-30 \
   -o json --no-input \
   | jq 'group_by(.name)
@@ -612,11 +611,11 @@ jamf-cli pro classic-computer-app-usage --id 42 --start 2026-06-01 --end 2026-06
         | sort_by(-.minutes) | .[:10]'
 ```
 
-Identify the computer with exactly one of `--id`, `--serial`, `--udid`, or `--name`, and give the range as `--start`+`--end` (`yyyy-mm-dd`) or `--last` (`30d`, `2w`). See [[Jamf Pro Commands#Application Usage (Classic API, v1.25.0+)]] for the output columns.
+Identify the computer with one of `--id`, `--serial`, `--udid`, or `--name`, and give the range as `--start`+`--end` (`yyyy-mm-dd`) or `--last` (`30d`, `2w`). See [[Jamf Pro Commands#Application Usage (Classic API, v1.25.0+)]] for the output columns.
 
 ## Multi-Instance Operations
 
-The `multi` command runs any command against multiple profiles in one shot. Select profiles by glob pattern, explicit list, file, or interactively.
+The `multi` command runs any command against multiple profiles in one shot. Select profiles by glob pattern, explicit list, file, or at the prompt.
 
 ```bash
 # Interactive profile selection (prompts with numbered list)
@@ -628,7 +627,7 @@ jamf-cli multi --filter 'pro-*' -- pro computers list -o table
 # Explicit profile list
 jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
 
-# From a file (profile names or instance URLs — same file used for setup)
+# From a file (profile names or instance URLs: the same file setup takes)
 jamf-cli multi --from-file instances.txt -- pro buildings apply --from-file building.json --yes
 
 # Check version across all instances
@@ -672,25 +671,25 @@ jamf-cli pro computers list -p prod -o json --no-input > /dev/null 2>&1
 rc=$?
 case $rc in
   0) echo "OK" ;;
-  3) echo "Auth failed — check credentials" ;;
+  3) echo "Auth failed: check credentials" ;;
   4) echo "Not found" ;;
-  5) echo "Permission denied — the message names the permission and where to grant it" ;;
-  8) echo "Refused by policy — wrong credential class for this command" ;;
+  5) echo "Permission denied: the message names the permission and where to grant it" ;;
+  8) echo "Refused by policy: wrong credential class for this command" ;;
   *) echo "Error (exit code $rc)" ;;
 esac
 ```
 
-**Exit 8 is not an invocation error.** It means the command was correctly typed but the resolved credentials cannot serve it: a Pro/Classic command outside the gateway's published API on a gateway profile, or a Platform-only command on an instance profile. Handle it by switching profile, not by retrying:
+**Exit 8 means the command is well-formed and the resolved credentials cannot serve it**: a Pro/Classic command outside the gateway's published API on a gateway profile, or a Platform-only command on an instance profile. Switch profile; a retry on the same credentials gets the same answer.
 
 ```bash
 jamf-cli pro computers lock --serial "$serial" --yes --no-input
 if [ $? -eq 8 ]; then
-  # refused by policy on this credential — retry against the instance profile
+  # refused by policy on this credential: retry against the instance profile
   jamf-cli -p instance pro computers lock --serial "$serial" --yes --no-input
 fi
 ```
 
-**An empty list prints `[]`, not `null`.** `jq` pipelines no longer fail with "Cannot iterate over null" on the instances where a collection happens to be empty, so a bare `| jq '.[]'` is safe:
+**An empty list prints `[]`.** A bare `| jq '.[]'` is safe on an instance where the collection holds nothing:
 
 ```bash
 jamf-cli pro computers list --all -o json --no-input | jq -r '.[].general.name'

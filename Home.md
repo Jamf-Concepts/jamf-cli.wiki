@@ -2,7 +2,7 @@
 
 `jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand.
 
-> **Scripting `jamf-cli pro`? v1.29.0 renamed the resource commands.** Names now come from the Jamf Pro API's own tags and paths instead of upstream filenames: 163 resources became 135. Every former name still works until 2027-03-09 and warns, but 48 invocations moved beyond what an alias can cover and three former leaves now print help at exit 0 where they used to return data. Read **[[Pro Command Renames]]**.
+> **v1.29.0 renamed the `jamf-cli pro` resource commands**: 100 former names still work until 2027-03-09 and warn on stderr, 48 invocations refuse at exit 2, and three former leaves print help at exit 0 where they returned data. Check your `pro` scripts against **[[Pro Command Renames]]**.
 
 > **Migrating from the Platform API public beta?** The Platform API reached general availability on 2026-09-03. The gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
 
@@ -102,7 +102,7 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 ### Getting Started
 - **[[Setup Guide]]**: Installation, interactive setup wizard, shell completion
 - **[[Platform API GA Migration]]**: Moving a public-beta gateway profile to GA (base URL, credentials, scope levels, refused commands, exit code 8)
-- **[[Pro Command Renames]]**: The v1.29.0 `pro` resource renames — the full old→new table, the 2027-03-09 window, the moved invocations, and the three that exit 0 with help text
+- **[[Pro Command Renames]]**: The v1.29.0 `pro` resource renames: the old-to-new tables, the 2027-03-09 window, the moved invocations, and the three that exit 0 with help text
 - **[[Claude Code Skills]]**: Administer Jamf through natural language with the Claude Code skills plugin
 - **[[MCP Server]]**: Expose the CLI to any MCP client (Claude Desktop, Cursor, custom agents) via `mcp serve`
 

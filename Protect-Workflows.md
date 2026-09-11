@@ -79,7 +79,7 @@ jamf-cli protect analytic-sets add-analytic "OpenClaw Detections" --analytic Ope
 Plans reference all components by name, so you can export, edit, and re-apply:
 
 ```bash
-# Export the current plan — all references are human-readable names
+# Export the current plan: every reference is a readable name
 jamf-cli protect plans export "Production Plan" > plan.json
 
 # Add the OpenClaw set using jq
@@ -105,10 +105,10 @@ jamf-cli protect analytics import \
 
 ## Export/Import Round-Trip
 
-Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files use **names** for every reference rather than IDs or UUIDs, which makes them portable across tenants and readable in review.
+Back up a configuration, migrate between tenants, or version-control your Protect settings. Exported files carry every reference as a **name**, which makes them portable across tenants and readable in review.
 
 ```bash
-# Export a plan to JSON — all references are names
+# Export a plan to JSON, with every reference a name
 jamf-cli protect plans export "Production Plan" > plan.json
 
 # Export to YAML
@@ -117,11 +117,11 @@ jamf-cli protect plans export "Production Plan" -o yaml > plan.yaml
 # Import into another tenant (names are resolved to IDs automatically)
 jamf-cli protect plans apply --from-file plan.json --yes -p protect-staging
 
-# Round-trip an analytic set — analytics referenced by name
+# Round-trip an analytic set, with analytics referenced by name
 jamf-cli protect analytic-sets export "Threat Detection" \
   | jamf-cli protect analytic-sets apply --yes -p protect-staging
 
-# Round-trip a unified logging filter set (v1.27.0+) — filters referenced by name
+# Round-trip a unified logging filter set (v1.27.0+), filters referenced by name
 jamf-cli protect ulfs export "Auth Logging" \
   | jamf-cli protect ulfs apply --yes -p protect-staging
 
@@ -137,18 +137,18 @@ jamf-cli protect analytics import --dir analytics/ -p protect-staging
 
 > **Note:** Plans, analytic sets, and all other resources can be exported from one tenant and applied to another as long as the referenced resources (action configs, exception sets, analytics, etc.) exist by the same name in the target tenant.
 
-> To capture or replay **every** resource in one command rather than one at a time, use `protect backup` / `protect restore`; see [Nightly Tenant Backup into Git](#nightly-tenant-backup-into-git) and [Clone a Tenant: Dev to Prod Promotion](#clone-a-tenant-dev-to-prod-promotion) below. They write the same portable, name-referenced documents these `export` commands produce, and restore resolves the references in dependency order, which covers the "must already exist by name" caveat above.
+> To capture or replay **every** resource in one command, use `protect backup` / `protect restore`; see [Nightly Tenant Backup into Git](#nightly-tenant-backup-into-git) and [Clone a Tenant: Dev to Prod Promotion](#clone-a-tenant-dev-to-prod-promotion) below. They write the same portable, name-referenced documents these `export` commands produce, and restore resolves the references in dependency order, which covers the "must already exist by name" caveat above.
 
 ## Nightly Tenant Backup into Git
 
-`protect backup` writes one file per object in the same portable form `export` produces, so a backup directory diffs cleanly and belongs in version control. This is the whole-tenant equivalent of the per-resource round-trip above.
+`protect backup` writes one file per object in the same portable form `export` produces, so a backup directory produces a readable diff and belongs in version control. This is the whole-tenant equivalent of the per-resource round-trip above.
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
 REPO=/srv/protect-config
-export JAMF_CLI_ARGS='--quiet --no-input'   # note: NOT -o json — see below
+export JAMF_CLI_ARGS='--quiet --no-input'   # note: -o json breaks this step, see below
 
 cd "$REPO"
 git pull --ff-only
@@ -165,23 +165,23 @@ git push
 
 Three things to get right before this runs unattended.
 
-**Do not put `-o json` in `JAMF_CLI_ARGS` for this step.** `--output` on `protect backup` is a destination directory, so a local flag shadows the inherited one and the `-o` shorthand is unavailable, and the run would exit 2. Use `--format json` if you want JSON files. (`protect restore` takes `--input` and keeps `-o` as normal.) See [[CI/CD & Scripting]] for how the CLI applies `JAMF_CLI_ARGS`.
+**Do not put `-o json` in `JAMF_CLI_ARGS` for this step.** `--output` on `protect backup` names a destination directory, so that local flag shadows the inherited one, the `-o` shorthand is gone, and the run exits 2. Use `--format json` for JSON files. (`protect restore` takes `--input` and keeps `-o`.) See [[CI/CD & Scripting]] for the order the CLI applies `JAMF_CLI_ARGS` in.
 
 **Keep the two secret-bearing documents out of the repository.** Backup writes `action-configs` and `data-forwarding` `0600` and reports them at the end of the run, because it captures an HTTP report client's request headers verbatim, a bearer token or API key among them, and data forwarding's `cloudformation` blob embeds a tenant-specific IAM ExternalId. Git records no non-execute permissions, so a clone hands every file back `0644`. Either exclude them from the capture, ignore them, or encrypt them:
 
 ```bash
-# Option 1 — never capture them
+# Option 1: never capture them
 jamf-cli protect backup --output ./tenant \
   --exclude action-configs,data-forwarding
 
-# Option 2 — capture but do not commit
+# Option 2: capture them and keep them out of the commit
 cat >> .gitignore <<'EOF'
 tenant/action-configs/
 tenant/data-forwarding.yaml
 tenant/data-forwarding.json
 EOF
 
-# Option 3 — commit them encrypted (git-crypt, one-time setup)
+# Option 3: commit them encrypted (git-crypt, one-time setup)
 git-crypt init
 cat >> .gitattributes <<'EOF'
 tenant/action-configs/** filter=git-crypt diff=git-crypt
@@ -191,7 +191,7 @@ EOF
 
 Option 1 is the safest default, though a backup taken with `--exclude action-configs` cannot restore the action configs a plan references by name: the restore reports them missing in the target. See [[Secrets & Keychain]].
 
-**Decide what a partial failure should mean to the scheduler.** Backup records a resource that fails to export in `_failures.yaml` and carries on, but the command exits non-zero so the job can tell an incomplete capture from a good one. Add `--allow-partial-failure` only if you would rather have the commit than the alert:
+**Decide what a partial failure should mean to the scheduler.** Backup records a resource that fails to export in `_failures.yaml` and carries on, but the command exits non-zero so the job can tell an incomplete capture from a good one. Add `--allow-partial-failure` where the commit matters more than the alert:
 
 ```bash
 jamf-cli protect backup --output ./tenant --allow-partial-failure \
@@ -203,18 +203,18 @@ Exit codes are in [[Error Handling & Exit Codes]].
 ### Verify the tree before you trust it
 
 ```bash
-# What did the last run prune, and what would this one prune?
+# Preview the prune this run would make
 jamf-cli protect backup --output ./tenant -n
 
-# What is in the tree
+# Inventory the tree
 find ./tenant -name '*.yaml' | wc -l
 cat ./tenant/_meta.yaml          # which tenants have written here, and the last run's counts
 cat ./tenant/_failures.yaml      # present only if something failed
 ```
 
-`-n, --dry-run` on `protect backup` covers the pruning only. Backup still writes the documents, since that is what `--output` asked for, but it deletes nothing and reports every removal it would have made as `[dry-run]`.
+`-n, --dry-run` on `protect backup` covers the pruning alone. Backup writes the documents `--output` asked for, deletes nothing, and reports every removal it would have made as `[dry-run]`.
 
-> **Never point `protect backup` at another tenant's backup directory.** Pruning is keyed on the object set of the tenant being captured right now, so it would delete the other tenant's documents for every object this one does not have. The run refuses the prune when `_meta` records a different tenant; `--no-prune` writes alongside them and records this tenant too. An unparseable `_meta` beside existing documents refuses the run outright. One directory per tenant is the shape to keep.
+> **Never point `protect backup` at another tenant's backup directory.** Pruning is keyed on the object set of the tenant being captured right now, so it would delete the other tenant's documents for every object this one lacks. The run refuses the prune when `_meta` records a different tenant; `--no-prune` writes alongside them and records this tenant too. An unparseable `_meta` beside existing documents refuses the run outright. Keep one directory per tenant.
 
 ## Disaster Recovery: Restore a Tenant from a Backup
 
@@ -229,7 +229,7 @@ jamf-cli protect restore --input ./tenant -p protect-prod --yes
 jamf-cli protect overview -p protect-prod
 ```
 
-Restore **updates what exists and creates what does not. It never deletes.** An object present in the tenant but absent from the backup survives untouched, so a restore converges the objects the backup describes and nothing else. That makes it safe to run against a live tenant, and it also means a restore cannot undo a *creation*.
+Restore **updates what exists, creates what is missing, and deletes nothing.** An object in the tenant that the backup does not carry survives untouched, so a restore converges the objects the backup describes and no others. It is safe against a live tenant, and it cannot undo a *creation*.
 
 Per-object granularity is the filesystem. There is no `--only "Production Plan"` flag; delete the files you do not want applied:
 
@@ -249,23 +249,23 @@ jamf-cli protect restore --input ./tenant \
   --exclude users,groups,roles -p protect-prod --yes
 ```
 
-Object names are free text and file names are not, so a name's non-word characters collapse to `_` (`"Test Plan"` becomes `Test_Plan.yaml`), and two objects whose names sanitise to the same string get a name-derived discriminator appended so neither overwrites the other. List the directory rather than guessing the file name.
+Object names are free text and file names are not, so a name's non-word characters collapse to `_` (`"Test Plan"` becomes `Test_Plan.yaml`), and two objects whose names sanitise to the same string get a name-derived discriminator appended so neither overwrites the other. List the directory to get the file name.
 
-Backup captures two resources it never replays, and reports each one it skips: `api-clients` (the server issues a new secret on create, so a replayed client is not the original) and `data-forwarding` (its settings carry credentials the API never returns). It captures `insights` and `connections` as state documents for reference rather than replaying them, since the insight catalogue is Jamf-published and identity provider connections have no create API at all. Restore skips the tenant defaults (the built-in roles, the Default group, the Default Analytic Set) unless you pass `--include-defaults`.
+Backup captures two resources without replaying them, and reports each one it skips: `api-clients` (the server issues a new secret on create, so a replayed client is a different client) and `data-forwarding` (its settings carry credentials the API never returns). It captures `insights` and `connections` as state documents for reference, the insight catalogue being Jamf-published and identity provider connections having no create API. Restore skips the tenant defaults (the built-in roles, the Default group, the Default Analytic Set) unless you pass `--include-defaults`.
 
-A mixed result exits **7** (`PartialFailure`), not 1, so a job can observe both halves of a round trip the same way it observes a backup. `--allow-partial-failure` downgrades it.
+A mixed result exits **7** (`PartialFailure`), so a job observes both halves of a round trip the way it observes a backup. `--allow-partial-failure` downgrades it.
 
-> **Restore clears where `plans apply` does not.** `plans apply` treats an omitted or empty reference list as "leave existing membership unchanged"; restore's contract is that the target ends up matching the document, so it *sends* an absent membership list as empty. Without that, an analytic set someone attached to a plan after the backup was taken would survive the rollback. The one exception is `usbControlSet`, which has no explicit-null mechanism in the API: a removable storage control set detached after the backup stays attached on the tenant.
+> **Restore sends an empty membership list where `plans apply` leaves one alone.** `plans apply` reads an omitted or empty reference list as "leave existing membership unchanged"; restore converges the target on the document, so an analytic set someone attached to a plan after the backup is removed on a rollback. `usbControlSet` is the exception, having no explicit-null mechanism in the API: a removable storage control set detached after the backup stays attached on the tenant.
 
 ## Clone a Tenant: Dev to Prod Promotion
 
-Because every cross-resource reference in a backup is a **name**, a backup taken from one tenant applies to another unchanged. This is the whole-tenant version of the export/import round-trip.
+Every cross-resource reference in a backup is a **name**, so a backup taken from one tenant applies to another unchanged. This is the whole-tenant version of the export/import round-trip.
 
 ```bash
 # 1. Capture the source tenant
 jamf-cli protect backup --output ./from-dev -p protect-dev
 
-# 2. Review what is about to land — ordinary YAML, one file per object
+# 2. Review what is about to land: ordinary YAML, one file per object
 find ./from-dev -name '*.yaml' | sort
 
 # 3. Hold back what should not cross the boundary. (api-clients and
@@ -292,23 +292,23 @@ diff -r ./from-dev ./from-prod
 
 `_meta` differs by construction, recording the tenant that wrote the directory and when, and so does anything you deleted from the source tree in step 3.
 
-Exactly two fields legitimately differ after a clone, and both are correct:
+Two fields differ after a clone, and both are correct:
 
-| Field | Why it differs |
+| Field | Reason |
 |---|---|
 | A plan's `commsConfig.fqdn` | The region-assigned IoT endpoint. The target keeps its own. |
 | An exception's `analyticUuid` | Rebound by name against the target. Custom analytics get per-tenant UUIDs, so **equality here would mean the rebinding failed.** |
 
-Everything else should match. A verified cross-tenant run: 26 documents applied, 0 failed, the re-run idempotent, and 24 of 32 files byte-identical with all 8 differences accounted for.
+Everything else matches.
 
-> An exception set's target analytic is exported by **name** as well as UUID, and the server *rejects* a foreign `analyticUuid` rather than accepting it: it answers `createExceptionSet: Action blocked due to dependencies on this resource.`, which names neither the analytic nor the uuid nor the reason. That is why restore applies exception sets after the analytics they reference, and why you should not hand-edit a UUID in an exported document.
+> An exception set's target analytic is exported by **name** as well as UUID, and the server *rejects* a foreign `analyticUuid`: it answers `createExceptionSet: Action blocked due to dependencies on this resource.`, naming neither the analytic nor the uuid nor the cause. Restore therefore applies exception sets after the analytics they reference. Do not hand-edit a UUID in an exported document.
 
 ## Port Analytic Severity Overrides Between Tenants
 
-Jamf-managed analytics cannot be edited: the server refuses `analytics apply` against any of them. A tenant *can* change an overlay: the severity the analytic is reported at, and the actions it triggers. That overlay is a tenant's own data and does not travel with `analytics export`, which emits only the community YAML definition and drops the overlay without a word.
+The server refuses `analytics apply` against a Jamf-managed analytic. A tenant *can* change an overlay: the severity the analytic is reported at, and the actions it triggers. That overlay is the tenant's own data, and it does not travel with `analytics export`, which emits the community YAML definition and drops the overlay with no warning.
 
 ```bash
-# What has this tenant customised?
+# List this tenant's customisations
 jamf-cli protect analytics overrides list -p protect-dev
 
 # Port the whole overlay to another tenant
@@ -323,7 +323,7 @@ git add overrides.json && git commit -m "protect: analytic overlay"
 jamf-cli protect analytics overrides apply --from-file overrides.json --yes -p protect-prod
 ```
 
-`apply` is convergent: an absent half of an entry means "no override" and `apply` clears it, so re-applying the same document is idempotent and the target ends up matching the document. `apply` reports and skips an entry naming an analytic that is absent from the target, or that is custom rather than Jamf-managed; the rest still apply. It reports a refused entry and carries on, then exits non-zero at the end with both counts.
+`apply` is convergent: an absent half of an entry means "no override" and `apply` clears it, so re-applying the same document is idempotent and the target ends up matching the document. `apply` reports and skips an entry naming an analytic the target lacks, and one naming a custom analytic; the rest still apply. It reports a refused entry and carries on, then exits non-zero at the end with both counts.
 
 For a one-off adjustment, use `set` instead: it sends only the flags you pass, so an omitted flag leaves that half of the overlay alone:
 
@@ -340,9 +340,9 @@ jamf-cli protect analytics overrides set BlazingKeylogger --clear-severity
 jamf-cli protect analytics overrides clear BlazingKeylogger --yes
 ```
 
-> **`analytics list` shows the published baseline severity, not the effective one.** An analytic overridden to `Low` still reads `High` there. Use `overrides list`, which shows baseline, tenant and effective side by side. That baseline column is the usual reason an override looks like it did not take.
+> **`analytics list` shows the published baseline severity.** An analytic overridden to `Low` still reads `High` there. Use `overrides list`, which shows baseline, tenant and effective side by side. That baseline column is the usual reason an override looks as though it did not take.
 
-`protect backup` captures the overlay as the `analytic-overrides` resource and `protect restore` replays it, so a whole-tenant capture already covers this. Port it separately when you want the detections' severity policy promoted on its own schedule.
+`protect backup` captures the overlay as the `analytic-overrides` resource and `protect restore` replays it, so a whole-tenant capture covers this. Port it on its own when the severity policy needs promoting on its own schedule.
 
 ## Download Installer Package
 
@@ -452,7 +452,7 @@ jamf-cli protect exception-sets export "Developer Tools" > dev-exceptions.json
 
 ## Group Unified Logging Filters into a Set (v1.27.0+)
 
-Filter sets let you assign a batch of unified logging filters to a plan as a unit, rather than managing them one by one.
+Filter sets assign a batch of unified logging filters to a plan as a unit.
 
 ```bash
 # Import the filters you want to group (community YAML schema)

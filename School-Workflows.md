@@ -137,16 +137,16 @@ jamf-cli multi --filter 'school-*' -- school devices list -o table
 
 ## Platform API with School
 
-Configure platform gateway credentials alongside your School credentials and the Platform commands appear under the `school` namespace too. The `school` resolver accepts a **tenant** ID only (`JAMF_TENANT_ID`, or the profile's `tenant-id`); `--environment-id` does not reach these commands. See [[Jamf School Commands#Platform API Commands (Optional)]].
+Configure platform gateway credentials alongside your School credentials and the Platform commands appear under the `school` namespace. The `school` resolver takes a **tenant** ID (`JAMF_TENANT_ID`, or the profile's `tenant-id`); `--environment-id` reaches none of these commands. See [[Jamf School Commands#Platform API Commands (Optional)]].
 
 ```bash
 # List blueprints
 jamf-cli school blueprints list
 
-# DDM declaration report for a device (by device ID) — --filter is required
+# DDM declaration report for a device (by device ID); --filter is required
 jamf-cli school ddm-reports device declarations <device-id> --filter 'active==true'
 
-# Full blueprint management is available — see Platform Workflows
+# Full blueprint management: see Platform Workflows
 # (Platform commands take a positional <id>; use --name to look up by name)
 jamf-cli school blueprints get --name "iPad Standard"
 jamf-cli school blueprints apply --from-file blueprint.json

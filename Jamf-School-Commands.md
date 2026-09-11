@@ -1,6 +1,6 @@
 # Jamf School Commands
 
-Jamf School commands live under the `school` namespace. Jamf School uses API key authentication (network ID + API key) rather than OAuth2. Commands reference School resources **by name** where possible. For shared CLI patterns (apply, scaffold, dry-run), see [[CLI Patterns]].
+Jamf School commands live under the `school` namespace. Jamf School authenticates with an API key (network ID + API key), and commands reference School resources **by name** where the API allows it. For shared CLI patterns (apply, scaffold, dry-run), see [[CLI Patterns]].
 
 ```
 jamf-cli school <resource> <action> [flags]
@@ -298,20 +298,20 @@ jamf-cli school dep-devices get "C02X1234"
 
 ## Platform API Commands (Optional)
 
-When platform gateway credentials are configured alongside School credentials, Platform API commands are available under the `school` namespace. These are the same commands available under `pro`: blueprints and DDM reports.
+With platform gateway credentials configured alongside School credentials, the `school` namespace gains the Platform API commands it shares with `pro`: blueprints and DDM reports.
 
-Platform access requires separate credentials (client ID, client secret, tenant ID, gateway URL) configured either via environment variables or the profile's platform fields. See [[Setup Guide#Jamf School Quick Start]] for configuration details.
+Platform access takes separate credentials (client ID, client secret, tenant ID, gateway URL), set through environment variables or the profile's platform fields. See [[Setup Guide#Jamf School Quick Start]] for configuration details.
 
-> **The `school` resolver takes a tenant ID only.** It reads `JAMF_TENANT_ID` or the profile's `tenant-id` and sends `X-Tenant-Id`; there is no environment code path, so `--environment-id` / `JAMF_ENVIRONMENT_ID` does not reach these commands even though their specs declare environment scope (`jamf-cli commands -o json` shows `"scopes": ["environment"]` on `school blueprints list`). With no tenant ID resolved, no platform client is built and no request is sent: the command reports `this command requires platform gateway auth`, and where a profile's level was withheld because the credentials came from the environment, the CLI appends a note naming the profile and the level it holds. Under `pro`, the same commands take either level.
+> **The `school` resolver takes a tenant ID.** It reads `JAMF_TENANT_ID` or the profile's `tenant-id` and sends `X-Tenant-Id`. `--environment-id` / `JAMF_ENVIRONMENT_ID` reaches no `school` command, even though the specs declare environment scope (`jamf-cli commands -o json` shows `"scopes": ["environment"]` on `school blueprints list`). With no tenant ID resolved, the CLI builds no platform client and sends no request: the command reports `this command requires platform gateway auth`. A profile's scope level travels with that profile's own credentials, so a `JAMF_CLIENT_ID` naming a different integration leaves the profile's level unused; the CLI then appends a note naming the profile and the level it holds. Under `pro`, the same commands take either level.
 
 ```bash
 # List blueprints (requires platform auth)
 jamf-cli school blueprints list
 
-# Get a blueprint — Platform commands take a positional <id>, so look up by --name
+# Get a blueprint: Platform commands take a positional <id>, so look up by --name
 jamf-cli school blueprints get --name "iPad Standard"
 
-# DDM declaration report for a device (by device ID) — --filter is required
+# DDM declaration report for a device (by device ID); --filter is required
 jamf-cli school ddm-reports device declarations <device-id> --filter 'active==true'
 ```
 
@@ -319,4 +319,4 @@ For full Platform command documentation, see [[Platform API Commands]].
 
 ## Auth
 
-Unlike Pro and Protect, School does not have an `auth token` command because School uses API key authentication (not OAuth2 tokens).
+School authenticates with an API key, so the namespace has no `auth token` command.

@@ -1,6 +1,6 @@
 # Jamf Protect Commands
 
-Jamf Protect commands live under the `protect` namespace. Every Protect command references a resource **by name** rather than by ID. `apply` is an idempotent upsert: it creates the resource if it does not exist and updates it if it does. `export` produces JSON or YAML that round-trips back through `apply`.
+Jamf Protect commands live under the `protect` namespace, and each one references a resource **by name**. `apply` is an idempotent upsert: it creates the resource when it does not exist and updates it when it does. `export` produces JSON or YAML that round-trips back through `apply`.
 
 For shared CLI patterns (apply, scaffold, pagination, dry-run), see [[CLI Patterns]].
 
@@ -51,7 +51,7 @@ jamf-cli protect overview -o json      # JSON for scripting
 
 ## Backup and Restore
 
-`protect backup` captures a whole Jamf Protect tenant to a local directory; `protect restore` replays that directory into a tenant. Backup writes every object to its own file under a per-resource subdirectory, in the same portable form the matching `export` command produces, with cross-resource references carried as **names** rather than server IDs, so a backup taken from one tenant restores into another. Restore walks the directory in dependency order and resolves each reference by name against the target as it goes: filters and analytics before the sets that name them, every set before the plans that bind them, roles before groups before users.
+`protect backup` captures a whole Jamf Protect tenant to a local directory; `protect restore` replays that directory into a tenant. Backup writes every object to its own file under a per-resource subdirectory, in the same portable form the matching `export` command produces, and carries cross-resource references as **names**, so a backup taken from one tenant restores into another. Restore walks the directory in dependency order and resolves each reference by name against the target as it goes: filters and analytics before the sets that name them, every set before the plans that bind them, roles before groups before users.
 
 ```bash
 # Capture the whole tenant (YAML, one file per object)
@@ -70,7 +70,7 @@ jamf-cli protect backup --output ./protect-backup --exclude users,api-clients
 # Replay a backup into a tenant
 jamf-cli protect restore --input ./protect-backup -p protect-staging --yes
 
-# Preview a restore — nothing is sent to the API
+# Preview a restore: nothing is sent to the API
 jamf-cli protect restore --input ./protect-backup -n
 
 # Restore only plans, and include the objects every tenant ships with
@@ -98,62 +98,62 @@ jamf-cli protect restore --input ./protect-backup \
 | `--include-defaults` | Also apply objects every tenant is provisioned with (built-in roles, the Default group, the Default Analytic Set) |
 | `--yes` | Skip the confirmation prompt |
 
-`--resources` and `--exclude` compose (allowlist first, then denylist) and both shell-complete. Both commands render the accepted resource vocabulary into their own `--help`, marking which entries are a single document rather than a collection and which are captured but never replayed. Read that rather than memorising a list, since it is generated from the same table the commands run from.
+`--resources` and `--exclude` compose (allowlist first, then denylist) and both shell-complete. Both commands render the accepted resource vocabulary into their own `--help`, marking which entries are a single document and which are captured without being replayed. Read that instead of memorising a list.
 
-> **`--output` on `protect backup` is a destination directory, not an output format.** A local flag shadows the inherited one, so the global `-o` shorthand is unavailable on that command, and `--format` picks the file encoding instead. A `JAMF_CLI_ARGS='-o json'` default (see [[CI/CD & Scripting]]) will exit 2 on `protect backup`; unset it for that step. `protect restore` takes `--input`, so it keeps `-o` as normal.
+> **`--output` on `protect backup` names a destination directory.** That local flag shadows the inherited one, so the global `-o` shorthand is gone on that command and `--format` picks the file encoding. A `JAMF_CLI_ARGS='-o json'` default (see [[CI/CD & Scripting]]) exits 2 on `protect backup`; unset it for that step. `protect restore` takes `--input`, so it keeps `-o`.
 
 ### Exit codes
 
-Backup tolerates a partial failure: it records a resource that fails to export in `_failures.yaml` (`_failures.json` under `--format json`) and carries on, so one broken resource cannot cost you the rest of the backup. The command still exits non-zero, so a scheduled job can tell an incomplete backup from a good one. A mixed restore result exits **7** (`PartialFailure`), not 1. The global `--allow-partial-failure` downgrades either to a warning and exit 0; see [[Error Handling & Exit Codes]].
+Backup tolerates a partial failure: it records a resource that failed to export in `_failures.yaml` (`_failures.json` under `--format json`) and carries on with the rest. The command then exits non-zero, so a scheduled job can tell an incomplete backup from a good one. A mixed restore result exits **7** (`PartialFailure`). The global `--allow-partial-failure` downgrades either to a warning and exit 0; see [[Error Handling & Exit Codes]].
 
 ### Pruning
 
-Backup removes documents an earlier run left that no longer match the tenant, and reports each removal. Without that, a backup directory is the union of every run that ever wrote to it, and since restore applies whatever it finds, it would recreate an object you deleted from the tenant and report nothing. `--no-prune` keeps them.
+Backup removes documents an earlier run left that no longer match the tenant, and reports each removal. `--no-prune` keeps them, and a later restore then recreates an object you deleted from the tenant.
 
-Only files this command could itself have written are ever candidates: inside a directory named after one of its own resources, or the single file a singleton owns, and only with an extension restore reads. A resource whose export failed is never pruned.
+The candidates are files this command could have written itself: inside a directory named after one of its own resources, or the single file a singleton owns, and carrying an extension restore reads. A resource whose export failed is never pruned.
 
-Pruning is keyed on the object set of the tenant being backed up *right now*, so backup **refuses** it when the directory's `_meta` document records another tenant having written there: pointed at another tenant's backup it would delete their documents for every object this tenant does not have. Each run appends its own tenant URL to `_meta` and claims the directory before writing anything.
+Pruning is keyed on the object set of the tenant being backed up *right now*, so backup **refuses** it when the directory's `_meta` document records another tenant having written there: pointed at another tenant's backup it would delete their documents for every object this tenant lacks. Each run appends its own tenant URL to `_meta` and claims the directory before writing anything.
 
-| State of `_meta` beside existing documents | What happens |
+| State of `_meta` beside existing documents | Result |
 |---|---|
 | Records another tenant | The prune is refused; `--no-prune` writes alongside them and records this tenant too |
 | Present but unparseable | The whole run is refused, `--no-prune` included: rewriting a manifest it cannot read would drop the other tenant's claim |
-| Absent, zero-length, or naming no tenant | Only the prune is refused; `--no-prune` is the way forward, and it records the tenant so the next run prunes normally |
+| Absent, zero-length, or naming no tenant | The prune alone is refused; `--no-prune` is the way forward, and it records the tenant so the next run prunes as usual |
 
-The global `-n, --dry-run` covers the pruning and nothing else: backup still writes the documents, because that is what `--output` asked for and it is how `pro backup` behaves under the same flag, but it deletes nothing and reports every removal it would have made as `[dry-run]`.
+The global `-n, --dry-run` covers the pruning and nothing else: backup writes the documents `--output` asked for, deletes nothing, and reports every removal it would have made as `[dry-run]`.
 
-> `pro backup` does **not** prune. The divergence is deliberate: Jamf Pro has no restore command, so a stale file there only misleads a diff, while here it resurrects a deleted object.
+> `pro backup` does **not** prune. Jamf Pro has no restore command, so a stale file there misleads a diff; here it would resurrect a deleted object.
 
 ### Secrets on disk
 
-Two resources can carry a third-party credential, so backup writes them **`0600`** and reports the reason at the end of the run, so you know what is in the tree before you commit it:
+Two resources can carry a third-party credential, so backup writes them **`0600`** and names them at the end of the run, before you commit the tree:
 
-| Resource | Why |
+| Resource | Credential exposure |
 |---|---|
 | `action-configs` | Backup captures an HTTP report client's request headers verbatim, a bearer token or API key among them. Redacting them would break restore. |
 | `data-forwarding` | Its `cloudformation` blob embeds a tenant-specific IAM ExternalId. |
 
 Git records no non-execute permissions, so a clone of a backup repository hands every file back `0644`. Treat a backup tree as a secret: keep those two paths out of version control, or encrypt the tree (see [[Secrets & Keychain]]).
 
-### What restore does not replay
+### Resources restore skips
 
-Restore **updates what exists and creates what does not. It never deletes.** An object present in the tenant but absent from the backup survives untouched. Per-object granularity is the filesystem: delete files from the backup directory to skip them, which is how you restore synthetic users while holding real ones back.
+Restore **updates what exists, creates what is missing, and deletes nothing.** An object in the tenant that the backup does not carry survives untouched. Per-object granularity is the filesystem: delete files from the backup directory to skip them, which is how you restore synthetic users while holding real ones back.
 
-**Backup captures no Jamf-managed content.** Jamf Protect publishes those definitions centrally, they are identical in every tenant, and the server refuses to write them. What a tenant changed *about* them is captured separately as the `analytic-overrides` resource; see [Analytic Overrides](#analytic-overrides) below.
+**Backup captures no Jamf-managed content.** Jamf publishes those definitions, they are identical in every tenant, and the server refuses to write them. A tenant's own changes to them are captured as the `analytic-overrides` resource; see [Analytic Overrides](#analytic-overrides) below.
 
-Backup captures three more things and deliberately does not replay them, reporting each one it skips:
+Backup captures three more things without replaying them, and reports each one it skips:
 
 - **Tenant defaults**: the built-in roles, the Default group and the Default Analytic Set every tenant is provisioned with. `--include-defaults` applies them anyway.
 - **`api-clients`**: the server issues a new secret on create, so a replayed client is not the original.
 - **`data-forwarding`**: its response is not its update shape, and the `cloudformation` blob is tenant-specific.
 
-`insights` and `connections` are captured as state documents for reference rather than as objects: the insight catalogue is Jamf-published, so only the enabled/disabled split is a tenant's own data, and identity provider connections have no create API at all.
+`insights` and `connections` are captured as state documents for reference: the insight catalogue is Jamf-published, so the enabled/disabled split is the tenant's own data, and identity provider connections have no create API.
 
-### Restore clears where `plans apply` does not
+### Membership lists on restore
 
-`plans apply` treats an omitted or empty reference list as "leave existing membership unchanged". `protect restore` is the exception, because its contract is that the target ends up matching the document, so it *sends* an absent membership list as an empty one. Without that, a binding added to a plan after the backup was taken would survive a rollback. The one binding restore cannot converge is `usbControlSet`: the API has no explicit-null mechanism for it, so a removable storage control set detached after the backup stays detached in the document and attached on the tenant.
+`plans apply` reads an omitted or empty reference list as "leave existing membership unchanged". `protect restore` converges the target on the document, so it *sends* an absent membership list as an empty one and a binding added to a plan after the backup is removed on a rollback. `usbControlSet` is the one binding restore cannot converge: the API has no explicit-null mechanism for it, so a removable storage control set detached after the backup stays detached in the document and attached on the tenant.
 
-A cross-tenant clone is verified end to end: 26 documents applied, 0 failed, and a re-run idempotent. Exactly two fields legitimately differ afterwards: a plan's `commsConfig.fqdn`, which is the region-assigned IoT endpoint the target keeps as its own, and an exception's rebound `analyticUuid`, where equality would mean the name rebinding had *failed*.
+Two fields differ after a cross-tenant clone, and both are correct: a plan's `commsConfig.fqdn`, the region-assigned IoT endpoint the target keeps as its own, and an exception's rebound `analyticUuid`, where a match would mean the name rebinding failed.
 
 ## Plans
 
@@ -191,7 +191,7 @@ jamf-cli protect plans config-profile "Default Plan" --sign --no-pppc
 jamf-cli protect plans config-profile "Default Plan" -O /tmp/protect.mobileconfig
 ```
 
-> **Since v1.27.0:** the plan reference collections `exceptionSets`, `analyticSets`, and `unifiedLoggingFilterSets` are additive: an omitted or empty list leaves existing membership unchanged rather than clearing it. A set's own membership list is not: `ulfs apply` (`filters`) and `analytic-sets apply` (`analytics`) always send the field, so an omitted list clears it.
+> **Note:** the plan reference collections `exceptionSets`, `analyticSets`, and `unifiedLoggingFilterSets` are additive: an omitted or empty list leaves existing membership as it is. A set's own membership list behaves the other way: `ulfs apply` (`filters`) and `analytic-sets apply` (`analytics`) send the field on every call, so an omitted list clears it.
 
 ### config-profile flags
 
@@ -268,13 +268,13 @@ jamf-cli protect analytics delete "Old Rule" --yes
 
 > **Note:** The `import` command uses the community YAML schema from the [jamf/jamfprotect](https://github.com/jamf/jamfprotect) repository. `import` updates an existing analytic matched by name and creates the rest.
 
-> **Note:** `apply`, `import` and `delete` only work on **custom** analytics. Jamf-managed analytics (`jamf: true`) cannot be edited, and `analytics export` drops the tenant customisations that *can* be changed. See [Analytic Overrides](#analytic-overrides).
+> **Note:** `apply`, `import` and `delete` work on **custom** analytics. The server refuses an edit to a Jamf-managed analytic (`jamf: true`), and `analytics export` drops the tenant customisations that *can* be changed. See [Analytic Overrides](#analytic-overrides).
 
 ## Analytic Overrides
 
-Jamf Protect publishes analytics centrally. A stock tenant's `analytics list` returns roughly 156 rows all flagged `jamf: true`, and the server refuses to write any of their definitions: `analytics apply` against one comes back with *"This mutation may only be used for custom analytics"*. A tenant **can** change an overlay on top of the published definition: the severity the analytic is reported at (`tenantSeverity`) and the actions it triggers (`tenantActions`). `protect analytics overrides` reads and writes that overlay.
+Jamf publishes the analytic catalogue itself. A stock tenant's `analytics list` returns about 156 rows all flagged `jamf: true`, and the server refuses to write any of their definitions: `analytics apply` against one answers *"This mutation may only be used for custom analytics"*. A tenant **can** change an overlay on top of the published definition: the severity the analytic is reported at (`tenantSeverity`) and the actions it triggers (`tenantActions`). `protect analytics overrides` reads and writes that overlay.
 
-Because the definition itself is identical in every tenant, the overlay is the only part of a Jamf-managed analytic worth capturing, so `protect backup` captures it as the `analytic-overrides` resource rather than the analytics themselves.
+The definition is identical in every tenant, so the overlay is the part of a Jamf-managed analytic worth capturing, and `protect backup` captures it as the `analytic-overrides` resource.
 
 ```bash
 # List analytics this tenant has overridden
@@ -336,10 +336,10 @@ jamf-cli protect analytics overrides apply --scaffold
 
 The two write the same overlay and differ in what an omission means, which decides which one you want:
 
-- **`set` is a partial edit.** It sends only the flags you pass; an omitted flag leaves that half of the overlay untouched. Use `--clear-severity` / `--clear-actions` to remove one half explicitly.
+- **`set` is a partial edit.** It sends only the flags you pass; an omitted flag leaves that half of the overlay untouched. Use `--clear-severity` / `--clear-actions` to remove one half.
 - **`apply` is convergent.** An absent half in the document means "no override", so `apply` *clears* it. That is what makes re-applying the same document idempotent, and makes it a safe promotion step.
 
-`overrides export` is keyed by analytic **name**, so a document carries between tenants. `apply` matches each entry by name and reports-then-skips an entry naming an analytic that is absent from the target, or one that is custom rather than Jamf-managed. `apply` reports an entry the server refuses in the same way and carries on, so the summary says how many landed and how many failed, and the command then exits non-zero. Aborting at the first refusal would leave the earlier entries written and unreported and the rest never attempted, which is impossible to retry from. The `analytic-overrides` restore closure in `protect restore` behaves the same way.
+`overrides export` is keyed by analytic **name**, so a document carries between tenants. `apply` matches each entry by name and reports-then-skips an entry naming an analytic the target lacks, or a custom one. It handles an entry the server refuses the same way and carries on, so the summary says how many landed and how many failed, and the command exits non-zero. The `analytic-overrides` closure in `protect restore` behaves the same way.
 
 The document shape (from `overrides apply --scaffold`):
 
@@ -360,13 +360,13 @@ The document shape (from `overrides apply --scaffold`):
 }
 ```
 
-### Two traps
+### Reading severity and exports
 
-> **`analytics list` reports the published baseline severity, not the effective one.** An analytic you have overridden to `Low` still displays as `High` there, because the column is the published value. `overrides list` shows baseline, tenant and effective side by side: its table carries `baselineSeverity`, `tenantSeverity` and the resolved `severity` (and the same three for actions).
+> **`analytics list` reports the published baseline severity.** An analytic you overrode to `Low` still displays as `High` there. `overrides list` shows baseline, tenant and effective side by side: its table carries `baselineSeverity`, `tenantSeverity` and the resolved `severity`, and the same three for actions.
 
-> **`analytics export` discards the overlay without warning.** It emits only the community YAML definition, dropping `tenantSeverity` and `tenantActions`, which is the customisation a tenant made. Use `overrides export` for that half; the two are complementary rather than alternatives.
+> **`analytics export` drops the overlay, with no warning.** It emits the community YAML definition and leaves out `tenantSeverity` and `tenantActions`, the customisation a tenant made. Use `overrides export` for that half; a full picture takes both.
 
-`Analytic.hash` is a revision stamp, not a content hash: it changes across a mutate-and-revert cycle that leaves the content identical. Do not use it for change detection or as a cross-tenant identity key.
+`Analytic.hash` is a revision stamp: it changes across a mutate-and-revert cycle that leaves the content identical. Do not use it for change detection or as a cross-tenant identity key.
 
 ## Analytic Sets (`as`)
 
@@ -590,7 +590,7 @@ jamf-cli protect unified-logging-filter-sets list
 # Get a set by name
 jamf-cli protect ulfs get "Auth Logging"
 
-# Export a set (filters referenced by name — portable across tenants)
+# Export a set (filters referenced by name, so it is portable across tenants)
 jamf-cli protect ulfs export "Auth Logging"
 
 # Create or update a set
@@ -683,7 +683,7 @@ jamf-cli protect permissions
 jamf-cli protect permissions -o json
 ```
 
-Use it to check that your API client holds the right privileges before running commands that require specific permissions.
+Check it before running a command that needs a specific privilege.
 
 ## Roles
 
@@ -822,7 +822,7 @@ jamf-cli protect downloads websocket-auth
 > jamf-cli protect downloads network-content-filter-profile --unsigned -O ./NetworkContentFilter.mobileconfig
 > ```
 >
-> Jamf Pro signs profiles itself on upload and rejects pre-signed input, so `--unsigned` is what you want before feeding the file into Jamf Pro (e.g. via `--mobileconfig-file` on `classic-macos-config-profiles apply`; see [[Jamf Pro Commands#Deploying from a .mobileconfig file]]). This is unrelated to `--sign` on `protect plans config-profile <name>`, which asks the Protect API to *add* a signature to an otherwise-unsigned profile, the opposite direction. `network-content-filter-profile` requires `jamfprotect-go-sdk` v0.7.0+ (bundled since v1.21.0) and errors if the tenant has no network content filter profile configured.
+> Jamf Pro signs profiles itself on upload and refuses pre-signed input, so pass `--unsigned` before feeding the file into Jamf Pro (e.g. via `--mobileconfig-file` on `classic-macos-config-profiles apply`; see [[Jamf Pro Commands#Deploying from a .mobileconfig file]]). `--sign` on `protect plans config-profile <name>` runs the other direction: it asks the Protect API to *add* a signature to an unsigned profile. `network-content-filter-profile` requires `jamfprotect-go-sdk` v0.7.0+ (bundled since v1.21.0) and errors where the tenant has no network content filter profile configured.
 
 ## Config Freeze (`cf`)
 

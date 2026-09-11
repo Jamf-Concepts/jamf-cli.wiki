@@ -34,7 +34,7 @@ Read Graham's [full write-up](https://grahamrpugh.com/2026/04/12/jamf-cli-runner
 
 Tony Young's [jamf-reports-community](https://github.com/tonyyo11/jamf-reports-community) is a Python-based reporting tool that generates Excel workbooks from Jamf Pro data, with no Power BI or custom infrastructure behind it.
 
-When configured with jamf-cli, it pulls live data for fleet overview, device summaries, extension attribute coverage, software installs, patch compliance, policy/profile deployment health, and mobile device inventory. It also supports Jamf Protect overview sheets and Platform API blueprint/DDM status (preview).
+Configured with jamf-cli, it pulls live data for fleet overview, device summaries, extension attribute coverage, software installs, patch compliance, policy/profile deployment health, and mobile device inventory. It also supports Jamf Protect overview sheets and Platform API blueprint/DDM status (preview).
 
 Features:
 
@@ -90,6 +90,6 @@ Auth options cover local admin credentials (the app creates a dedicated API clie
 
 ## Command-Line-User-Bridge
 
-Matt Jerome's [Command-Line-User-Bridge](https://github.com/mattdjerome/Command-Line-User-Bridge) is a bash script that wraps jamf-cli in a swiftDialog-driven UI. It presents menus and forms so users can trigger jamf-cli commands through point-and-click dialogs rather than the terminal. Useful for teams who want the CLI's reach without learning the command line.
+Matt Jerome's [Command-Line-User-Bridge](https://github.com/mattdjerome/Command-Line-User-Bridge) is a bash script that wraps jamf-cli in a swiftDialog-driven UI. It presents menus and forms so users can trigger jamf-cli commands through point-and-click dialogs, with no terminal involved. Useful for teams who want the CLI's reach without learning the command line.
 
 Requires jamf-cli and swiftDialog (auto-installed if missing).

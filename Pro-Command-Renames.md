@@ -1,24 +1,10 @@
 # Pro Command Renames
 
-In **v1.29.0** every `jamf-cli pro` resource command name changed source. Names now come from the Jamf Pro API's own OpenAPI tags and URL paths. They used to come from the filename each resource's paths were split into — upstream's jss module names, which appear in no published spec and in no API reference.
+In **v1.29.0** the `jamf-cli pro` resource command names changed source: they come from the Jamf Pro API's own OpenAPI tags and URL paths instead of the filename each resource's paths were split into. **163 resources became 135**: 38 renamed, 24 merged, 13 split.
 
-**163 resources became 135**: 38 renamed, 24 merged, 13 split. Every former name still works until **2027-03-09**, and warns on stderr while it does.
+100 former names resolve to their replacement until **2027-03-09** and warn on stderr. Three refuse. Names in the `protect`, `school`, `security` and `platform` namespaces did not move, and the 53 Classic API (`/JSSResource`) resources keep theirs. One exception to watch: `pro classic-ldap` is a modern Pro API resource at `/v1/classic-ldap/{id}`, renamed from `pro classic-ldaps`. The Classic API's LDAP resource is `pro classic-ldap-servers`, which is unchanged.
 
-## Do I need this page?
-
-Yes, if you script `jamf-cli pro` and have not run your scripts against v1.29.0 yet. The renames are broad and one class of breakage is silent.
-
-No, if you only use `protect`, `school`, `security` or `platform`. Nothing outside the `pro` namespace is affected, and nothing addressing the **Classic API** moved: all 53 `/JSSResource` resources keep their names.
-
-`pro classic-ldap` looks like a counter-example and is not one. It is a modern Pro API resource at `/v1/classic-ldap/{id}` whose OpenAPI tag is literally `classic-ldap`, and it *was* renamed — from `pro classic-ldaps`. The Classic API's LDAP resource is `pro classic-ldap-servers`, which is unchanged.
-
-If you only ever type commands interactively, the deprecation warning will find you.
-
-> **What this page is not.** Almost nothing here changes the request the CLI sends. Every rename is a command name, and the HTTP call behind it is the one v1.28.0 made. The exceptions are enumerated: [9 endpoints are no longer ingested](#9-endpoints-are-no-longer-ingested), and the handful of commands whose name used to point at the wrong endpoint are called out where they appear.
-
-## The five ways this can break you
-
-Find yours, then read that section.
+Find your symptom, then read that section.
 
 | Symptom | Exit code | Section |
 |---|---|---|
@@ -28,46 +14,28 @@ Find yours, then read that section.
 | `` `pro X` no longer exists: …`` with no replacement named | 1 | [3 withdrawn names](#3-withdrawn-names) |
 | **It exits 0 and prints help text where it used to print data** | 0 | [3 former leaves that are now command groups](#3-former-leaves-that-are-now-command-groups) |
 
-The last row is the one to check even if nothing has failed yet. A pipeline reading its output does not fail — it reads a usage message as data.
-
-## Why the names changed
-
-The old name was a filename, and four unrelated things were being read off that filename with nothing stating any of them: the command name, which API version family the endpoint belonged to, whether a `-preview` tag reached a command at all, and whether the ingest was allowed to delete the file.
-
-Two defects followed.
-
-**The ingest was not reproducible.** Wiping `specs/` and re-ingesting the same document produced 132 resources instead of 169 — 73 operations dropped and 18 `-preview` endpoints published as commands — at exit 0.
-
-**Version consolidation keyed on a `-vN` filename suffix.** That is how this CLI came to send `/v3/computers-inventory` on every `pro computers-inventory` command while `/v4` was the version the gateway served, and why the two v4-only operations (`erase`, `remove-mdm-profile`) were never generated at all. Nothing failed: v3 answered on an instance. It surfaced only when the gateway withdrew v1, v2 and v3, at which point the version the CLI happened to send became the one refused before a request leaves the process.
-
-Both are now properties of the paths rather than of a filename. Ten of the renames were outright bugs the filenames had baked in — eight double plurals (`csas`, `slasas`, `oidcs`, `cloud-informations`, `inventory-informations`, `jamf-pro-informations`, `device-compliance-informations`, `jamf-remote-assist-session-histories`), `mac-os-managed-software-updates`, and two names that described the wrong thing: `patch-titles` held a single `POST` accepting a disclaimer, and `dss-proxies` held `/v1/dss-declarations/{id}`.
-
-`pro users` and `pro patch-policies` **keep their names**, and both were briefly on the renamed list. A resource whose paths carry two tags has to be named by one of them, and the tag was being taken from whichever of its paths sorted last — which named the `/v1/users` CRUD after two `recalculate` actions tagged `smart-user-groups`, and `/v2/patch-policies` after its own logs sub-path. `pro user-smart-groups` and `pro patch-policy-logs` are the aliases now, both resources having folded into the one they act on, and every verb from each survives under its new parent unchanged.
-
 ## The migration window
 
-Every former resource name resolves until **2027-03-09**. 100 of them resolve to their replacement and warn; 3 refuse, because their endpoints are no longer ingested.
+Each of the 100 retired names prints a warning on stderr naming its replacement, then runs:
 
 ```
-$ jamf-cli pro icons list
+$ jamf-cli pro icons get 1
 warning: `icons` is a deprecated name for `icon` and stops working after 2027-03-09. Use `pro icon`.
+{
+  "id": 1,
+  "url": "https://euw2.ics.services.jamfcloud.com/icon/hash_ff1733d65bba..."
+}
 ```
 
-The warning goes to **stderr** and the command then runs normally, so stdout is unchanged and a pipeline keeps working. It is **not silenced by `--quiet` or `--no-hints`** — a migration signal a CI job can turn off is a migration signal a CI job will not see.
+stdout is unchanged, so a pipeline keeps working. Neither `--quiet` nor `--no-hints` suppresses the warning, and it fires wherever a global flag sits, so `jamf-cli pro -p ci-svc icons get 1` warns too.
 
-It also fires wherever a global flag sits. `jamf-cli pro -p ci-svc icons get 1` used to read `ci-svc` as the resource name and print nothing, which meant the signal the whole window rests on was absent for all 100 names in the one invocation shape CI uses most.
+After 2027-03-09 the aliases are deleted and all 100 names answer `unknown command` at exit 2.
 
-After 2027-03-09 the aliases are deleted. The build fails until they are, and 60 days ahead of that a weekly scheduled build starts failing, so the removal is written rather than discovered.
-
-`pro jcds` is the one former name that is **not** on the expiring list. It is a curated short alias now, along with `pro jcds-files` for the half the sub-resource split gave a command of its own. `jamf-cloud-distribution-service-files` is 37 characters and is not a name anyone types.
-
-### Telling a permanent alias from an expiring one
-
-Both kinds resolve silently in `--help` and both appear in the `aliases` field of `jamf-cli commands -o json`, which does not distinguish them. The warning on stderr is the only signal that separates the two: a curated short alias (`comp`, `cat`, `bp`, `jcds`) never warns, and every one of the 100 retired names always does.
+Retired names and curated short aliases both appear in the `aliases` field of `jamf-cli commands -o json`, which does not separate them. The warning does: a retired name warns, a curated short alias does not. `pro jcds` and `pro jcds-files` are curated short aliases, so they do not expire and do not warn.
 
 ## The renamed resources
 
-96 names, each a cobra alias on its replacement. Every one warns and works.
+96 names, each a cobra alias on its replacement. Each warns and works.
 
 | Was | Is now |
 |---|---|
@@ -170,7 +138,7 @@ Both kinds resolve silently in `--help` and both appear in the `aliases` field o
 
 ### Four that redirect two tokens deep
 
-A cobra alias is a name on one command, so it can only resolve to a direct child of `pro`. These four point at a *nested* command and are registered as a hidden second instance of that subtree, built from the same generated constructor, so the redirect cannot drift from what it redirects to. Each warns and works.
+These four resolve to a nested command. Each warns and works.
 
 | Was | Is now |
 |---|---|
@@ -179,69 +147,53 @@ A cobra alias is a name on one command, so it can only resolve to a direct child
 | `pro self-service-settings` | `pro self-service settings` |
 | `pro sso-settings-cert` | `pro sso-settings cert` |
 
-`pro self-service-settings get` is the one worth calling out: it resolved correctly before the nesting and would have answered `unknown command "get"` after it.
-
 ## 3 withdrawn names
 
-These three refuse, because there is no command to alias them to. Two are endpoints that are no longer ingested; the third is a generated resource `pro.go` removes outright in favour of a hand-written command.
-
-**They exit 1 (`general`), not 2.** A retired name that resolves is a naming mistake, and exit 2 is right for one. These are not a corrected command line away from working, and two of the three are a capability that is gone.
+These three have no command to alias to, so they refuse at exit **1**. `--help` on any of them prints a `Removed` line carrying the same reason, at exit 0.
 
 ```
 $ jamf-cli pro servers
-message: `pro servers` no longer exists: `/settings/issueTomcatSslCertificate` was an
-         unversioned legacy endpoint with no replacement in the versioned API
+`pro servers` no longer exists: `/settings/issueTomcatSslCertificate` was an
+unversioned legacy endpoint with no replacement in the versioned API
 
 $ jamf-cli pro remote-administration-configurations
-message: `pro remote-administration-configurations` no longer exists: the bare
-         `/preview/remote-administration-configurations` collection is no longer ingested;
-         the family under it ships as `pro team-viewer-remote-administration`
+`pro remote-administration-configurations` no longer exists: the bare
+`/preview/remote-administration-configurations` collection is no longer ingested;
+the family under it ships as `pro team-viewer-remote-administration`
 
 $ jamf-cli pro redeploy-jamf-management-frameworks
-message: `pro redeploy-jamf-management-frameworks` no longer exists: the redeploy action
-         moved to `pro computer-inventory redeploy-framework` (aliased `comp`), which
-         targets by serial, name or group
+`pro redeploy-jamf-management-frameworks` no longer exists: the redeploy action
+moved to `pro computer-inventory redeploy-framework` (aliased `comp`), which
+targets by serial, name or group
 ```
-
-Two of the three name somewhere to go. `pro servers` does not, because nothing replaced it.
-
-`pro redeploy-jamf-management-frameworks` is the odd one: the endpoint is fine and the capability is not gone. The generated command took an `<id>`; the hand-written replacement targets by `--serial`, `--name` or `--group` and confirms, and `pro.go` removes the generated resource rather than shipping both. So it refuses here for the mechanical reason — nothing left to alias to — rather than because a request was withdrawn.
-
-`--help` on any of the three prints `Removed — …` and the reason, at exit 0, so they are discoverable without running them.
 
 ## 48 invocations an alias cannot cover
 
-An alias maps one resource name to one replacement. Where a resource **split**, or where an operation's name is derived from a path segment that now sits under a different resource, the alias resolves the resource and the subcommand then does not exist — so cobra's `unknown command` is the answer, on the class of mistake that is hardest to self-diagnose, because the resource name is right and only the verb moved.
-
-All 48 answer with the new invocation named instead:
+An alias maps one resource name to one replacement. Two cases escape it: a resource that split, and an operation whose name derives from a path segment that now sits under a different resource. In both the alias resolves the resource and the subcommand does not exist, so all 48 answer at **exit 2** with the new invocation named:
 
 ```
 $ jamf-cli pro policy-properties policy-properties
-message: `pro policy-properties policy-properties` no longer exists: the operation moved
-         when command names started coming from the spec
-hint:    the endpoint is unchanged; run `jamf-cli pro policy-properties get`
+`pro policy-properties policy-properties` no longer exists: the operation moved
+when command names started coming from the spec
+hint: the endpoint is unchanged; run `jamf-cli pro policy-properties get`
 ```
 
-**Exit code 2**, the same as every other command that does not exist. What is missing here is the pointer, not a classification, and a second exit code for one class only makes a wrapper script harder to write.
+Both spellings reach the refusal: the old resource name through its alias, and the new name as typed. `pro schedulers triggers` and `pro scheduler triggers` both name `pro scheduler-jobs triggers`. The endpoint is unchanged in all 48 cases, and the refusals retire with the aliases on 2027-03-09.
 
-Both spellings reach it — the old resource name through its alias, and the new one directly. `pro schedulers triggers` and `pro scheduler triggers` both report the move and both name `pro scheduler-jobs triggers`. The endpoint is unchanged in all 48 cases.
+45 are in the table below. The other three are verbs whose meaning moved, in [3 verbs whose meaning moved](#3-verbs-whose-meaning-moved).
 
-45 of them are in the table below. The other 3 are verbs whose *meaning* moved rather than their name, in [the next section](#3-verbs-whose-meaning-moved).
-
-**Two of the refusals name two replacements each.** Two pairs of old invocations collapse onto one name once the alias resolves, and each pair's endpoints went to different places — so naming one of the two would send half the callers somewhere wrong. The table below lists each old invocation on its own row with the replacement that serves it; the runtime refusal cannot tell which of the pair you typed, so it names both:
+Two refusals name two replacements each, because two pairs of old invocations collapse onto one name once the alias resolves and each pair's endpoints went to different places:
 
 ```
 $ jamf-cli pro enrollment-settings list
 warning: `enrollment-settings` is a deprecated name for `enrollment` and stops working after 2027-03-09. Use `pro enrollment`.
-message: `pro enrollment list` no longer exists: the operation moved when command names
-         started coming from the spec
-hint:    two commands share the old name: `jamf-cli pro enrollment access-management` and
-         `jamf-cli pro enrollment-access-groups list`
+`pro enrollment list` no longer exists: the operation moved when command names
+started coming from the spec
+hint: two commands share the old name: `jamf-cli pro enrollment access-management` and
+`jamf-cli pro enrollment-access-groups list`
 ```
 
-The same happens for `pro mobile-device-prestages delete-multiple` and `pro mobile-device-prestage-scopes delete-multiple`, which both resolve to `pro mobile-device-prestages delete-multiple` and went to `attachments-delete-multiple` and `scope-delete-multiple` respectively. Pick by the endpoint.
-
-The refusals retire with the aliases on 2027-03-09.
+`pro mobile-device-prestages delete-multiple` and `pro mobile-device-prestage-scopes delete-multiple` answer the same way, naming `attachments-delete-multiple` and `scope-delete-multiple`. Pick by the endpoint in the table.
 
 | Was | Is now | Endpoint |
 |---|---|---|
@@ -293,17 +245,15 @@ The refusals retire with the aliases on 2027-03-09.
 
 ## 3 verbs whose meaning moved
 
-`enrollment-customizations` and `enrollment-customization-panels` were two resources and are one now. Both shipped a `create`, an `update` and a `delete`, and only one can keep the plain verb — it is the resource's own root, which is the customization rather than the panel.
-
-So those three verbs under the **panels** spelling resolve to a live command that addresses a different object, and are refused rather than left to run:
+`enrollment-customization-panels` and `enrollment-customization` are one resource now, and its plain `create`, `update` and `delete` address the customization: `POST /v2/enrollment-customizations` and `PUT`/`DELETE /v2/enrollment-customizations/{id}`. The three panel writes under the panels spelling are refused at exit 2:
 
 ```
 $ jamf-cli pro enrollment-customization-panels update 1 2
 warning: `enrollment-customization-panels` is a deprecated name for `enrollment-customization` and stops working after 2027-03-09. Use `pro enrollment-customization`.
-message: `pro enrollment-customization-panels update` no longer names this operation:
-         `enrollment-customization-panels` and `enrollment-customization` are one resource
-         now, and its plain verbs are the resource's own
-hint:    run `jamf-cli pro enrollment-customization ldap-update`
+`pro enrollment-customization-panels update` no longer names this operation:
+`enrollment-customization-panels` and `enrollment-customization` are one resource
+now, and its plain verbs are the resource's own
+hint: run `jamf-cli pro enrollment-customization ldap-update`
 ```
 
 | Was | Is now | Endpoint |
@@ -312,13 +262,11 @@ hint:    run `jamf-cli pro enrollment-customization ldap-update`
 | `pro enrollment-customization-panels update` | `pro enrollment-customization ldap-update` | `PUT /v1/enrollment-customization/{id}/ldap/{panel-id}` |
 | `pro enrollment-customization-panels delete` | `pro enrollment-customization all-delete` | `DELETE /v1/enrollment-customization/{id}/all/{panel-id}` |
 
-The panel **reads** under that spelling (`all`, `ldap`, `sso`, `text`, `markdown`, `parse-markdown`) are unchanged.
-
-`pro enrollment-customization create`, `update` and `delete` now address the customization: `POST /v2/enrollment-customizations`, `PUT`/`DELETE /v2/enrollment-customizations/{id}`. In v1.28.0 and earlier they addressed an LDAP panel — see [19 write operations that now ship](#19-write-operations-that-now-ship).
+The panel reads under that spelling (`all`, `ldap`, `sso`, `text`, `markdown`, `parse-markdown`) are unchanged.
 
 ## 3 former leaves that are now command groups
 
-The sharpest edge of this change, because the failure is silent in the worst way: the path still resolves, still exits **0**, and prints usage text where it used to return data. A job piping one of these into `jq` gets help.
+These three paths resolve, exit **0** and print usage text where they returned data before. A job piping one of them into `jq` gets a usage message.
 
 | Was (returned data) | Is now | The data is at |
 |---|---|---|
@@ -326,50 +274,21 @@ The sharpest edge of this change, because the failure is silent in the worst way
 | `pro local-admin-passwords settings` | the `pro local-admin-password settings` group | `pro local-admin-password settings get` |
 | `pro managed-software-updates-plans feature-toggle` | the `… feature-toggle` group | `pro managed-software-updates-plans feature-toggle get` |
 
-A parent that prints help at exit 0 is this CLI's convention everywhere — `pro categories` does it too — so a bare invocation still does exactly that. What changed is that these three specific paths used to be leaves.
-
-**An invocation that asked for data is refused instead.** Where `--output`/`-o`, `--field`, `--select` or `--out-file` reaches one of the three, it exits 2 and names the leaf:
+Passing `--output`/`-o`, `--field`, `--select` or `--out-file` to one of the three exits **2** and names the leaf:
 
 ```
 $ jamf-cli pro csas token -o json
 warning: `csas` is a deprecated name for `csa` and stops working after 2027-03-09. Use `pro csa`.
-message: `pro csa token` is a command group and returns no data; it returned data before
-         the sub-resource split
-hint:    run `jamf-cli pro csa token get`
+`pro csa token` is a command group and returns no data; it returned data before
+the sub-resource split
+hint: run `jamf-cli pro csa token get`
 ```
 
-So `pro csas token -o json | jq -r .value` fails at the CLI with the answer in it, instead of feeding `jq` a usage message. A bare `pro csa token`, and a typo beneath it, are unchanged — the guard fires on the request for data, not on the path.
+A bare invocation prints help, as any command group in this CLI does, and a typo beneath one is unchanged. The exit-2 refusal retires with the aliases on 2027-03-09; the command groups are permanent.
 
-The guard retires with the aliases on 2027-03-09; the groups are permanent.
+## 9 sub-path command groups
 
-## 9 endpoints are no longer ingested
-
-The only changes on this page where a request the CLI used to send is gone rather than renamed. Each was withdrawn from the gateway's published API *and* superseded.
-
-- **`GET`/`POST`/`PUT`/`DELETE /v1/inventory-preload{,/{id}}`** (5) — v2 moved every record operation under `records/`, so the CRUD is `pro inventory-preload-records`. Left in, the refused v1 paths held the plain `list`, `get` and `update` names while the served v2 CRUD sat under a second command.
-- **`GET /preview/remote-administration-configurations`** — the bare collection stub above the team-viewer family. Dropping it leaves `/preview/remote-administration-configurations/team-viewer/…` intact, which is the surface the gateway publishes; that ships as `pro team-viewer-remote-administration`.
-- **`POST /settings/issueTomcatSslCertificate`** — unversioned legacy with no replacement in the versioned API. This is the one with no successor at all.
-- **`POST /v1/computer-inventory/{id}/{erase,remove-mdm-profile}`** (2) — declared `deprecated` upstream, withdrawn from the gateway, and superseded by `POST /v4/computers-inventory/{id}/…`, which spells the collection segment differently. `pro comp erase` and `pro comp remove-mdm` are the commands, and they always were: `pro.go` suppressed a generated `erase` in favour of the hand-written pair that targets by serial, name or group — but it was suppressing the *deprecated* operations, so the served v4 twins shipped beside them as `v-4-computers-inventory-erase` and `v-4-computers-inventory-remove-mdm-profile`, **without the `--confirm-destructive` gate** the hand-written pair require for a bulk destructive operation. Neither v1 operation shipped as a command in v1.28.0 either, so no capability moves.
-
-## 3 `apply` commands are gone, and none of them worked
-
-`apply` is synthesized from a resource's `list`, `create` and `update`. Where a resource split, those three no longer co-reside, so it is no longer generated: **`pro app-requests apply`**, **`pro enrollment-settings apply`** and **`pro managed-software-updates-plans apply`**.
-
-The last was **destructive rather than merely absent.** `/v1/managed-software-updates/plans` publishes a collection `POST` and a `{id}` `GET` and no update at all, so the only `PUT` on the resource was the feature toggle's — and `apply` composed it. Given the name of an existing plan it resolved the name to an id and then `PUT` the plan document at `/v1/managed-software-updates/plans/feature-toggle`, replacing the tenant's managed software update feature toggle.
-
-There is no plan update endpoint to point a working `apply` at. Use `create`.
-
-## Independently-writable sub-paths are commands of their own
-
-A tag can cover several path roots, and the grouping merges them into one resource. That is right for the resource's identity and wrong for its verbs: an independently-writable sub-path flattened into its parent produces a plain CRUD verb that silently belongs to the sub-path — and because a lone verb collides with nothing, no naming pass reached it.
-
-Three of those were live in v1.28.0 and earlier:
-
-- **`pro sso-settings delete` sent `DELETE /v2/sso/cert`.** It deleted the SSO certificate, not the SSO configuration its name names. `download` and `parse` belonged to the certificate too.
-- **`pro managed-software-updates-plans update` sent `PUT /v1/managed-software-updates/plans/feature-toggle`** on a resource whose `list`, `get` and `create` are real plan CRUD — so the one verb in the set that mutated pointed at a different object entirely.
-- **`pro csa delete` deleted the CSA token.**
-
-**The rule is derived from the spec**, not from a list of exceptions. A sub-path carrying `PUT`, `PATCH` or `DELETE` on the sub-path *itself* is a separately-writable object and becomes a command of its own; a `POST`-only sub-path is an append or a command submission and stays flat. Nine sub-paths qualify, and every other one is refused by the rule — including all 18 `GET`+`POST` `/history` pairs. A sub-path holding *every* operation in its group does not split either, there being no sibling verb for the plain one to be confused with, which is why `pro app-request get` and `pro service-discovery-enrollment get` stay as they are.
+A sub-path carrying `PUT`, `PATCH` or `DELETE` on the sub-path itself is a command of its own. A `POST`-only sub-path stays flat, and so does a sub-path holding all of its group's operations: `pro app-request get` and `pro service-discovery-enrollment get` keep their shape.
 
 | New command | Endpoint |
 |---|---|
@@ -383,24 +302,22 @@ Three of those were live in v1.28.0 and earlier:
 | `pro self-service-plus settings` | `/v1/self-service-plus/settings` |
 | `pro sso-settings cert` | `/v2/sso/cert` |
 
-Their verbs are plain again, so `pro sso-settings cert get|create|update|delete` and `pro sso-settings cert download|parse`. Every invocation the split moved is in the [48-invocation table](#48-invocations-an-alias-cannot-cover).
+Their verbs are plain, so `pro sso-settings cert get|create|update|delete` and `pro sso-settings cert download|parse`. The invocations the split moved are in the [48-invocation table](#48-invocations-an-alias-cannot-cover).
 
-Two consequences for SSO in particular:
+Two SSO commands moved with it:
 
-- **`pro sso-settings download` sends the SAML metadata again** — `GET /v3/sso/metadata/download`. Before this it sent the certificate, because the certificate's `download` won the name collision and the metadata download was disambiguated away. The certificate download is `pro sso-settings cert download`.
-- **`pro sso-settings delete` no longer exists** rather than deleting the certificate. `pro sso-settings cert delete` does that.
+- `pro sso-settings download` sends the SAML metadata, `GET /v3/sso/metadata/download`. For the certificate, run `pro sso-settings cert download`.
+- `pro sso-settings delete` no longer exists. To delete the SSO certificate, run `pro sso-settings cert delete`.
 
 ## 19 write operations that now ship
 
-A command name held by two operations used to be resolved by keeping one and **discarding the other**, with a warning on stderr and exit 0. That is the wrong resolution whichever operation loses, and the loser was twice the resource's own root.
+A resource's plain verbs are its root's, and a sub-path's write is qualified by the segment that owns it. The HTTP method separates two operations that share one path. 19 writes v1.28.0 dropped ship as a result.
 
-A resource's plain verbs are its root's now, and a sub-path's write is qualified by the segment that owns it. Where two methods share one path, the method separates them. Nothing is dropped in either case.
+Three are the `enrollment-customization` CRUD: `create`, `update` and `delete`, on `POST /v2/enrollment-customizations` and `PUT`/`DELETE /v2/enrollment-customizations/{id}`.
 
-**Three were the `enrollment-customization` CRUD, and they addressed an LDAP panel.** The tag covers a singular root carrying four panel families under `{id}` — ldap, sso, text and all — and the plural `/v2/enrollment-customizations` carrying the customization's own CRUD. Nine operations wanted three names, the panels' won, and the customization's `POST`, `PUT` and `DELETE` stopped existing. `apply` was built on top of that: it resolved a **customization** name to a customization id, substituted it into `{panel-id}` and `PUT` the document at an LDAP panel path, with `{id}` never substituted — the same shape as the `managed-software-updates-plans apply` defect above, on a different resource.
+Four are the prestage scope writes: `create-scope` and `update-scope` on `pro computer-prestages`, and the same pair on `pro mobile-device-prestages`.
 
-**Four were the prestage scope pairs.** `GET`, `POST` and `PUT` all sit on `/v2/computer-prestages/{id}/scope`, so once the collection-level `GET .../scope` took the name `scope`, the disambiguation had nothing left to separate the other two with and gave all three the same name. `pro computer-prestages create-scope` and `update-scope`, and the same two on `pro mobile-device-prestages`, were gone.
-
-**The remaining twelve** were each the loser of a collision between two sub-paths, and v1.28.0 shipped none of them:
+The remaining twelve:
 
 | Command | Endpoint |
 |---|---|
@@ -412,30 +329,28 @@ A resource's plain verbs are its root's now, and a sub-path's write is qualified
 | `pro patch-software-title-configurations dashboard-delete` | `DELETE /v3/patch-software-title-configurations/{id}/dashboard` |
 | `pro computer-inventory attachments-delete` | `DELETE /v4/computers-inventory/{id}/attachments/{attachmentId}` |
 
-The panel writes that *did* hold the plain verbs are renamed rather than restored: `pro enrollment-customization ldap-create`, `ldap-update` and `all-delete` are what `create`, `update` and `delete` used to send.
+## 3 `apply` commands are gone
 
-## No command name carries an API version
+`apply` is synthesized from a resource's `list`, `create` and `update`. Those three no longer co-reside on `pro app-requests`, `pro enrollment-settings` or `pro managed-software-updates-plans`, so none of the three ships an `apply` and each answers `unknown command` at exit 2.
 
-Three did. Two operations whose derived names collide are separated by the parts of their paths that differ, and that included the version segment — so `POST /v2/mobile-device-prestages/{id}/scope/delete-multiple` came out as `pro mobile-device-prestages v-2-scope-delete-multiple`.
+Two of the splits carry the verb instead: `pro app-request-form-input-fields apply` and `pro enrollment-access-groups apply`. `/v1/managed-software-updates/plans` publishes no update endpoint, so use `pro managed-software-updates-plans create`.
 
-A version in a command name is the thing this change exists to remove: it is how the CLI came to send `/v3` while `/v4` was the served version. A version segment names no resource and no longer enters a name.
+## 9 endpoints are no longer ingested
 
-Where a collision is between two sub-paths and **neither** addresses the resource's own root, no operation has a claim on the plain verb and each is qualified by the thing it acts on:
+The gateway withdrew these nine from its published API, and each is superseded. The CLI stopped sending them in v1.29.0.
 
-| Was | Is now | Endpoint |
-|---|---|---|
-| `pro mobile-device-prestages delete-multiple` | `pro mobile-device-prestages attachments-delete-multiple` | `POST /v3/mobile-device-prestages/{id}/attachments/delete-multiple` |
-| `pro mobile-device-prestage-scopes delete-multiple` | `pro mobile-device-prestages scope-delete-multiple` | `POST /v2/mobile-device-prestages/{id}/scope/delete-multiple` |
-
-The bare `delete-multiple` deleted attachments on one prestage resource while its computer-prestage sibling's removed scope, so both old invocations refuse and name both replacements.
+| Endpoint | Use instead |
+|---|---|
+| `GET`/`POST`/`PUT`/`DELETE /v1/inventory-preload{,/{id}}` (5) | `pro inventory-preload-records`, which serves the v2 paths under `records/` |
+| `GET /preview/remote-administration-configurations` | `pro team-viewer-remote-administration`, which serves the family under that collection |
+| `POST /settings/issueTomcatSslCertificate` | nothing: the versioned API has no replacement |
+| `POST /v1/computer-inventory/{id}/{erase,remove-mdm-profile}` (2) | `pro comp erase` and `pro comp remove-mdm`, which target by serial, name or group |
 
 ## Migrating a script tree
 
-Three checks, in the order that finds the most for the least effort.
+### 1. Diff your scripts against what the binary ships
 
-### 1. Ask the binary what it ships, and diff your scripts against it
-
-The catalog is authoritative for the binary you have; this page is a snapshot of v1.29.0.
+`jamf-cli commands -o json` is authoritative for the binary you have; this page is a snapshot of v1.29.0.
 
 ```bash
 # Every pro resource name this binary ships, one per line.
@@ -451,13 +366,13 @@ grep -rhoE '\bpro[^A-Za-z0-9-]+[a-z0-9-]{3,}' ./scripts \
 comm -23 /tmp/jamf-used.txt /tmp/jamf-current.txt
 ```
 
-The `jq` pipe reads **command names only**, deliberately — the `aliases` field mixes the 100 expiring names in with the curated short ones, so including it would hide exactly what you are looking for. The cost is that curated short aliases (`comp`, `computers`, `cat`, `dept`, `scr`, `bld`, `dev`, `pdev`, `pdg`, `ddm`, `jcds`, `jcds-files`, `smart-computer-groups`) come back as false positives. They are permanent; ignore them and look up the rest in [the renamed-resources table](#the-renamed-resources).
+The `jq` pipe reads command names only: the `aliases` field mixes the 100 expiring names in with the curated short ones. The cost is that curated short aliases (`comp`, `computers`, `cat`, `dept`, `scr`, `bld`, `dev`, `pdev`, `pdg`, `ddm`, `jcds`, `jcds-files`, `smart-computer-groups`) come back as false positives. They are permanent, so ignore them and look the rest up in [the renamed-resources table](#the-renamed-resources).
 
-The grep is deliberately loose about what separates `pro` from the resource token, so it catches a quoted `argv` list (`["jamf-cli", "pro", "vpp-locations", "list"]`) as well as a shell line. It will not catch a resource name held in a variable.
+The grep is loose about what separates `pro` from the resource token, so it catches a quoted `argv` list (`["jamf-cli", "pro", "vpp-locations", "list"]`) as well as a shell line. It does not catch a resource name held in a variable.
 
 ### 2. Run each invocation and fail on the warning
 
-The warning on stderr is the authoritative per-invocation signal, and the only one that separates an expiring alias from a permanent one. Neither `--quiet` nor `--no-hints` suppresses it, so this holds however the job is invoked.
+The stderr warning is the per-invocation signal, and the only one that separates an expiring alias from a permanent one. Neither `--quiet` nor `--no-hints` suppresses it, so this holds however the job is invoked.
 
 Wrap the call so the warning fails the job and the command's own exit code still reaches the caller:
 
@@ -477,25 +392,21 @@ run_checked jamf-cli pro dashboards list   # returns 1, prints the warning
 run_checked jamf-cli pro dashboard list    # returns whatever the command returned
 ```
 
-`out=$(jamf-cli … 2>&1 >/dev/null)` and a `case` on the string is the one-liner, and it discards the exit code, which matters if you are also checking for failures.
+`out=$(jamf-cli … 2>&1 >/dev/null)` with a `case` on the string is the one-liner, and it discards the exit code.
 
-For a read-only sweep, append `--help` instead of running the command: it reaches the alias without authenticating or sending a request. The [four nested aliases](#four-that-redirect-two-tokens-deep) and the [three withdrawn names](#3-withdrawn-names) print their notice under `--help`. The 96 plain aliases do **not** — cobra resolves an alias silently for help — so `--help` is not a substitute for check 1.
+For a read-only sweep, append `--help` instead of running the command: it reaches the alias without authenticating or sending a request. The [four nested aliases](#four-that-redirect-two-tokens-deep) and the [three withdrawn names](#3-withdrawn-names) print their notice under `--help`. The 96 plain aliases print no warning under help, so `--help` is no substitute for check 1.
 
-### 3. Check the three silent ones by hand
+### 3. Check the three that keep exiting 0
 
 ```bash
 grep -rn 'csas token\|local-admin-passwords settings\|managed-software-updates-plans feature-toggle' ./scripts
 ```
 
-These are the ones that keep exiting 0. Any hit that also passes `-o`, `--output`, `--field`, `--select` or `--out-file` now exits 2 with the leaf named; any hit that does not will print help where it used to print data. See [3 former leaves that are now command groups](#3-former-leaves-that-are-now-command-groups).
-
-### What a renamed invocation costs you if you do nothing
-
-Until 2027-03-09: one line on stderr. After it: `unknown command`, exit 2, on every one of the 100 names.
+A hit that also passes `-o`, `--output`, `--field`, `--select` or `--out-file` exits 2 with the leaf named. A hit without one of those prints help text at exit 0. See [3 former leaves that are now command groups](#3-former-leaves-that-are-now-command-groups).
 
 ## Related
 
-- [[Jamf Pro Commands]] — the current command surface
-- [[Error Handling & Exit Codes]] — what 1, 2 and 8 mean
-- [[CI/CD & Scripting]] — `JAMF_CLI_ARGS`, exit-code handling, machine-readable output
-- [[Platform API GA Migration]] — the unrelated gateway-profile migration, if you also run `auth-method: platform`
+- [[Jamf Pro Commands]]: the current command surface
+- [[Error Handling & Exit Codes]]: what 1, 2 and 8 mean
+- [[CI/CD & Scripting]]: `JAMF_CLI_ARGS`, exit-code handling, machine-readable output
+- [[Platform API GA Migration]]: the separate gateway-profile migration, if you also run `auth-method: platform`
