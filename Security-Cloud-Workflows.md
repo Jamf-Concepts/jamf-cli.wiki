@@ -33,7 +33,7 @@ jamf-cli -p jsc security risk list        # Radar
 jamf-cli -p jsc security dns-zones list   # gateway
 ```
 
-`platform setup` does one read against `content-categories` after validating the credentials and **reports** whether the tenant reaches Security Cloud: a Jamf Pro tenant legitimately cannot, and the gateway's two rejections are indistinguishable in intent from the CLI's side.
+`platform setup` validates the credentials with a real token exchange, then probes the **scope ID** you typed — a mis-pasted environment ID saves cleanly and then refuses every command, so it is worth catching at setup. It closes by reporting which Platform API resource groups your credential's *level* declares. It does **not** report whether you reach Security Cloud: capability permissions are granted per operation when the integration is created, so no single read establishes anything about the other 28 Platform API resources, and `BAD_PERMISSIONS` cannot be told apart from one missing grant. A `403` names the permission it wanted; that is where the answer comes from.
 
 Non-interactive (CI):
 
@@ -427,7 +427,21 @@ jamf-cli security device-groups update <groupId> --set name="Engineering"
 jamf-cli security device-groups delete <groupId> --yes
 ```
 
-`update` changes the name and nothing else, and the default group cannot be deleted. The CLI sends the **v1** update endpoint on purpose: the v2 `PUT` is the documented successor but answers `404 NOT_FOUND` for a group `list` returns in the same invocation, and withholding it beats handing you a failure that looks like a permissions problem.
+A group carries a `name` and nothing else, so `update` changes the name and nothing else, and it **prints nothing on success** — it sends `PUT /securitycloud/v2/groups/{groupId}`, which is a `204` with no body. Read the change back with `list`. The default group cannot be deleted.
+
+```bash
+# Idempotent create-or-update, keyed on the name in the body
+jamf-cli security device-groups apply --set name="Engineering Team" --yes
+```
+
+> **The implicit "Default Group" has no ID.** `list` returns it as `{"name": "Default Group"}` with no `id`, because it is not a stored group; every group you create carries its `id` and resolves by `--name` normally. `apply` on that one name refuses rather than creating a second group with it:
+>
+> ```
+> found 1 item(s) named "Default Group" in /securitycloud/v2/groups, but the list
+> returns no ID for them; identify the item by ID instead
+> ```
+>
+> Verified 2026-09-11: create a group, `list` returns the Default Group without an `id` and the new one with one, `get --name` resolves the new one, delete. The `apply` refusal is the reason the CLI stopped reporting a nameless match as "not found" — absence reads as "create it".
 
 **Use an environment-scoped credential for this resource.** Under **tenant** scope, `device-groups list` answers a 400 that is neither a permissions nor a path problem:
 
@@ -436,7 +450,7 @@ jamf-cli security device-groups delete <groupId> --yes
 See logs from the request templater.
 ```
 
-on `GET /securitycloud/v2/groups`, exit code 1. The same command under environment scope returns data from the same v2 path: the path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. It is an upstream gateway fault, nothing the CLI can work around, and a *different* failure from the withheld v2 `PUT` above.
+on `GET /securitycloud/v2/groups`, exit code 1 — re-confirmed 2026-09-11 against the same tenant whose environment-scoped credential returns the group list from that same v2 path. The path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. It is an upstream gateway fault, nothing the CLI can work around.
 
 ## Multi-Instance Operations
 
@@ -453,7 +467,9 @@ jamf-cli multi --filter 'jsc-*' -- security dns-zones list -o table
 ## Scripting Tips
 
 - Output defaults to JSON, so pipe to `jq` or use `--field` to extract one value. An empty list prints `[]`, never `null`, so a `jq` pipeline no longer breaks on a tenant with nothing configured. See [[Output Formats]].
-- **Writes take `--from-file` (JSON *or* YAML), piped stdin, and/or `--set key=value`.** Leave `--from-file` off and the body is read from stdin. `--set` overlays onto whichever of the two supplied the body, decodes JSON literals (`--set codes='["a","b"]'`), and errors rather than clobbering when a path segment already holds a non-object.
+- **Writes take `--from-file` (JSON *or* YAML), piped stdin, and/or `--set key=value`.** Leave `--from-file` off and the body is read from stdin. `--set` overlays onto whichever of the two supplied the body, decodes JSON literals (`--set codes='["a","b"]'`), and errors rather than clobbering when a path segment already holds a non-object. A piped body over 10MB is refused rather than truncated, so use `--from-file` for one that size.
+- **`apply` is create-or-update keyed on the `name` in the body**, on `dns-zones`, `ztna-apps`, `ztna-gateways`, `ztna-grouped-gateways` and `device-groups`. The exists check and the create are separate requests and no spec here declares a name-uniqueness `409`, so two jobs racing on the same absent name can both create one — serialise `apply` per resource in a pipeline that can retry. A failed lookup (auth error, 5xx) aborts rather than creating.
+- **`--select` and `--compact` narrow rows for every column format**, and `--out-file`, `--quiet` and `--no-hints` work on every command in the namespace.
 - `-n, --dry-run` prints the method, resolved path and body to **stderr** and sends nothing. The preview comes before the confirmation prompt, so `-n` works on destructive commands without `--yes`. Never pair `-n --yes` in a script: the day `-n` falls off the command line the confirmation is already suppressed.
 - Destructive commands (`device-lifecycle purge`, `stream delete`, every gateway `delete`, `eap delete-multiple`) refuse to run under `--no-input` without `--yes`. See [[CLI Patterns#Destructive Operations]].
 - Each Radar API is independent: a recipe that only touches Risk works even if SSE credentials were never configured. A command for an unconfigured Radar API names that API and exits 1 (`list: Risk API credentials are not configured; run 'jamf-cli security setup'`), so a profile carrying only the gateway credential runs the whole gateway half and tells you exactly which pair is missing when you reach for a Radar command. A gateway-served command with no platform credentials fails with `this command requires platform gateway auth` and the `config add-profile` line to fix it.

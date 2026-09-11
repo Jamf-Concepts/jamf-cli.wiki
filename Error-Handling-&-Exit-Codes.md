@@ -42,9 +42,9 @@ The CLI refuses both directions **before any request is sent**, including before
 
 Both checks key on the **resolved auth method**, not on a profile, so env-var credentials in CI behave the same as a named profile. See [[CI/CD & Scripting#Authentication in CI]].
 
-The refusal reaches everyday device actions, not only niche administrative ones: `POST /v2/mdm/commands` is absent from the published surface, so all 16 MDM subcommands under `pro mobile-devices` (`lock`, `restart`, `shutdown`, `enable-lost-mode`, `clear-passcode`, …) and 8 under `pro computers-inventory` (`lock`, `restart`, `set-recovery-lock`, …) are refused on a gateway profile. The remedy for those is a second `oauth2` or `token` profile pointed straight at the Jamf Pro instance.
+The refusal reaches everyday device actions, not only niche administrative ones: `POST /v2/mdm/commands` is absent from the published surface, so all 16 MDM subcommands under `pro mobile-devices` (`lock`, `restart`, `shutdown`, `enable-lost-mode`, `clear-passcode`, …) and 8 under `pro computer-inventory` (`lock`, `restart`, `set-recovery-lock`, …) are refused on a gateway profile. That is 24 of the 59 refused entries in this binary. The remedy for those is a second `oauth2` or `token` profile pointed straight at the Jamf Pro instance.
 
-Where a replacement ships in the same binary, the refusal names it, currently only `pro static-computer-groups`, whose replacement is `pro computer-groups-static-groups` (the v3 endpoint the gateway publishes, where the refused command is the withdrawn v2). The same sentence appears in that command's `--help`.
+Where a replacement ships in the same binary, the refusal names it, in the runtime message, in that command's `--help`, and as `gatewaySuccessor` in the catalog. **No refusal names one today**, and the reason is worth knowing rather than reading as a gap: the only entry the table ever held was `pro static-computer-groups`, the withdrawn v2 command, pointing at `pro computer-groups-static-groups` on the v3 endpoint the gateway publishes. Since v1.29.0 a resource's identity comes from the spec's paths, so every version of an endpoint lands in one resource and the withdrawn version stops being a command at all — there is no second command left to refuse, and nothing to point it at. A refusal with no successor names an instance profile instead.
 
 ### Listing what is refused
 
@@ -65,7 +65,18 @@ jamf-cli commands -o json | jq '[.[] | select(.gateway=="unserved")] | length'
 Setting `JAMF_CLI_ALLOW_UNPUBLISHED` to a true value downgrades an **unpublished** refusal to a warning on stderr and sends the request anyway:
 
 ```bash
-JAMF_CLI_ALLOW_UNPUBLISHED=1 jamf-cli pro policy-properties policy-properties -o json
+JAMF_CLI_ALLOW_UNPUBLISHED=1 jamf-cli pro api-roles list -o json
+```
+
+The warning it substitutes names the endpoint, the published version that omits it, and what happens next:
+
+```
+warning: jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published API, and
+JAMF_CLI_ALLOW_UNPUBLISHED is set — sending it anyway.
+Not declared by the gateway's Jamf Pro API 11.31.0.
+The gateway routes it today; that is transitional and it will stop answering without notice, at which
+point the failure arrives as a bare 403 BAD_PERMISSIONS. This is a stopgap, not a supported mode —
+move the workflow onto a Jamf Pro instance profile.
 ```
 
 - Value-parsed with Go's `strconv.ParseBool`, the same as `JAMF_CLI_NO_HINTS`, so `JAMF_CLI_ALLOW_UNPUBLISHED=0` leaves the refusal in place. A CI runner that exports the variable unconditionally can switch it off without unsetting it.
@@ -192,7 +203,101 @@ Did you mean this?
 	list
 ```
 
-This applies to unknown flags, unknown commands, and unknown subcommands on any command group (a bare group invocation still prints help). All of these exit `2`, so the exit code and the JSON envelope agree. When `-o json` is active (including the auto-resolved default for piped output), the CLI emits the same failure as the structured envelope on stdout.
+This applies to unknown flags, unknown commands, and unknown subcommands on any command group (a bare group invocation still prints help). All of these exit `2`, so the exit code and the JSON envelope agree. When `-o json` is active (including the auto-resolved default for piped output), the CLI emits the same failure as the structured envelope on stdout — the `hint:` line becomes the envelope's `hint` field, which is where a CI job reads it.
+
+### Every cobra usage error exits 2 (v1.29.0)
+
+Four classes used to exit `1`: a missing required flag, a flag group with no member set, a flag group whose mutually exclusive members are set together, and the wrong number of positional arguments. An unknown flag and an unknown subcommand already exited `2`, so the two halves of one mistake answered differently — `pro backup --nosuchflag` exited 2 while `pro backup` with no `--output` exited 1.
+
+```
+$ jamf-cli pro backup                       # exit 2 since v1.29.0, 1 before
+required flag(s) "output" not set
+
+$ jamf-cli pro categories get 1 2           # exit 2
+accepts at most 1 arg(s), received 2
+```
+
+Exit 1 is the generic failure code, so a script keying on it could not tell a bad invocation from a failed request. The scope is wide — 48 call sites declare a required flag, 118 declare a flag group, 671 validate an argument count — so **a wrapper that treats exit 1 as a bad invocation has to key on 2 instead.**
+
+### A stray positional is refused (exit 2)
+
+A leaf that documents no positional argument now refuses one. 736 leaves used to accept any positional and discard it in silence, so `pro categories list junkarg` ran the list and `pro backup /tmp/out` ran a whole backup while ignoring the directory `--output` takes.
+
+```
+$ jamf-cli pro categories list junkarg
+"jamf-cli pro categories list" takes no positional arguments, but got "junkarg"
+hint: run jamf-cli pro categories list --help for the flags it accepts
+```
+
+A CI job passing a stray token now fails where it used to succeed. Any required flag that is also unset is named in the same message, so `pro diff staging production` still reports `--source` and `--target` rather than replacing that answer with the positional complaint. The value is replaced with `<redacted>` when the command registers a credential flag, or when the positional is itself a `key=value` pair whose key names a credential — a dropped `--set account.password=…`, say — because this message reaches stdout as JSON when output is piped, and from there a CI log. See [[CLI Patterns#A command's positional-argument contract]].
+
+### A retired pro command name
+
+`pro` resource names now come from the Jamf Pro API's own tags and paths rather than from upstream spec filenames: 163 resources became 135, and 100 former names still resolve and print a warning naming the replacement until **2027-03-09**. The warning is not silenced by `--quiet` or `--no-hints`:
+
+```
+$ jamf-cli pro icons list
+warning: `icons` is a deprecated name for `icon` and stops working after 2027-03-09. Use `pro icon`.
+```
+
+Four classes an alias cannot cover answer at runtime instead, in place of cobra's `unknown command`. The full old→new table is on [[Pro Command Renames]]; what matters here is which exit code each one returns.
+
+**A moved invocation — exit 2.** The resource alias resolves and the operation name moved with the split, so the subcommand does not exist. 48 invocations are covered, and both spellings of each reach the answer. The endpoint is unchanged in every case, so only the command name moved:
+
+```
+$ jamf-cli pro policy-properties policy-properties
+`pro policy-properties policy-properties` no longer exists: the operation moved when command names
+started coming from the spec
+hint: the endpoint is unchanged; run `jamf-cli pro policy-properties get`
+```
+
+**A former leaf that is now a command group, asked for data — exit 2.** Three paths that returned data are now group parents. A bare invocation prints help and exits 0, which is this CLI's convention for any group parent — but an invocation carrying `-o`/`--output`, `--field`, `--select` or `--out-file` asked for data, and piping help text into `jq` is the failure worth catching:
+
+```
+$ jamf-cli pro csa token -o json
+`pro csa token` is a command group and returns no data; it returned data before the sub-resource split
+hint: run `jamf-cli pro csa token get`
+```
+
+The three are `pro csa token`, `pro local-admin-password settings` and `pro managed-software-updates-plans feature-toggle`. A bare invocation, and a typo beneath one, are unchanged.
+
+**A verb whose meaning moved under a retired spelling — exit 2.** `enrollment-customization-panels` and `enrollment-customization` are one resource now, and a resource's plain verbs are its own root's, so `create`, `update` and `delete` under the panels spelling resolve to a command that addresses the customization rather than a panel. They are refused rather than left to run:
+
+```
+$ jamf-cli pro enrollment-customization-panels update 1 2
+`pro enrollment-customization-panels update` no longer names this operation: `enrollment-customization-panels`
+and `enrollment-customization` are one resource now, and its plain verbs are the resource's own
+hint: run `jamf-cli pro enrollment-customization ldap-update`
+```
+
+**A withdrawn name — exit 1 (`general`), not 2.** Three names name endpoints the CLI no longer ingests, so there is no replacement to point at and nothing about the invocation to fix:
+
+```
+$ jamf-cli pro servers                                   # exit 1
+`pro servers` no longer exists: `/settings/issueTomcatSslCertificate` was an unversioned legacy
+endpoint with no replacement in the versioned API
+```
+
+The asymmetry is deliberate and it is the one to code against: everything else in this family is `2`, because a caller with a `2` has an invocation to correct. `pro servers`, `pro remote-administration-configurations` and `pro redeploy-jamf-management-frameworks` have none — the last names `pro computer-inventory redeploy-framework` in its message, but as a different command with a different shape rather than a rename.
+
+All four refusals retire with the aliases on 2027-03-09.
+
+### A renamed flag is looked up, not guessed
+
+`--file` is gone on Platform and Security Cloud writes; the flag is `--from-file` everywhere. There is no compatibility alias, so the old spelling is an unknown flag — with the replacement named, and named in the envelope:
+
+```bash
+$ jamf-cli security ztna-gateways create --file gateway.yaml -o json
+{
+  "error": "usage",
+  "exitCode": 2,
+  "exitCodeName": "usage",
+  "hint": "did you mean --from-file?",
+  "message": "unknown flag: --file"
+}
+```
+
+The hint is **looked up** rather than measured by edit distance, which would have suggested `--field` (two edits from `file`, against five for `from-file`) — an output-field selector, on a breaking change whose whole value is being navigable. Each entry fires only where its replacement is a real flag on the command in hand, so `--from-file` typed at one of the 11 multipart uploads is pointed back at `--file`. Until v1.29.0 this hint went straight to stderr, so under `-o json` it landed ahead of the JSON block and the envelope's `hint` was empty.
 
 ## HTTP Retry Logic
 

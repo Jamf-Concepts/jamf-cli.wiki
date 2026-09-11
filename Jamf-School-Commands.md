@@ -20,9 +20,9 @@ jamf-cli school <resource> <action> [flags]
 | `ddm-reports` | `ddm` |
 
 ```bash
-jamf-cli school devices list         # same as: jamf-cli school devices list
-jamf-cli school device-groups list   # same as: jamf-cli school device-groups list
-jamf-cli school classes list         # same as: jamf-cli school classes list
+jamf-cli school dev list    # same as: jamf-cli school devices list
+jamf-cli school dg list     # same as: jamf-cli school device-groups list
+jamf-cli school cls list    # same as: jamf-cli school classes list
 ```
 
 ## Overview
@@ -301,6 +301,8 @@ jamf-cli school dep-devices get "C02X1234"
 When platform gateway credentials are configured alongside School credentials, Platform API commands are available under the `school` namespace. These are the same commands available under `pro`: blueprints and DDM reports.
 
 Platform access requires separate credentials (client ID, client secret, tenant ID, gateway URL) configured either via environment variables or the profile's platform fields. See [[Setup Guide#Jamf School Quick Start]] for configuration details.
+
+> **The `school` resolver takes a tenant ID only.** It reads `JAMF_TENANT_ID` or the profile's `tenant-id` and sends `X-Tenant-Id`; there is no environment code path, so `--environment-id` / `JAMF_ENVIRONMENT_ID` does not reach these commands even though their specs declare environment scope (`jamf-cli commands -o json` shows `"scopes": ["environment"]` on `school blueprints list`). With no tenant ID resolved, no platform client is built and no request is sent: the command reports `this command requires platform gateway auth`, and where a profile's level was withheld because the credentials came from the environment, the CLI appends a note naming the profile and the level it holds. Under `pro`, the same commands take either level.
 
 ```bash
 # List blueprints (requires platform auth)

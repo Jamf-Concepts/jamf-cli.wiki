@@ -6,12 +6,21 @@ Copy-paste recipes for Platform API administration. Requires platform gateway au
 
 > **AI Governance, Jamf Account and platform audit live in the top-level `platform` namespace**, not under `pro`. Recipes for those are in [[Jamf Platform Commands]].
 
-Every write below accepts `-n, --dry-run`, which prints the method, the resolved path and the request body to stderr and sends nothing. The preview comes before any confirmation prompt, so `-n` works under `--no-input` on destructive commands too:
+Most writes below accept `-n, --dry-run`, which prints the method, the resolved path and the request body to stderr and sends nothing. The preview comes before any confirmation prompt, so `-n` works under `--no-input` on destructive commands too:
 
 ```bash
 jamf-cli pro blueprints delete --name "Retired Baseline" -n --no-input
 # [dry-run] DELETE /blueprints/v1/blueprints/8f3c...
 ```
+
+The three hand-written upserts have no preview of their own and are **refused** under `-n` instead of executed — `blueprints apply`, `compliance-benchmarks apply` and `platform-device-groups apply` all answer, verified 2026-09-11:
+
+```
+412 [DRY_RUN] refused POST /blueprints/v1/blueprints: --dry-run is set and this
+command has no preview mode. Re-run without -n to apply.
+```
+
+Exit 1, and nothing is sent. `deploy`, `undeploy`, `delete` and every generated Platform write do preview.
 
 ## Blueprint Management
 
@@ -184,7 +193,7 @@ jamf-cli pro ddm-reports declaration devices "com.apple.configuration.passcode" 
 jamf-cli pro ddm-reports errors "com.apple.configuration.passcode"
 ```
 
-> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL). Without it they fail with `required flag(s) "filter" not set`. Use `--filter 'validityState=="INVALID"'` to see only failing declarations, or `--filter 'active=in=(true,false)'` as the tautology that stands in for an unfiltered read. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
+> **Note:** `device declarations` and `declaration devices` require `--filter` (RSQL). Without it cobra refuses the call before anything is sent: `required flag(s) "filter" not set`, exit 2. Use `--filter 'validityState=="INVALID"'` to see only failing declarations, or `--filter 'active=in=(true,false)'` as the tautology that stands in for an unfiltered read. See [[Platform API Commands#DDM Reports (ddm)]] for the full list of allowed filter fields.
 
 > **`declaration get` and `device get` are removed.** Rewrite `declaration get <id>` as `declaration devices <id> --filter …` and `device get <id>` as `device declarations <id> --filter …`. Both successors gained `--page` (0-based) and `--size`, so a large report is readable in full:
 >

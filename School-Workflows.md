@@ -137,7 +137,7 @@ jamf-cli multi --filter 'school-*' -- school devices list -o table
 
 ## Platform API with School
 
-Configure platform gateway credentials alongside your School credentials and the Platform commands appear under the `school` namespace too.
+Configure platform gateway credentials alongside your School credentials and the Platform commands appear under the `school` namespace too. The `school` resolver accepts a **tenant** ID only (`JAMF_TENANT_ID`, or the profile's `tenant-id`); `--environment-id` does not reach these commands. See [[Jamf School Commands#Platform API Commands (Optional)]].
 
 ```bash
 # List blueprints

@@ -157,10 +157,13 @@ jamf-cli security dns-zones create --from-file zone.json --set name=corp-interna
 
 Points worth knowing:
 
-- The flag is `--from-file`, the same name Jamf Pro's modern and Classic commands use, and the same one Protect and School use. It was `--file` on Platform and Security Cloud alone until those were unified. **That spelling is gone rather than deprecated** — `--file` now answers `unknown flag`, so a script passing it fails loudly instead of two spellings surviving in parallel. (`--file` does still mean an *upload* payload on the commands that send one, such as `pro packages upload`. That is a different thing: there is no pipe equivalent, because the transport needs a filename and a length.)
+- The flag is `--from-file`, the same name Jamf Pro's modern and Classic commands use, and the same one Protect and School use. It was `--file` on Platform and Security Cloud alone until those were unified. **That spelling is gone rather than deprecated** — `--file` now answers `unknown flag: --file` with `hint: did you mean --from-file?` and exit 2, so a script passing it fails loudly instead of two spellings surviving in parallel. The hint is looked up rather than guessed by edit distance (which would have suggested `--field`, an output selector), and it appears in the `hint` field of `-o json` rather than only on stderr. (`--file` does still mean an *upload* payload on the commands that send one, such as `pro packages upload`. That is a different thing: there is no pipe equivalent, because the transport needs a filename and a length.)
 - **Stdin works** when `--from-file` is absent. An empty pipe is not a body: a CI runner hands every process a stdin that is not a terminal and carries nothing, so that reads as "no body given". A named `--from-file` that is empty *is* an error — naming a file and not naming one are different instructions.
 - `--set` here **overlays** onto a `--from-file` or piped body. Classic's `--set` differs: it builds the whole body and refuses to be combined with a file.
+- `--set` **refuses to overwrite a non-object field** rather than discarding it: `--set ipsec.esp.lifetimeInSec=14400` over a body whose `ipsec` is a string answers `cannot set nested key under non-object field "ipsec"`. Silently replacing it is a data-loss edit reported as success.
 - `--set` builds an *object*, so it cannot express a request body that is a **top-level JSON array**. `dns-custom-hostname-mappings update` is one; use `--from-file` for it.
+- **A piped body over 10MB is refused**, not truncated: `stdin body exceeds 10MB; use --from-file for a larger payload`. The cap previously returned `io.EOF`, indistinguishable from real end-of-input, and a cut YAML document still parses — so a long desired-state document lost its trailing fields and reported success. Use `--from-file` for a payload that size.
+- `--out-file`, `--select`, `--compact`, `--quiet` and `--no-hints` work on every command in the namespace; `--select` and `--compact` narrow rows for every column format.
 - **Enum-constrained fields list their values in `--help`**, under `Allowed values:`, one line per dotted field path. A `[]` suffix on the path means the constraint is on each array *element*: `ipsec.esp.encryption[]: 3des, aes128, aes256` means every element of that array must be one of the three. A scaffold cannot show this; it renders an enum as `""`.
 - A scaffold shows **one specimen element** inside an array of objects, and prefers a spec example over a placeholder. It is a template to edit, never something to pipe through unread.
 - `-n, --dry-run` is honoured on these writes: the method, resolved path and body go to **stderr** and nothing is sent. The preview comes **before** the confirmation prompt, so `-n` works on destructive commands without `--yes`.
@@ -168,7 +171,7 @@ Points worth knowing:
 
 ## `apply`: create-or-update by name
 
-Five gateway resources take `apply`, the same idempotent verb the `pro` namespace has: `dns-zones`, `ztna-apps`, `ztna-gateways`, `ztna-grouped-gateways` and `device-groups`.
+Five gateway resources take `apply`, the same idempotent verb the `pro` namespace has: `dns-zones`, `ztna-apps`, `ztna-gateways`, `ztna-grouped-gateways` and `device-groups`. (`platform ai-policies` is the sixth, outside this namespace; see [[Jamf Platform Commands]].)
 
 `apply` reads a body, takes the `name` out of it, and looks that name up in the collection. Absent, it creates. Present, it updates — after a confirmation, since you asked for "apply" and may not have known the name was taken. `--yes` skips the prompt, which is what a pipeline wants.
 
@@ -181,13 +184,20 @@ jamf-cli security ztna-gateways apply --scaffold | vipe | jamf-cli security ztna
 
 # Which branch would run? The lookup is a read, so -n answers honestly
 jamf-cli security dns-zones apply --from-file zone.yaml --dry-run
+# [dry-run] Would create dns-zone "corp-internal"
+# [dry-run] POST /securitycloud/v1/dns/zones
 ```
 
-Three things to know:
+Four things to know:
 
 - **The name comes from the body, never a flag.** `apply`'s contract is that the input is the desired state and carries its own identity, so there is no `--name` to disagree with it. A body with no `name`, or a `name` that is not a non-empty string, is refused before anything is sent.
-- **Most of these update with PATCH, so fields you omit keep their current values.** `pro` and `classic` `apply` replace, because those resources publish a PUT. Each command's `--help` says which it has. If you mean "make it exactly this", send a complete body — `--scaffold` prints one.
+- **Four of the five update with PATCH, so fields you omit keep their current values.** `device-groups` is the exception: its update is a `PUT` and replaces the group wholesale. `pro` and `classic` `apply` replace too, because those resources publish a PUT. Each command's `--help` says which it has. If you mean "make it exactly this", send a complete body — `--scaffold` prints one.
 - **A failed lookup is not a create.** Only a genuine "not found" takes the create branch; an auth error or a 5xx during the lookup aborts, because treating a failed read as absence is how you get a duplicate.
+- **The lookup and the create are two requests**, so two runs racing on the same absent name — a CI retry, or concurrent jobs — can both create one. No spec in this namespace declares a name-uniqueness `409`, so the server is not a backstop. Serialise `apply` per resource where that matters.
+
+The name lookup lists the collection and matches client-side, accumulating matches across **every** page before deciding: a name repeated either side of a 100-item page boundary is an ambiguity error rather than a silent resolution to whichever copy sorted first. A name that matches an item the list returns **no ID** for is reported as exactly that, rather than as "not found" — which for `apply` used to read as "create it". [Device groups](#device-groups-device-groups) are the live case.
+
+`apply` also carries the same `jamf:scopes` annotation its sibling verbs carry, which it lacked before v1.29.0 — so the scope-level note the CLI appends to a missing-scope `400` now fires for it, and it appears under `scopes` in `jamf-cli commands -o json`.
 
 The Radar half has no `apply` and should not: `/sse/v1/stream` and `/sse/v1/status` are singletons whose `update` is already an idempotent create-or-replace, `/risk/v1/override`, `/sse/v1/verification` and the device-lifecycle purge are actions, and `/risk/v2/devices` is read-only. There is no named collection to resolve against. A generator test (`TestNoSecurityResourceQualifiesForApply`) fails if a spec refresh ever adds one.
 
@@ -526,10 +536,23 @@ jamf-cli security device-groups get <groupId>
 jamf-cli security device-groups get --name "Engineering Team"
 jamf-cli security device-groups create --set name="Engineering Team"
 jamf-cli security device-groups update <groupId> --set name="Engineering"
+jamf-cli security device-groups apply --set name="Engineering Team" --yes
 jamf-cli security device-groups delete <groupId> --yes
 ```
 
-`update` changes the name and nothing else. The default group cannot be deleted.
+A group carries a `name` and nothing else, so `update` changes the name and nothing else, and it **prints nothing on success**: it sends `PUT /securitycloud/v2/groups/{groupId}`, which answers `204` with no body. Read the change back with `list`. The default group cannot be deleted.
+
+Versions are mixed across the verbs, which matters only when reading a `-vv` log or an audit event: `list` and `update` are `v2`, `create`, `get` and `delete` are `v1`. `apply` resolves the name against the v2 list, creates on the v1 collection and updates on the v2 item. All verified end to end on an EU environment credential 2026-09-11 — create, `update --set name=…` (silent, exit 0), `list` showing the new name, delete.
+
+> **Only the implicit "Default Group" comes back without an ID.** `list` returns it as `{"name": "Default Group"}` with no `id`, because it is not a stored group; every stored group carries its `id`, so `--name`, `get`, `update` and `delete` all work normally on a group you created. That one name is the exception, and reporting it absent would read as a typo to a person and as "create it" to `apply`, so the CLI names the problem instead:
+>
+> ```
+> $ jamf-cli security device-groups apply --set "name=Default Group" --yes
+> found 1 item(s) named "Default Group" in /securitycloud/v2/groups, but the list
+> returns no ID for them; identify the item by ID instead
+> ```
+>
+> Observed 2026-09-11 on a tenant holding the Default Group plus one created group. An earlier note here said the *whole* collection came back without IDs; that was measured on a tenant holding nothing but the Default Group, so it generalised from a collection of one row.
 
 > **`URI_NOT_TEMPLATED` here is the scope level, not your grants.** Under **tenant** scope, `device-groups list` answers
 >
@@ -538,9 +561,9 @@ jamf-cli security device-groups delete <groupId> --yes
 > See logs from the request templater.
 > ```
 >
-> on `GET /securitycloud/v2/groups`, exit code 1. The same command under **environment** scope returns data from the same v2 path. The v2 groups path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. This is an upstream gateway fault: nothing on the CLI side changes it, and it is a *different* failure from the withheld v2 `PUT` below. Use an environment-scoped credential.
+> on `GET /securitycloud/v2/groups`, exit code 1 — re-confirmed 2026-09-11 on a tenant-scoped credential for the same tenant whose environment-scoped credential returns the group list from that same v2 path. The v2 groups path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. This is an upstream gateway fault; nothing on the CLI side changes it. Use an environment-scoped credential.
 
-> **`update` sends the v1 endpoint on purpose.** The v2 `PUT` is deprecated-in-favour-of on paper but does not work: it answers `404 NOT_FOUND` for a group `list` returns in the same invocation. The CLI therefore withholds it at generate time rather than letting the version-preference rule pick it and hand you a failure that looks like a permissions problem. `list` uses the routed v2 endpoint.
+> **The v2 `PUT` works now, and `update` sends it.** This page previously recorded the CLI withholding it at generate time, because it answered `404 NOT_FOUND` for a group `list` returned in the same invocation. The handler was fixed on 2026-09-04, spec build v2082 then withdrew `GET`/`PUT /v1/groups` outright, and the withholding is gone — leaving it in place would have shipped a `device-groups` with no `update` subcommand at all, which is the failure mode of a stale withholding entry: a silently missing command rather than a broken one.
 
 ### UEM Connect (`uem-*`)
 
@@ -704,7 +727,7 @@ This resource behaves unlike anything else in the namespace, and every point bel
 
 ## Notes
 
-- **No name-to-ID resolution on the Radar half.** You supply every identifier (`guid`, `externalId`, `deviceIds`) directly; there are no `--name` lookups. The gateway half does have `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection. The exceptions are a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name, so the flag has nothing to match), and the enrollment activation profiles, where the flag is not emitted at all because the read model is a `code` and nothing else.
+- **No name-to-ID resolution on the Radar half.** You supply every identifier (`guid`, `externalId`, `deviceIds`) directly; there are no `--name` lookups. The gateway half does have `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection and matching across every page. The exceptions are a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name, so the flag has nothing to match), the enrollment activation profiles, where the flag is not emitted at all because the read model is a `code` and nothing else, and the implicit device-group "Default Group", which the list returns with no `id` — reported as such rather than as absent.
 - **Body writes take `--from-file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--from-file` body. Leave `--from-file` off and the body is read from **stdin**, so `--scaffold | edit | apply` pipes end to end. (Both the flag name and the stdin route are new: these commands took `--file` and read no pipe, which made them the only namespace where a body had to reach a temp file first.) See [[CLI Patterns]].
 - **Privileges.** The gateway half carries per-operation permissions the catalog reports: `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
 - **A 403 names the permission in Jamf Account's own words and exits 5**, not 1:
@@ -714,13 +737,13 @@ This resource behaves unlike anything else in the namespace, and every point bel
     "error": "permission_denied",
     "exitCode": 5,
     "exitCodeName": "permission_denied",
-    "hint": "grant the Jamf Platform API integration these permissions in Jamf Account — Secure enterprise access > Content categories: Read (content-categories:read). Names are as the permission picker shows them: https://developer.jamf.com/platform-api/reference/jamf-pro-permissions-map",
+    "hint": "grant the Jamf Platform API integration these permissions in Jamf Account: Secure enterprise access > Content categories: Read (content-categories:read). Names are as the permission picker shows them: https://developer.jamf.com/platform-api/reference/jamf-pro-permissions-map",
     "message": "list: API request failed with status 403, traceId 213a…e4f7 (method=GET, url=https://eu.api.jamfcloud.com/securitycloud/v1/categories): [BAD_PERMISSIONS] The given token was not authorized to access the requested resource."
   }
   ```
 
   You search the picker by *name*, which is why the hint prints the name and not the slug alone. `security dns-zones list` gives the same shape with **Secure enterprise access > Zero-Trust Network Access (ZTNA): Read (`ztna:read`)**: DNS zones need the **ztna** grant rather than a `dns:` one, which is not guessable from the command name.
-- **A `403 BAD_PERMISSIONS` on the gateway half is a grants answer, not a routing one.** It says the integration in hand lacks the permission; it does not say the endpoint or the scope level is wrong. `jamf-cli platform setup` reports whether the credential you configured reaches Security Cloud at all.
+- **A `403 BAD_PERMISSIONS` on the gateway half is a grants answer, not a routing one.** It says the integration in hand lacks the permission; it does not say the endpoint or the scope level is wrong. **`jamf-cli platform setup` does not answer it either.** It used to probe `content-categories` and report a Security Cloud entitlement verdict; that verdict was unsound, because one read establishes nothing about the other 28 Platform API resources and `BAD_PERMISSIONS` is indistinguishable from a single missing grant — wire-checked 2026-09-08 on one organization, a tenant credential answered `BAD_PERMISSIONS` on `/securitycloud/v1/categories` while an environment credential in the same organization answered 200 with 36 categories, so the summary told a demonstrably entitled organization it had no entitlement. Setup now validates the credentials and the scope ID, reports which resource groups the credential's *level* declares, and says where a permissions answer comes from: the 403 itself, which names the permission.
 - **Output defaults to JSON.** Add `-o table`/`-o yaml`/`-o csv` as needed. See [[Output Formats]].
 - Exit codes, including **8** (refused by policy) and **5** (a platform 403), are in [[Error Handling & Exit Codes]].
 

@@ -4,6 +4,14 @@ Copy-paste recipes for Jamf Pro administration. For flag details, see [[Jamf Pro
 
 > **If you run these against a platform gateway profile**, a handful of them are refused before a request is sent (exit code **8**), the MDM device actions most notably. See [[Jamf Pro Commands#Gateway Profiles: Refused Commands]] and [[Platform API GA Migration]].
 
+> **Recipes written against v1.28.0 or earlier may print a warning.** 103 `pro` resource spellings were retired in v1.29.0. 100 of them still run, after a line on **stderr** naming the replacement:
+>
+> ```
+> warning: `computers-inventory` is a deprecated name for `computer-inventory` and stops working after 2027-03-09. Use `pro computer-inventory`.
+> ```
+>
+> Neither `--quiet` nor `--no-hints` silences it, and it now fires wherever a global flag sits, so `jamf-cli pro -p ci-svc icons get 1` warns where it used to say nothing at all. A job that folds stderr into a log will start seeing these; that is the point. Short aliases (`pro computers`, `pro comp`, `pro md`) are permanent and never warn. Full tables: [[Pro Command Renames]].
+
 ## Instance Health Check
 
 ```bash
@@ -295,15 +303,15 @@ jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-
 
 ## Bulk Delete from File or Group
 
-All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices).
+All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices). So do the destructive **actions** — `erase`, `unmanage` and the rest — and since v1.29.0 those send their own HTTP method on the bulk path. They used to send `DELETE` and report `Deleted`, which for a `POST`-only endpoint such as `/v2/mobile-device-groups/{id}/erase` meant the request failed and the output said it had worked.
 
 ```bash
 # Build a list of decommissioned computers and delete them all
-jamf-cli pro computers-inventory delete --from-file decommissioned.txt --dry-run
-jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --from-file decommissioned.txt --dry-run
+jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
 
 # Delete all members of a computer group
-jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
 
 # Delete retired mobile devices by group
 jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
@@ -545,6 +553,26 @@ jamf-cli pro computers erase --group "Decommissioned" --dry-run
 jamf-cli pro computers erase --group "Decommissioned" --yes --confirm-destructive
 ```
 
+The four commands above are hand-written and word their own previews (`[dry-run] Would erase computer "FVFC41HCLYWP" (serial: …, id: 5)`). **A *generated* destructive action now quotes its own name instead of calling itself a delete.** A plain `DELETE` still reads `This will delete …`; anything else names the operation, because there is no English verb for `remove-mdm-profile` and inventing one is how a prompt comes to describe a different action from the one it performs:
+
+```
+$ jamf-cli pro mobile-device-groups erase 67
+⚠️  This will run "erase" on mobile-device-group 67. Type 'yes' to confirm:
+
+$ jamf-cli pro mobile-device-groups erase --from-file groups.txt
+⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
+```
+
+`--dry-run` follows the same rule, and so does the `--from-file` flag's own help text (`Path to file listing IDs or names to run "erase" on`):
+
+```
+$ jamf-cli pro mobile-device-groups erase --from-file groups.txt --dry-run
+[dry-run] Would run "erase" on mobile-device-group "67" (id: 67)
+[dry-run] Would run "erase" on mobile-device-group "66" (id: 66)
+```
+
+Before v1.29.0 that group prompt offered to "delete 2 mobile-device-groups" for what is a fleet wipe, and the bulk request it then sent was a `DELETE` to a `POST`-only path — so it failed and reported `Deleted` for every entry.
+
 ### Device deep-dive
 
 ```bash
@@ -604,7 +632,7 @@ jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
 jamf-cli multi --from-file instances.txt -- pro buildings apply --from-file building.json --yes
 
 # Check version across all instances
-jamf-cli multi --filter 'pro-*' -- pro jamf-pro-versions list
+jamf-cli multi --filter 'pro-*' -- pro jamf-pro-version list
 ```
 
 ### Aggregated reports across instances

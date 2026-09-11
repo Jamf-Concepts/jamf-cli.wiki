@@ -12,7 +12,27 @@ Products: `pro` (Jamf Pro + Platform API), `protect` (Jamf Protect), `school` (J
 
 Most resources support standard CRUD actions: `list`, `get`, `create`, `update`, `delete`, and `apply` (name-based upsert). Some have additional resource-specific actions.
 
-**Singleton resources** (settings-style objects with a single instance, no `{id}` in the API path) only expose `get` and `update`. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`. These resources do not have `list`, `apply`, or `--name` lookup.
+**Singleton resources** (settings-style objects with a single instance, no `{id}` in the API path) only expose `get` and `update`. Examples: `cache-settings`, `client-check-in`, `re-enrollment`, and the nested `self-service settings`. These resources do not have `list`, `apply`, or `--name` lookup.
+
+**An independently-writable sub-path is a command of its own**, so a `pro` command can be three tokens deep: `pro sso-settings cert get`, `pro csa token get`, `pro local-admin-password settings update`. Nine sub-paths qualify. The rule is read off the spec — a sub-path carrying `PUT`, `PATCH` or `DELETE` on the sub-path itself is a separately-writable object — and it exists because flattening one into its parent produced a plain verb that silently belonged to the sub-path: `pro sso-settings delete` used to delete the SSO **certificate**, not the SSO configuration its name names. A nested command keeps every flag, scaffold, confirmation and gateway annotation the flat one had.
+
+> **Since v1.29.0:** `pro` resource names come from the Jamf Pro API's own tags and URL paths rather than from upstream spec filenames. 163 resources became 135 — 38 renamed, 24 merged, 13 split — and 100 former names still resolve, each printing a warning that names its replacement, until 2027-03-09. Three refuse, their endpoints no longer being ingested. If a script broke, [[Pro Command Renames]] has the old→new table and the four refusal classes.
+
+## A command's positional-argument contract
+
+A command's `Use` string is enforced. A leaf that documents a placeholder takes it; a leaf that documents none refuses one, with exit 2:
+
+```bash
+$ jamf-cli pro categories list junkarg
+"jamf-cli pro categories list" takes no positional arguments, but got "junkarg"
+hint: run jamf-cli pro categories list --help for the flags it accepts
+```
+
+736 leaves used to accept any positional and discard it in silence. `pro categories list junkarg` ran the list; `pro backup /tmp/out` ran a whole backup and ignored the directory that `--output` takes. Both now fail, so a wrapper passing a stray token fails where it used to appear to work. Move the value onto the flag that takes it.
+
+The ceiling is enforced under `--scaffold` too: `<resource> update <id> extra --scaffold` is refused where it printed a template and discarded the extra positional before. `multi` is the exception — it forwards every positional to the inner command it runs.
+
+The `Usage:` line in `--help` is the contract; an `Example` line is not. 39 example lines were corrected in v1.29.0 for documenting an id the command never accepted, or for opening a pipe with a `get` the resource does not ship.
 
 ## Command Discovery
 
@@ -66,16 +86,23 @@ Generated Pro and Platform commands carry two extra catalog fields, sourced from
 
 On an HTTP 403, the CLI appends the same privilege names to the error hint, e.g. `the authenticated account lacks the required API privileges; check its API role. Required privilege(s): Delete Accounts`. See [[Error Handling & Exit Codes]].
 
-Four more fields describe how a command is served, and whether it can be:
+Six more fields describe how a command is served, and whether it can be:
 
 | Field | Contents |
 |---|---|
 | `api` | Which API serves it: `pro`, `pro-classic`, `platform-gateway`, or `radar` (Jamf Security Cloud's Radar API). It matters most under `security`, where the last two sit side by side and take **different credentials** |
-| `gateway` | `unserved` when the Jamf Platform gateway's published API does not carry this Pro or Classic endpoint; a gateway profile refuses it before sending. Accompanied by `gatewayBasis` (`unpublished` / `probe`) and `gatewayDetail` |
+| `scopes` | The Jamf Platform API scope levels a credential must be created at to reach it — `organization`, `environment`, `tenant`. This is the one requirement a 403 cannot teach: the gateway's refusal names a capability permission and says nothing about the level |
+| `gateway` | `unserved` when the Jamf Platform gateway's published API does not carry this Pro or Classic endpoint; a gateway profile refuses it before sending. Accompanied by `gatewayBasis` (`unpublished` / `probe`), `gatewayDetail`, and `gatewaySuccessor` where a replacement ships |
 | `gatewayPrivileges` | The Jamf Account capability permissions the gateway requires for a Pro or Classic endpoint. This is a different vocabulary from `privileges`, not a translation of it |
 | `gatewayPermissions` | The same requirement in the words Jamf Account's picker prints, e.g. `Inventory > Device groups: Read (device-groups:read)` |
+| `product` | `pro`, `protect`, `school`, `security`, `platform`, or empty for a root command |
 
-All four fields are positive-only: an absent field means "nothing recorded", never "known not to apply". So an absent `gateway` is not a promise the endpoint is served, and an absent `gatewayPrivileges` is not a claim that no permission is needed.
+Every one of these is positive-only: an absent field means "nothing recorded", never "known not to apply". So an absent `gateway` is not a promise the endpoint is served, an absent `gatewayPrivileges` is not a claim that no permission is needed, and an absent `scopes` means the spec is silent about the level (which is the case for the three organization-scoped Jamf Account APIs).
+
+```bash
+# Which Platform commands need an environment-scoped credential?
+jamf-cli commands -o json | jq -r '.[] | select(.scopes == ["environment"]) | .command'
+```
 
 ```bash
 # Which commands will a gateway profile refuse?
@@ -177,16 +204,28 @@ The scaffold excludes read-only fields (like `id`), nested ones as well as top-l
 
 All four generators (modern Pro, Classic, Platform, Security Cloud) render scaffolds through one shared walker, so these rules are identical everywhere.
 
+### `--scaffold` on a command that takes positionals (v1.29.0)
+
+Cobra validates the argument count **before** `RunE`, so a command whose `Use` declares positionals refused `--scaffold` with an arity error and never reached the template. `create` and `update` escaped it (`update` has a `--name` alternative and accepts 0 or 1), but a `patch` or an action under a path parameter with no name lookup did not — 26 leaves, including `pro enrollment-customization-panels update` under two parameters:
+
+```bash
+# Refused with "accepts 2 arg(s), received 0" before v1.29.0
+jamf-cli pro enrollment-customization ldap-update --scaffold
+jamf-cli pro mdm-renewal-device-common-details patch --scaffold
+```
+
+Only the floor moves. The declared ceiling still applies, so `ldap-update 1 2 3 --scaffold` is refused rather than printing the template and discarding three positionals. Classic `create` / `update` on an id-only resource got the same relaxation, and a Classic scaffold bypasses the output formatter (those commands default to XML, so routing an already-indented template through the formatter returned it double-spaced).
+
 ### Classic API scaffolds
 
-Classic `create`, `update`, and `apply` also take `--scaffold`, printing an **XML** template. 111 of the 117 Classic write commands carry it. The shape comes from a committed schema artifact derived from the published Classic API documentation, which also supplies the required/optional and enum lists in `--help`.
+Classic `create`, `update`, and `apply` also take `--scaffold`, printing an **XML** template. 114 of the 117 Classic write commands carry it. The shape comes from a committed schema artifact derived from the published Classic API documentation, which also supplies the required/optional and enum lists in `--help`.
 
 ```bash
 jamf-cli pro classic-policies create --scaffold
 jamf-cli pro classic-printers update --scaffold
 ```
 
-The two unbound resources are `classic-computer-configs` (dead) and `classic-patch-titles` (its reads were withdrawn from the published Classic API).
+The three that do not are `classic-computer-configs` `create`, `update` and `apply` — the resource is dead, and the instance 404s it too. `classic-patch-titles` was unbound while its reads were withdrawn from the published Classic API; the whole Classic patch family was restored at spec build v2082, so those writes carry `--scaffold`, `--set` and enum help again.
 
 ### A scaffold is a template to edit, not a body to send
 
@@ -213,9 +252,9 @@ A `[]` suffix on the path means the constraint is on each array **element**, not
 
 Resources that support both `create` and `update` have an `apply` command that performs a name-based upsert. It reads input, extracts the name (or `displayName`), checks whether a matching resource already exists, then creates or replaces it. Singleton resources do not have `apply`: there is only ever one instance, so upsert by name makes no sense.
 
-`apply` is also generated for resources that only expose `create` + `patch` (no full `update` / PUT). In that case the replace branch issues `PATCH` with `application/merge-patch+json` instead of `PUT`, so an idempotent upsert still works; field omissions leave those fields unchanged instead of clearing them. Added in v1.12.0 for `vpp-locations`, `computers-inventory`, `mobile-device-groups-static-groups`, and `patch-software-title-configurations`.
+`apply` is also generated for resources that only expose `create` + `patch` (no full `update` / PUT). In that case the replace branch issues `PATCH` with `application/merge-patch+json` instead of `PUT`, so an idempotent upsert still works; field omissions leave those fields unchanged instead of clearing them. Added in v1.12.0 for `volume-purchasing-locations`, `computer-inventory`, `mobile-device-groups-static-groups` and `patch-software-title-configurations` (the first two were `vpp-locations` and `computers-inventory` before v1.29.0 renamed them).
 
-> **Since v1.27.0:** `apply` and `--name` are only generated when the resource's **collection endpoint answers a GET**, since that lookup is how both find an existing record. Resources whose modern API is POST-collection + GET-`{id}` only lost `apply`: `adcs-settings`, `cloud-azures`, `cloud-ldaps`, `digi-cert-settings`, `dock-items`, `team-viewer-remote-administrations`, `venafis`. Those plus `certificate-authorities`, `classic-ldaps`, `computer-groups`, `computer-inventory-collection-settings`, `device-compliance-informations`, `icons`, `managed-software-updates`, `mdm-renewals`, and `user-preferences` also lost `--name`. Nothing became less capable: those flags could never resolve and always failed. Target these by `<id>` and use `create` / `update` / `patch` directly.
+> **Since v1.27.0:** `apply` and `--name` are only generated when the resource's **collection endpoint answers a GET**, since that lookup is how both find an existing record. Resources whose modern API is POST-collection + GET-`{id}` only lost `apply`: `adcs-settings`, `cloud-azure`, `cloud-ldap`, `digicert`, `dock-items`, `team-viewer-remote-administration`, `venafi`. Those plus `certificate-authority`, `classic-ldap`, `computer-groups`, `computer-inventory-collection-settings`, `conditional-access`, `icon`, `managed-software-updates`, `mdm-renewal` and `jamf-pro-user-account-settings` also lost `--name`. (Names as of v1.29.0; seven of those resources were spelled differently when the change shipped — see [[Pro Command Renames]].) Nothing became less capable: those flags could never resolve and always failed. Target these by `<id>` and use `create` / `update` / `patch` directly.
 
 Modern API `apply` (and `create`/`update`) commands accept both **JSON and YAML** input; the CLI tries JSON first, then falls back to YAML parsing.
 
@@ -269,6 +308,29 @@ When multiple resources share the same name, `apply` detects the collision:
 - **`--no-input` mode**: fails with an error listing all matching IDs
 
 The `--yes` flag skips the replacement confirmation and not collision resolution. A collision always requires an explicit choice.
+
+### Apply on the platform gateway resources replaces nothing
+
+Six gateway resources gained `apply` in v1.29.0: `security dns-zones`, `security ztna-apps`, `security ztna-gateways`, `security ztna-grouped-gateways`, `security device-groups` and `platform ai-policies`. The verb existed on Jamf Pro and Classic and on no gateway resource, so every caller wrote the exists-check by hand.
+
+**The semantics differ from Pro's and Classic's, in the direction that loses nothing.** These six update with `PATCH`, so **fields omitted from the body keep their current values**, where a Pro or Classic `apply` replaces. Each command's `--help` states which it has, from the method it actually sends:
+
+```
+The update is a PATCH: fields you omit keep their current values. To clear a
+field, send it explicitly.
+```
+
+`platform ai-policies` is the exception within the exception, and its help says so: its server replaces `settings` wholesale despite the merge-patch content type, so send that field complete or the parts left out are lost. Other top-level fields there do behave as a merge.
+
+Three further properties to rely on:
+
+- **The name comes from the body, never a flag.** `apply`'s input is the desired state and carries its own identity, so a `--name` beside it would be a second source of truth with no correct answer when the two disagree. A body with no `name`, or a non-string or empty one, is refused before any request is sent.
+- **Only a genuine "not found" on the exists check takes the create branch.** An auth error or a 5xx during the lookup aborts, rather than being read as absence and creating a duplicate.
+- **The exists check and the create are separate requests**, so two runs racing on the same absent name — a CI retry, or concurrent jobs — can both create one. No spec here declares a name-uniqueness `409`, so the server is not a backstop; serialise `apply` per resource where that matters.
+
+**`platform ai-policies apply` writes a draft.** A draft is not enforced until it is published, so follow a successful apply with `platform ai-policies publish <id>`. `apply` does not publish: publishing is not idempotent (nothing pending answers `409`), and folding it in would leave no way to write a draft alone.
+
+The Jamf Security Cloud **Radar** commands deliberately have no `apply`. That surface is singletons whose `update` is already an idempotent create-or-replace (`stream`, `status`), actions (`risk override`, `verification trigger`, `device-lifecycle purge`) and read-only documents (`well-known`, `jwks`) — there is no named collection to resolve a name against.
 
 ### Round-trip: get → modify → apply
 
@@ -354,6 +416,28 @@ jamf-cli protect analytics delete "Old Rule" --yes
 jamf-cli school devices get "MacBook-Pro"
 jamf-cli school classes get "Math 101"
 ```
+
+### What a name lookup does when it cannot answer (v1.29.0)
+
+`--name` and `apply` both work by listing the collection and matching. Three outcomes that used to be indistinguishable from each other, or from a typo, are now reported as themselves. This covers the **Platform API and gateway-served Jamf Security Cloud** commands, which share one resolver; the Jamf Pro lookup has its own equivalents (`multiple resources found matching "…" (IDs: …)`, and a matched record with no usable ID reported rather than dropped from the candidate set).
+
+**Matches accumulate across every page before the decision is made.** The lookup decided one page at a time and returned as soon as one page held exactly one match, so a name appearing on both sides of a 100-item page boundary resolved to whichever copy sorted first — silently, with the ambiguity check firing only when both copies happened to land on the same page. It now reads every page first, so the ambiguity error fires wherever the copies sit:
+
+```
+ambiguous match: 2 items named "EU Gateway"; identify it by ID instead
+```
+
+**A name that matches an item the list returns no ID for is no longer reported as "not found".** Absence and "found it, cannot address it" had the same answer, which reads as a typo to a person and as *create it* to `apply`. Jamf Security Cloud's device groups are the live case: the implicit "Default Group" comes back with a name and no `id`, so `apply` on that name would have created a second group called the same thing on every run. Verified on an EU gateway tenant:
+
+```bash
+$ echo '{"name":"Default Group"}' | jamf-cli security device-groups apply --yes
+found 1 item(s) named "Default Group" in /securitycloud/v2/groups, but the list returns no ID for
+them; identify the item by ID instead
+```
+
+Stored groups are unaffected: they carry an `id` and resolve normally.
+
+**The ambiguity error no longer tells you to "pass the positional ID".** `apply` takes no positional, so on the command that most needs the message it named a remedy the command has no argument for.
 
 > **Platform API commands take a third shape.** `blueprints`, `compliance-benchmarks`, `platform-device-groups`, and the `school blueprints` equivalents take a positional **`<id>`** plus a `--name` flag; the Protect shape does *not* carry over. A name passed positionally is sent to the API as an ID and 404s, and passing both `<id>` and `--name` is rejected. Three shapes differ: `blueprints clone <source-name> <new-name>` and `compliance-benchmarks export <title>` / `clone <source-title> <new-title>` take names positionally; `platform-devices get` accepts either a UUID or a serial number positionally (auto-detected); `ddm-reports device` takes a device ID only, with no `--name` lookup.
 
@@ -523,7 +607,7 @@ For resources that carry a file payload in a single body field (scripts, config 
 | Flag | Resources |
 |------|-----------|
 | `--script-file` | `scripts`, `computer-extension-attributes` (SCRIPT inputType) |
-| `--token-file` | `vpp-locations`, `device-enrollment-instances` |
+| `--token-file` | `volume-purchasing-locations`, `device-enrollments` |
 | `--mobileconfig-file` | `classic-macos-config-profiles`, `classic-mobile-config-profiles` |
 | `--appconfig-file` | `classic-mac-apps`, `classic-mobile-apps` |
 
@@ -539,12 +623,12 @@ jamf-cli pro classic-mac-apps apply \
   --yes
 
 # DEP token: apply handles both the initial upload and token rotation
-jamf-cli pro device-enrollment-instances apply \
+jamf-cli pro device-enrollments apply \
   --name "ACME Production" \
   --token-file /path/to/server_token.p7m --yes
 ```
 
-> **Changed in v1.12.0:** `device-enrollment-instances` now has the standard `apply` subcommand (plus `create` / `update`) that composes the token-upload endpoints internally. Use `apply` to create or rotate DEP tokens. The old `upload-token` / `upload-token-by-id` subcommands and the `--rename` flag are gone.
+> **Changed in v1.12.0:** `device-enrollments` (`device-enrollment-instances` before v1.29.0) now has the standard `apply` subcommand (plus `create` / `update`) that composes the token-upload endpoints internally. Use `apply` to create or rotate DEP tokens. The old `upload-token` / `upload-token-by-id` subcommands and the `--rename` flag are gone.
 >
 > **Fixed in v1.11.1:** `patch` now honours file-field flags (`--token-file`, `--script-file`, etc.). Earlier releases registered the flags and dropped the payload, so the gateway rejected the request with `415 Unsupported Media Type`. Only `vpp-locations patch` was affected, and the fix covers any future resource combining `FileFields` with a PATCH endpoint.
 
@@ -600,7 +684,7 @@ All generated `delete` commands support bulk mode via two mutually exclusive fla
 | Flag | Description |
 |------|-------------|
 | `--from-file` | Path to a file listing IDs, names, or alternate identifiers to delete (one per line; blank lines and `#` comments ignored) |
-| `--group` | Delete all members of a computer or mobile device group (available on `computers-inventory` and `mobile-devices`) |
+| `--group` | Delete all members of a computer or mobile device group (available on `computer-inventory` and `mobile-devices`) |
 
 Both flags support all standard lookup identifiers: numeric IDs, names, serial numbers, UDIDs, and MAC addresses. The CLI resolves non-numeric entries through the resource's name-lookup path and reports the ones it cannot find as errors.
 
@@ -608,7 +692,7 @@ Both flags support all standard lookup identifiers: numeric IDs, names, serial n
 
 ```bash
 # Delete computers from a file of serial numbers (one per line)
-jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
 
 # Delete scripts by name from a file
 jamf-cli pro scripts delete --from-file old-scripts.txt --yes
@@ -616,8 +700,8 @@ jamf-cli pro scripts delete --from-file old-scripts.txt --yes
 # Preview without deleting
 jamf-cli pro buildings delete --from-file buildings.txt --dry-run
 
-# Delete all members of a computer group (computers-inventory only)
-jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+# Delete all members of a computer group (computer-inventory only)
+jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
 
 # Delete all members of a mobile device group
 jamf-cli pro mobile-devices delete --group "Retired iPads" --yes

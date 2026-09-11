@@ -118,9 +118,11 @@ Required fields: `client-id`, `client-secret`, plus **at most one** of `environm
 
 ```bash
 jamf-cli platform setup
-# Guided wizard: region, client credentials, scope. Validates against the gateway,
-# reports whether the scope reaches Jamf Security Cloud, and merges into the profile.
+# Guided wizard: region, client credentials, scope. Validates the credentials,
+# checks that the gateway accepts the scope ID, and merges into the profile.
 ```
+
+The scope check is separate from the credential check and catches what the credential check cannot: the token exchange sends no scope header, so a mis-pasted environment or tenant ID validates cleanly and then refuses every command. A rejected ID is reported and the closing summary stops rather than describing what a profile that reaches nothing can do. See [[Setup Guide]] for the exact wording of each answer.
 
 Or add a profile by hand. This is the scripted alternative: it takes the URL and scope as flags and prompts only for the credentials:
 
@@ -131,6 +133,8 @@ jamf-cli config add-profile platform \
   --environment-id your-environment-id
 # You'll be prompted for client ID and client secret (hidden input)
 ```
+
+`add-profile` proves the pair with one token exchange before writing, and writes nothing if it fails. `--no-verify` skips that, for pre-seeding a config on a machine that cannot reach the server it names; the check is skipped anyway for `token` auth and for an `env:` or `file:` secret reference.
 
 Gateway regions:
 
@@ -281,7 +285,19 @@ profiles:
 
 Configure only the API pairs you have; at least one is required. There is no `url` field: all three APIs share one global production host, and tenancy is carried inside the JWT. Commands for an API whose credentials aren't configured fail with a "run `security setup`" hint rather than blocking the whole namespace. On a re-run, a pair skipped at the prompt is left as it was rather than removed.
 
-**The other half of Jamf Security Cloud takes platform credentials.** `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles` (52 operations) are served on the Jamf Platform gateway rather than the Radar API. They require a **platform gateway credential** (`auth-method: platform` plus a client ID and secret); the scope level is whichever level the integration was created at. An **environment-scoped** credential is verified to reach them: measured on an EU environment credential, `security content-categories list`, `dns-zones list`, `ztna-apps list` and `uem-connectors list` all returned data. A tenant-scoped credential is equally valid as a level: the same battery on one tenant integration answered `403 BAD_PERMISSIONS`, which is a missing capability grant on that integration rather than the wrong level.
+**The other half of Jamf Security Cloud takes platform credentials.** `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles` are served on the Jamf Platform gateway rather than the Radar API — 16 resources and 57 subcommands in the v1.29.0 binary, being 52 API operations plus the five `apply` commands the CLI synthesizes. Count them yourself:
+
+```bash
+jamf-cli commands -o json \
+  | jq '[.[] | select(.api=="platform-gateway"
+                      and (.command|startswith("security "))
+                      and ((.command|split(" ")|length) > 2))] | length'
+# 57
+```
+
+Drop the length filter and you get 73: the catalog carries a row for each of the 16 resource parents as well as their subcommands.
+
+All of them require a **platform gateway credential** (`auth-method: platform` plus a client ID and secret); the scope level is whichever level the integration was created at. An **environment-scoped** credential is verified to reach them: measured on an EU environment credential, `security content-categories list`, `dns-zones list`, `ztna-apps list` and `uem-connectors list` all returned data. A tenant-scoped credential is equally valid as a level: the same battery on one tenant integration answered `403 BAD_PERMISSIONS`, which is a missing capability grant on that integration rather than the wrong level.
 
 Each command's `Short` description states which API serves it (`(Security Cloud · platform gateway)` vs `(Security Cloud · Radar API)`), as does the `api` field of `jamf-cli commands -o json` (`platform-gateway` vs `radar`).
 
@@ -289,7 +305,7 @@ Two commands configure the two halves, and **both merge into the profile rather 
 
 | Command | Owns |
 |---|---|
-| `jamf-cli platform setup` | gateway region, platform client credentials, and the one tenant |
+| `jamf-cli platform setup` | gateway region, platform client credentials, and the one scope ID the integration was created at |
 | `jamf-cli security setup` | the three Radar application ID/secret pairs |
 
 ```yaml
@@ -317,7 +333,7 @@ profiles:
     client-secret: keychain:jamf-cli/security-tenant/client-secret
 ```
 
-`platform setup` collects a **tenant** ID for its Security Cloud reachability probe, so a profile it writes is tenant-scoped unless you gave it an environment ID instead. Either works; edit the profile, or re-run setup, to change level.
+`platform setup` asks for the **platform environment** ID first and only falls through to the tenant prompt if you skip it, so a profile it writes carries whichever you answered. Either level reaches this half; answer for the level the integration was actually created at, since an ID given at the wrong prompt is rejected by the scope check rather than saved. Edit the profile, or re-run setup, to change level.
 
 `security setup` fills `product` and `auth-method` only when they are unset, so running it after `platform setup` does not demote a gateway profile.
 
@@ -467,8 +483,8 @@ These flags are available on every command.
 | `--output` | `-o` | Output format: `table`, `json`, `ndjson`, `csv`, `yaml`, `plain`, `xml` (pretty), `raw` (Classic API commands default to `xml`) |
 | `--wide` | `-w` | Show all columns in table output |
 | `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
-| `--compact` | | Drop arrays and nested objects, keep only scalar fields (smaller payloads for agents; ignored when `--field` is set) |
-| `--select` | | Project output to these dot-path fields only, e.g., `--select id,general.name,udid` (ignored when `--field` is set) |
+| `--compact` | | Keep only high-signal scalar fields — identity, plus the fields common across rows (smaller payloads for agents; ignored when `--field` is set) |
+| `--select` | | Project output to these dot-path fields only, e.g., `--select id,general.name,udid`; shows a named field without `--wide` (ignored when `--field` is set) |
 | `--out-file` | | Write output to file instead of stdout |
 | `--quiet` | `-q` | Suppress non-error output |
 | `--verbose` | `-v` | Show HTTP requests/responses (`-vv` adds headers, `-vvv` adds bodies) |
@@ -479,6 +495,12 @@ These flags are available on every command.
 | `--no-update-check` | | Skip the daily check for a newer jamf-cli release (or `JAMF_CLI_NO_UPDATE_CHECK` env, or `update-check: false` in config; v1.26.0+) |
 | `--dry-run` | `-n` | Preview changes without executing. Honoured on Platform and Security Cloud writes as well as Jamf Pro ones: the generated commands print the method, resolved path and body to stderr and return |
 | `--allow-partial-failure` | | Downgrade a partial batch failure (some items succeeded, some failed) to a warning and exit 0 |
+
+**Since v1.29.0 every command prints through one formatter**, so `--out-file`, `--select`, `--compact`, `--quiet` and `--no-hints` apply everywhere. 27 call sites used to build their own, which set the output *format* and none of those five — so they parsed the flags and then discarded them, with no symptom: `--out-file` exited 0 and left a 0-byte file while the bytes went to stdout. `pro overview`, `pro audit`, `pro diff`, `pro device`, `pro group-tools`, all fifteen `pro report` subcommands, `protect overview` and `school overview` were among them.
+
+The two `--yes` preview tables are the deliberate exception: they stay a table whatever `-o` says, and do not follow `--out-file` into the data file.
+
+`--select` and `--compact` also narrow rows for **every** column format now, not only `table`, `csv` and `plain` spelled exactly. Both take the column union across rows, and both render nothing at all when no field matches — an empty render rather than an unnarrowed one.
 
 ### Connection flags
 
@@ -494,6 +516,32 @@ Override profile settings for one-off use.
 A scope flag **replaces** the profile's level rather than joining it, and passing both is refused (see [Scope levels](#scope-levels)).
 
 Supply credentials through environment variables (see below) or config profiles. They are never flags, which keeps them out of process listings and shell history.
+
+## Retired `pro` Resource Names
+
+v1.29.0 derives `pro` resource names from the API's own OpenAPI tags and URL paths instead of from the filenames the specs used to be split into. 103 resource spellings were retired. 100 of them still resolve to their replacement until **2027-03-09**, printing a warning on **stderr** and then running the command:
+
+```
+$ jamf-cli pro icons list
+warning: `icons` is a deprecated name for `icon` and stops working after 2027-03-09. Use `pro icon`.
+```
+
+Three things about that warning matter to anything that captures output:
+
+- **It is not silenced by `--quiet` or `--no-hints`.** It is a migration signal with a deadline, not an advisory hint, so neither flag suppresses it. A CI job that folds stderr into a log will start seeing these lines, and that is deliberate — the whole 2027-03-09 window rests on someone reading them.
+- **It fires wherever a global flag sits.** `jamf-cli pro -p ci-svc icons get 1` used to read `ci-svc` as the resource name and print nothing at all, so the one invocation shape a CI job is most likely to use was the shape with no warning. Whether a flag consumes the next argument is now asked of the command's own flag set.
+- **It goes to stderr, never stdout.** A `-o json` pipeline is unaffected.
+
+The other three name endpoints that are no longer ingested, and refuse with an explanation rather than resolving (exit **1**): `pro servers`, `pro remote-administration-configurations`, `pro redeploy-jamf-management-frameworks`.
+
+Two further classes an alias cannot cover:
+
+- **48 invocations where the operation name moved too**, so the resource alias resolves and the subcommand then does not exist. Each refuses naming the new invocation, at exit **2**, and both spellings reach the refusal — `pro schedulers triggers` and `pro scheduler triggers` both name `pro scheduler-jobs triggers`. The endpoint is unchanged in every case.
+- **Three former leaves that are command groups now**: `pro csa token`, `pro local-admin-password settings`, `pro managed-software-updates-plans feature-toggle`. A bare invocation prints help at exit 0, as every group parent in this CLI does. An invocation that asked for **data** — `-o`/`--output`, `--field`, `--select` or `--out-file` — is refused at exit **2** naming the leaf, rather than piping usage text into `jq`.
+
+Short aliases are a different mechanism and do **not** warn: `pro computers`, `pro comp`, `pro md`, `pro scr`, `pro cat`, `pro jcds` and the rest are curated permanent names. Only the spellings in the rename table are on the clock.
+
+Full tables — every renamed name, every moved invocation, and what each refusal says: [[Pro Command Renames]].
 
 ## Environment Variables
 

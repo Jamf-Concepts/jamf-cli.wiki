@@ -469,6 +469,8 @@ export JAMF_CLI_ARGS='--no-input --no-color -o json'
 
 `JAMF_CLI_ARGS` is parsed with full shell-quoting support, so a value containing spaces works. The CLI prepends the flags before any command-line arguments, so per-invocation flags always take precedence.
 
+> **`-o` in `JAMF_CLI_ARGS` breaks the two backup commands.** `pro backup` and `protect backup` take `--output` as a destination directory, which shadows the global output-format flag and takes the `-o` shorthand with it, so those invocations exit 2 with `unknown shorthand flag: 'o' in -o`. Because `JAMF_CLI_ARGS` is prepended to *every* call, one pipeline-wide `-o json` breaks the backup step of an otherwise working pipeline. Keep `-o` out of `JAMF_CLI_ARGS` where a job also runs a backup, and set it per-command; those commands write their files in the format `--format yaml|json` names. Details below: [The `-o` shorthand is gone on the backup commands](#the--o-shorthand-is-gone-on-the-backup-commands).
+
 ## Reliable Machine Output
 
 For parsing output programmatically, combine these flags:
@@ -497,6 +499,36 @@ jamf-cli pro scripts list --field id --no-input
 jamf-cli pro computers list -q -o json
 ```
 
+### Invocations that worked before v1.29.0 and now exit 2
+
+Four changes move a previously-tolerated invocation onto exit `2`. All four are visible to a wrapper, and the first is the one to code against.
+
+**A cobra usage error exits 2, not 1.** A missing required flag, a flag group with no member set, a flag group whose mutually exclusive members are set together, and the wrong number of positional arguments all used to exit `1` — the generic failure code, so a script could not tell a bad invocation from a failed request. 48 call sites declare a required flag, 118 declare a flag group and 671 validate an argument count, so **a wrapper that treats exit 1 as a bad invocation has to key on 2 instead.**
+
+**A stray positional on a leaf that documents none is refused.** 736 leaves used to accept one and discard it in silence, so `pro categories list junkarg` ran the list and `pro backup /tmp/out` ran a whole backup while ignoring the directory `--output` takes. A job that passes an extra token now fails where it appeared to succeed.
+
+**`--file` on a Platform or Security Cloud write is an unknown flag.** The request-body flag is `--from-file` in every product now, with no compatibility alias, so a script passing the old spelling fails at once rather than two spellings surviving in parallel. The error names the replacement, and under `-o json` it is in the envelope's `hint` field:
+
+```bash
+# Before
+jamf-cli security ztna-gateways create --file gateway.yaml
+# After
+jamf-cli security ztna-gateways create --from-file gateway.yaml
+```
+
+`--file` is unchanged on the 11 commands where it names a multipart **upload** payload (`pro packages upload`, `protect analytics import`, and nine others). A `--from-file` body can always arrive on a pipe instead; an upload cannot, because the transport needs a filename and a length.
+
+**A retired `pro` resource name warns, and four classes refuse.** `pro` resource names now come from the Jamf Pro API's own tags and paths rather than from upstream spec filenames. Every former name resolves until 2027-03-09 and prints a warning to **stderr** that neither `--quiet` nor `--no-hints` silences — deliberate, so the migration signal reaches a pipeline log every run:
+
+```
+warning: `computers-inventory` is a deprecated name for `computer-inventory` and stops working after
+2027-03-09. Use `pro computer-inventory`.
+```
+
+Where an alias cannot cover the change the invocation is refused instead: a moved operation name, a former leaf that is now a command group and was asked for data, and a verb whose meaning moved all exit `2`; three withdrawn names exit `1`. [[Pro Command Renames]] has the old→new table; the refusal wording and exit codes are in [[Error Handling & Exit Codes#A retired pro command name]].
+
+The group-parent case is the one a pipeline is most likely to hit, because the old failure was silent: `pro csas token` returned data, the path still resolves, and a bare invocation now prints help at exit **0**. An invocation carrying `-o`, `--field`, `--select` or `--out-file` is refused at exit 2 with the leaf named, rather than feeding `jq` a usage message.
+
 ### Refused commands on a gateway profile (exit 8)
 
 On a platform gateway credential, a Jamf Pro or Classic command whose endpoint is outside the gateway's published API is **refused before the request is sent**, with exit code **8** (`unsupported`). The reverse is refused the same way: a Platform-only command on an instance profile.
@@ -519,7 +551,7 @@ Audit the whole surface up front rather than discovering it a command at a time.
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-The refusals are not all obscure endpoints: `POST /v2/mdm/commands` is unpublished, so every MDM device action under `pro mobile-devices` and `pro computers-inventory` is refused on a gateway profile. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
+The refusals are not all obscure endpoints: `POST /v2/mdm/commands` is unpublished, so every MDM device action under `pro mobile-devices` (16) and `pro computer-inventory` (8) is refused on a gateway profile — 24 of the 59 refused entries in this binary. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
 
 `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request anyway. Treat it as a stopgap for one job rather than a mode to settle into. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it unconditionally can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` rather than unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning**, deliberately: a pipeline running against a transitional route should say so on every run. Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
 

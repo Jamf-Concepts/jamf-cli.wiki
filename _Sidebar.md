@@ -6,6 +6,7 @@
 - **Getting Started**
   - [[Setup Guide]]
   - [[Platform API GA Migration]]
+  - [[Pro Command Renames]]
   - [[Claude Code Skills]]
   - [[MCP Server]]
 - **CLI Reference**

@@ -56,6 +56,8 @@ jamf-cli/
 │   ├── security/             # Radar-API Security Cloud generator
 │   └── site/                 # Site data generator (introspects the binary → commands.json)
 ├── specs/                    # OpenAPI specs and manifests
+│   ├── JamfProAPI.yaml       # the whole modern Jamf Pro API, one normalised document
+│   ├── AppInstallers.yaml    # /v1/app-installers, derived from the gateway's pro_api.json
 │   ├── classic/              # Classic resource manifest (resources.yaml) + schemas.json
 │   ├── gateway/              # coverage.json — which Pro/Classic endpoints the gateway publishes
 │   ├── platform/             # Platform + Security Cloud gateway specs (from jamfplatform-go-sdk)
@@ -124,19 +126,27 @@ Design rationale is recorded in `docs/solutions/design-patterns/release-update-n
 
 ### Output Formatter (`internal/output/`)
 
-The `Formatter` handles five output formats:
+The `Formatter` handles eight output formats:
 
 - **Table**: Smart column selection, ANSI colors, status symbols (●/○/◐), relative timestamps, summary header
 - **JSON**: Pretty-printed with 2-space indentation
 - **CSV**: Standard RFC 4180 output with headers
 - **YAML**: 2-space indented via `gopkg.in/yaml.v3`
 - **Plain**: Tab-separated values, no headers
+- **NDJSON**: one compact object per line, never buffered into an array
+- **XML** and **raw**: the Classic API's native shapes; `Print` has no case for either, so both fall through to the table renderer
 
 Table output shows `id` and `name` first, then status-like columns and key identifiers. `--wide` shows all columns.
 
+**Build one formatter, in one place.** `output.New(format, noColor, wide)` sets the format, the color switch and `--wide`, and nothing else; every other setting — `--out-file` (the writer), `--select` and `--compact` (the projector), `--quiet`, `--no-hints` — is applied afterwards to the single instance `PersistentPreRunE` builds and stores as `cliCtx.Output`. A command that constructs its own therefore parses all six global output flags and discards them, with no symptom — `--out-file` exits 0 and leaves the file at 0 bytes while the bytes go to stdout. 27 call sites across 21 command files did this, every one a copy of its neighbour. The sanctioned routes are `printRows` (rows) and `formatterFor` (a command whose own argument names the format, such as `multi` and `pro group-tools export`) in `internal/commands/output_route.go`, plus `writerFor` in `doctor.go` for a bespoke text renderer that takes a writer.
+
+`TestNoFileBuildsItsOwnOutputFormatter` refuses a formatter built outside a small allowlist of enclosing functions and names the reason at each site. It resolves the **import** rather than matching construction syntax, so a file that cannot name `internal/output` cannot trip it in any form. The two live exemptions are the `--yes` preview tables (`bulkPreviewTable`, `deviceActionPreviewTable`), which stay a table whatever `-o` says and must not follow `--out-file` into the data file. If you add one, record why in that map.
+
 ### Exit Codes (`internal/exitcode/`)
 
-The `exitcode.Error` type wraps errors with a specific exit code. The `CodeFrom()` function extracts exit codes from error chains using `errors.As`. Codes 0-6 map to specific error categories.
+The `exitcode.Error` type wraps errors with a specific exit code. The `CodeFrom()` function extracts exit codes from error chains using `errors.As`. Codes 0-8 map to specific error categories; `Error` also carries an optional `Hint` (surfaced as the JSON envelope's `hint`) and `Details` (extra keys flattened into the envelope).
+
+`classifyArgsErrors` codes every argument error at cobra's own call site as `Usage` (2), which is what moved four classes off the generic 1: a missing required flag, a flag group with no member set, a flag group with mutually exclusive members set together, and a wrong argument count. `guardStrayPositionals` walks the assembled tree and gives every leaf that documents no placeholder a validator that refuses one — **and it has to run before `classifyArgsErrors` in `NewRootCmd`**, since the guard installs the validator and the classifier wraps only what it finds. Reversing the two leaves 731 of the 736 refusals unwrapped, which nothing about the CLI's behaviour reveals, because each refusal carries its own code anyway.
 
 ### Keychain (`internal/keychain/`)
 
@@ -416,11 +426,52 @@ The generator produces most of the command tree. **Three directories must never 
 
 To change generated behaviour, edit the generator template.
 
+### The generator's input is one document, and a resource's identity comes from it
+
+**`specs/` holds one normalised OpenAPI document, `JamfProAPI.yaml`, not 165 carved-up per-resource files.** `AppInstallers.yaml` sits beside it because App Installers lives under `hiddenapi/` in `jamf/jss` and no consolidated `/api/schema/` document carries it, so the gateway's published Pro API spec is the only thing that describes it. Both are loaded through one entry point — `parser.LoadDocuments` → `MergeDocuments` → `ParseMonolith` — which merges them before any resource is derived, so *"how many files was the spec split into"* is not a question the rest of the generator can ask.
+
+Before v1.29.0 a resource's name came from the **filename** its paths had been split into: upstream's jss module names, which appear in no published spec and in no API reference. Four things followed from that filename with nothing stating them — the command name, the endpoint-version family, whether a `-preview` tag reached a command at all, and whether the ingest could delete the file. Two consequences:
+
+- **The ingest was not reproducible.** Wiping `specs/` and re-ingesting the same document gave 132 resources instead of 169, dropped 73 operations and published 18 `-preview` endpoints as commands, at exit 0.
+- **Version consolidation keyed on a `-vN` filename suffix**, which is how the CLI came to send `/v3/computers-inventory` while `/v4` was the version the gateway served.
+
+Both are now facts about the paths. Resource identity is the OpenAPI **tag** (which bounds what may be grouped) plus the **URL paths** (which decide the name, the root, and the version family), so every version of an endpoint lands in one resource by construction and `deduplicateVersionedOps` keeps the highest per version-stripped path shape. There is no cross-resource version pass and no filename for one to key on. The current document yields **135 modern Jamf Pro resources and 9 nested sub-resources**; `make generate` prints both.
+
+The naming knobs, all in `generator/parser/`:
+
+| Knob | File | Decides |
+|---|---|---|
+| `resourceNameOverrides` | `parser.go` | a derived resource name that reads wrongly |
+| `groupTag` | `taggroup.go` | which tag names a resource whose root carries two — its own root collection's, then the most frequent |
+| `soleBaseTagOf` | `monolithparse.go` | refuses a path whose methods declare different tags, naming the path and both |
+| `boundKey` | `taggroup.go` | how an untagged path is bounded (by its own root, not by the empty tag it shares) |
+| `subResourceRoots` / `subResourceWriteMethods` | `subresource.go` | what makes a sub-path a nested command of its own |
+| `droppedPaths` / `droppedTags` | `pathgroup.go` | a path or tag that must never become a command |
+
+`generator/parser/testdata/dropped-operations.tsv` pins the operations the shipped surface loses to a name collision. A new one fails the build, and a *root* operation losing its name to a sub-path's fails it outright.
+
+163 resources became 135 in v1.29.0 — 38 renamed, 24 merged, 13 split — and every former name resolves with a warning until 2027-03-09, from `deprecatedNames` in `internal/commands/deprecated_names.go`. After that date the build fails until the aliases are deleted, and 60 days ahead of it a weekly scheduled build starts failing instead, so the removal PR gets written rather than discovered. Where an alias cannot cover the change — a split resource, or an operation name derived from a path segment that now sits under a different resource — `movedInvocations` (`internal/commands/moved_invocations.go`) answers at runtime with the new invocation named. User-facing table: [[Pro Command Renames]].
+
+### Nested sub-resources
+
+An independently-writable sub-path is emitted as a `Resource` of its own, held on the parent's `SubResources`, so a generated command can be three tokens deep under `pro` (`pro sso-settings cert get`). The same pass pipeline is re-run against the sub-path as its own root, which is what makes `GET /v2/sso/cert` come out as `get` rather than `list`, and the generator emits one file per sub-resource through the unchanged `resourceTemplate` — so a nested command keeps every flag, scaffold, confirmation and gateway annotation the flat one had. The parent's constructor adds it.
+
+The rule is derived, not a table: a sub-path carrying `PUT`, `PATCH` or `DELETE` **on the sub-path itself** is a separately-writable object; a `POST`-only sub-path is an append or a command submission and stays flat. Nine sub-paths qualify in the committed document, and all 18 GET+POST `/history` pairs are refused by the rule rather than by a `history` special case. A sub-path holding *every* operation in its group does not split, there being no sibling verb for the plain one to be confused with.
+
+Two consumer rules follow, and both matter:
+
+- **Anything keyed on an endpoint must use `Resource.AllOperations()`.** An operation the gateway pass does not see is an operation `checkAPIMatch` cannot refuse.
+- **Anything keyed on a resource name must use `Resource.QualifiedName()`** (`sso-settings cert`).
+
+It exists because flattening a sub-path into its parent produced a plain CRUD verb that silently belonged to the sub-path, and because a lone verb collides with nothing, no naming pass reached it: `pro sso-settings delete` sent `DELETE /v2/sso/cert`, and `pro managed-software-updates-plans update` sent `PUT …/plans/feature-toggle` on a resource whose `list`, `get` and `create` are real plan CRUD.
+
 ### Generator pipeline
 
 ```
-specs/*.yaml ──────────────► generator/parser/   ──► internal/commands/pro/generated/*.go
-                               ParseSpec()            + registry.go
+specs/JamfProAPI.yaml ─────► generator/parser/   ──► internal/commands/pro/generated/*.go
+specs/AppInstallers.yaml       LoadDocuments()        + registry.go (one file per resource
+                               MergeDocuments()          and per nested sub-resource)
+                               ParseMonolith()
                                Generator.Generate()
 
 specs/classic/resources.yaml ► generator/classic/ ──► internal/commands/pro/generated/classic_*.go
@@ -484,6 +535,7 @@ Both coverage specs are deliberately kept out of `PLATFORM_SDK_SPECS`: they desc
 See `generator/README.md` in the repo for the full template function reference, key types, and testing workflow.
 
 The generated commands include:
+- One file per resource, plus one per nested sub-resource
 - Proper HTTP methods and paths
 - Query parameter flags (pagination, sort)
 - Auto-pagination support (`--all` flag)
@@ -491,9 +543,9 @@ The generated commands include:
 - `--scaffold` flag on create/update commands (generates JSON template from schema, skipping read-only fields, using example values where available)
 - `Example:` help text for each operation showing common usage patterns (e.g., `--field`, `--scaffold`, `-o yaml`, `jq` piping)
 
-**Singleton detection:** The generator treats a resource with no `{id}` in any path and a non-paginated GET + PUT on the same path as a singleton (a settings-style object). Singletons get a `get` command instead of `list`, use a singular CLI name (no plural suffix), and skip `apply`/`--name` lookup. Examples: `cache`, `client-check-in`, `self-service-settings`, `reenrollment`.
+**Singleton detection:** The generator treats a resource with no `{id}` in any path and a non-paginated GET + PUT on the same path as a singleton (a settings-style object). Singletons get a `get` command instead of `list`, use a singular CLI name (no plural suffix), and skip `apply`/`--name` lookup. Examples: `cache-settings`, `client-check-in`, `re-enrollment`, and the nested `self-service settings`. `readOnlySingletonPaths` (`generator/parser/parser.go`) marks a GET-only, no-`{id}` path as one, which is how `pro app-installers get` — the feature probe the rest of that surface depends on — gets `get` rather than `list`.
 
-**Multi-family specs:** Some spec files contain multiple independent CRUD families under the same parent path (e.g. `SelfServiceBranding.yaml` has both `/v1/self-service/branding/macos` and `/v1/self-service/branding/ios`, each with their own `/{id}` paths). The generator splits these into one resource per family: `self-service-branding-macos` and `self-service-branding-ios`.
+**Multi-family splitting:** where one tag covers several independent CRUD families under the same parent path — `/v1/self-service/branding/macos` and `/v1/self-service/branding/ios`, each with their own `/{id}` paths — the grouping emits one resource per family: `self-service-branding-macos` and `self-service-branding-ios`. The families are read off the paths, so this is not a property of any file; `splitByPathFamilies` is the pass.
 
 ### Where to make changes
 
@@ -501,9 +553,15 @@ The generated commands include:
 |---|---|
 | Change behavior of all modern API commands | `generator/parser/generator.go` (`resourceTemplate`) |
 | Change behavior of all classic API commands | `generator/classic/generator.go` (`classicResourceTemplate`) |
-| Change how OpenAPI specs are parsed | `generator/parser/parser.go` |
-| Change singleton detection logic | `generator/parser/parser.go` → `detectSingleton()` |
-| Change multi-family spec splitting | `generator/parser/parser.go` → `splitByPathFamilies()` |
+| Change how OpenAPI specs are parsed | `generator/parser/parser.go`; the load path is `generator/parser/monolithparse.go` (`LoadDocuments`, `MergeDocuments`, `ParseMonolith`) |
+| Rename a derived resource | `generator/parser/parser.go` → `resourceNameOverrides` |
+| Change which tag names a resource whose root carries two | `generator/parser/taggroup.go` → `groupTag()` |
+| Change what makes a sub-path a nested command of its own | `generator/parser/subresource.go` → `subResourceWriteMethods` / `subResourceRoots()` |
+| Refuse to ingest a path or a tag at all | `generator/parser/pathgroup.go` → `droppedPaths` / `droppedTags` |
+| Record, or refuse, an operation the shipped surface loses to a name collision | `generator/parser/testdata/dropped-operations.tsv` |
+| Change singleton detection logic | `generator/parser/parser.go` → `detectSingleton()`, or `readOnlySingletonPaths` for a GET-only one |
+| Change multi-family splitting | `generator/parser/parser.go` → `splitByPathFamilies()` |
+| Point a retired `pro` invocation at where the operation went | `internal/commands/moved_invocations.go`; resource aliases are `internal/commands/deprecated_names.go` |
 | Change how classic YAML manifest is parsed | `generator/classic/parser.go` |
 | Add a new resource to the classic API | `specs/classic/resources.yaml` |
 | Change behavior of all generated Platform / gateway-served Security Cloud commands | `generator/platform/template.go` (`resourceTemplate`) |
@@ -531,8 +589,10 @@ make sync-spec JAMF_MONOLITH_SPEC=./monolith.json
 
 Two sync pipelines:
 
-- **Per-resource specs** (`make sync-specs`): sourced from the `jamf/jss` repository, scattered across subdirectories under `**/swagger_docs/uapi/*.yaml`.
-- **Monolith splitter** (`make sync-spec`, v1.14.0+): accepts a single consolidated OpenAPI document (the `/api/schema/` endpoint on any Jamf Pro instance, or any local/URL-hosted bundle) and routes each path into the `specs/*.yaml` file that currently owns it. Components are classified as **exclusive** (inlined into owning file) or **shared** (emitted to `specs/_MonolithLibrary.yaml` and referenced via external `$ref`). Knobs live in `generator/monolith/overrides.go`: `TagFilenameOverrides` (tag → filename), `DroppedTags` (legacy/preview tags to strip), `PreservedSpecs` (files sourced outside the public monolith, left untouched).
+- **A consolidated document** (`make sync-spec`, the route to use): accepts a single OpenAPI document — the `/api/schema/` endpoint on any Jamf Pro instance, or any local or URL-hosted bundle. `monolith.Normalise` writes it to `specs/JamfProAPI.yaml` as one normalised document, `ExtractSubtree` derives `specs/AppInstallers.yaml` from the SDK's `pro_api.json` (`AppInstallerSubtree` / `AppInstallerSpecs` in `generator/monolith/overrides.go`), and `PruneStaleSpecs` removes anything a previous per-resource split left behind. The normalisation is deterministic, so re-ingesting the same document is a no-op; a document with no paths is refused rather than emptying the command tree.
+- **Per-resource specs** (`make sync-specs`): copies `**/swagger_docs/uapi/*.yaml` from a `jamf/jss` checkout. **This route has not been updated for the one-document layout and will not work as written** — it starts with `rm -f specs/*.yaml`, which deletes the normalised document and `AppInstallers.yaml` and replaces them with 165 per-file specs, and its `DeviceExtensionAttribute.yaml` rename is there "so the parser derives the correct resource name from the filename", a mechanism that no longer exists. Use `make sync-spec`.
+
+`TagFilenameOverrides`, `DroppedTags`, `PreservedSpecs` and `monolith.Split` are gone with the split layout; what replaced each of them is in the naming-knob table above.
 
 The current Jamf Pro spec version is tracked in `specs/.spec-version` (the Makefile bakes it into the binary), and both sync targets require `JAMF_PRO_VERSION` so it stays in step.
 

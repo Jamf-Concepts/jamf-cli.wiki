@@ -21,6 +21,19 @@ To force one format everywhere regardless of TTY, set `default-output` in your c
 
 Color is also gated on the terminal: the CLI disables ANSI color whenever stdout is not a terminal, so it never leaks into a pipe or file.
 
+## Every command prints through one formatter
+
+The global output flags are applied to the single formatter the CLI builds before the command runs. Until v1.29.0, 27 call sites built one of their own instead, which receives none of them — so `--out-file`, `--select`, `--compact`, `--field`, `--quiet` and `--no-hints` were parsed and then discarded, with no symptom. `--out-file` exited **0 and left the file at 0 bytes** while the payload went to stdout: a scheduled job could not tell that from a tenant with no data.
+
+Affected were the `pro report` family, `pro audit`, `pro overview`, `protect overview`, `school overview`, `pro group-tools`, `pro classic app-usage`, `multi` and `commands`. Two changes are visible to a script:
+
+- A job that passes `--out-file` and reads stdout now reads **nothing**, because the payload goes to the file it asked for.
+- A job that passes `--select` or `--compact` and parses whole rows now receives narrowed rows.
+
+Two commands are deliberately exempt, and neither is an oversight: the `--yes` preview tables on `pro bulk` and on the bulk-targeting device actions stay a **table whatever `-o` says**, and do not follow `--out-file` into the data file. Their contract is a preview on stdout with the mutation log on stderr, so a format switch meant for the payload must not reshape the thing you are being asked to confirm.
+
+Two commands do not render through the global `-o` and still honour the projection flags now. `pro group-tools export` renders through its own `--format` (`yaml` or `json`); a `multi` aggregation captures each profile's output and re-renders it one section per merged key. Both used to parse `--field`, list it under Global Flags and discard it — a `multi` aggregation applies it per section, the way a `pro report` section does.
+
 ## Table
 
 Best for interactive use: curated column selection, status indicators, and relative timestamps.
@@ -140,6 +153,16 @@ A table's (and CSV's, and plain's) column set is the keys of its **first row**. 
 
 If you are parsing for a field that is optional on the resource, parse `-o json` rather than the table. A concrete instance: `jamf-cli config list` sorted alphabetically, so a single instance profile sorting first used to hide the scope of every platform profile below it. Its `table` / `csv` / `plain` forms now carry `environment-id` and `default` on every row, and, as the deliberate trade, **not** `tenant-id`: environment is the scope level to prefer and tenant the legacy one. `-o json` and `-o yaml` still carry `tenant-id`.
 
+**With `--select` or `--compact` active, the column set is the union across rows instead.** Both flags leave rows heterogeneous — a row keeps a key only where it carried a match — so first-row-decides made a key the first row lacked a column for *no* row:
+
+```bash
+# Before v1.29.0 this wrote a `command`-only header, while -o json returned 1376 `api` values
+$ jamf-cli commands -o csv --select command,api | head -1
+api,command
+```
+
+Unioning unconditionally would change every table in the CLI, so it is scoped to the case that needs it. Without a projector the first row still decides, as before.
+
 When `-o json` is active, errors are also emitted as JSON on stdout (see [[Error Handling & Exit Codes]]).
 
 ## CSV
@@ -201,6 +224,15 @@ Use `--out-file` to write output directly to a file instead of stdout. The CLI d
 jamf-cli pro computers list -o csv --out-file inventory.csv
 ```
 
+> **`pro backup` and `protect backup` are the exceptions to every `-o` instruction on this page.** Both take `--output` as a destination **directory**, and cobra drops an inherited persistent flag whose name is already taken locally — the shorthand with it — so `-o` does not exist on those two commands at all:
+>
+> ```
+> $ jamf-cli pro backup -o json --output ./backup
+> unknown shorthand flag: 'o' in -o        # exit 2
+> ```
+>
+> Use `--format yaml|json`, their own switch for the files they write. This bites hardest through `JAMF_CLI_ARGS`, which is prepended to *every* invocation, so `export JAMF_CLI_ARGS='-o json'` breaks the backup step of an otherwise working pipeline. See [[CI/CD & Scripting#JAMF_CLI_ARGS]].
+
 ## Field Extraction
 
 Use `--field` to extract a single field from every object in the JSON response. Output is one value per line, for piping.
@@ -259,7 +291,25 @@ jamf-cli pro computers list --all --select id,hardware.serialNumber,operatingSys
 jamf-cli pro scripts list --select id,name,categoryId -o json
 ```
 
-Dot-path notation follows JSON key nesting (`general.name` → `{"general": {"name": "..."} }`). Fields not present on an object are silently skipped. `--select` is ignored when `--field` is also set.
+Dot-path notation follows JSON key nesting (`general.name` → `{"general": {"name": "..."} }`). Fields not present on an object are silently skipped. `--select` is ignored when `--field` is also set. A blank or whitespace-only path is dropped, so `--select "$FIELDS"` with `FIELDS` unset leaves the output unprojected rather than rendering wider than `--wide`.
+
+### Both flags narrow rows for every column format
+
+`--select` and `--compact` keep the value's own structure under `json`, `yaml`, `ndjson`, `xml` and `raw`, and project it into columns for everything else. The polarity matters because the format string is never normalised: the CLI takes the `--output` value verbatim, so `-o Table` is not `table`. Anything the renderer does not recognise renders as a table, which is why the **column** shape is the default and the five structure-rendering formats are the ones named. A command matching `"table"` exactly therefore handed its wide shape to a table renderer — which is how `config list -o Table` came to drop a column that `config list -o table` shows.
+
+### A projection that matches nothing says so
+
+```bash
+$ jamf-cli commands -o table --select nosuchfield
+--select nosuchfield matched no field in 1757 row(s)
+
+$ jamf-cli commands --field nosuchfield
+--field nosuchfield matched no field in 1757 row(s)
+```
+
+Neither `--quiet` nor `--no-hints` silences those lines, because a miss produces no output at all under `table`, `csv`, `plain` and the single-object detail view, so nothing else distinguishes a wrong field name from an empty result. A projection that matches nothing in any row now renders nothing; it used to print a row count above a blank header.
+
+The large-result hint is withheld while either flag is active — it recommended more of the flag that had just emptied the output. And `--select` bypasses the table's default-column heuristic, so a named field renders without `--wide`.
 
 ## XML
 

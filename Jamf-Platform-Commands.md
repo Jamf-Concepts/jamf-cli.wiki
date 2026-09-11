@@ -1,10 +1,10 @@
 # Jamf Platform Commands
 
-`jamf-cli platform` is the namespace for Jamf Platform services that are **not** Jamf Pro surfaces: Jamf AI Governance, Jamf Account (licensing, partners, SSO) and the platform audit event log. Thirty-four commands across ten resource groups.
+`jamf-cli platform` is the namespace for Jamf Platform services that are **not** Jamf Pro surfaces: Jamf AI Governance, Jamf Account (licensing, partners, SSO) and the platform audit event log. Thirty-five commands across ten resource groups.
 
 The Jamf Platform Gateway serves everything under `platform`, and every command needs a platform-auth profile. See [[Platform API GA Migration]] for the GA base URL and credentials, and [[Setup Guide]] for `platform setup`.
 
-> **Why these are not under `pro`.** Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro`; see [[Platform API Commands]]. The three families on this page do not. AI Governance is scoped at the organization or platform-environment level; Jamf Account is organization-level licensing and identity configuration; audit reads the platform's own event log. None of them require a Jamf Pro tenant to exist, so putting them under `pro` would have implied one.
+> **Why these are not under `pro`.** Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro`; see [[Platform API Commands]]. The three families on this page do not. AI Governance is scoped at the platform-environment level; Jamf Account is organization-level licensing and identity configuration; audit reads the platform's own event log. None of them require a Jamf Pro tenant to exist, so putting them under `pro` would have implied one.
 
 ## Scope is a property of the credential, not a flag
 
@@ -12,9 +12,11 @@ An API integration is created at **one** of three levels in the Jamf Account por
 
 | Level | Header sent | What it reaches on this page |
 |---|---|---|
-| organization | *none* (resolved from the access token) | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`), AI Governance |
+| organization | *none* (resolved from the access token) | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`) |
 | platform environment | `X-Environment-Id` | AI Governance, `platform audit` (**the level to prefer**) |
-| tenant | `X-Tenant-Id` | the legacy level; Jamf Account and audit both refuse it |
+| tenant | `X-Tenant-Id` | the legacy level; nothing on this page accepts it |
+
+> **AI Governance is environment-scoped, not organization-scoped.** This page listed it under both levels and that was wrong. Its spec declares `environment` alone and the wire agrees: probed 2026-09-05 in US, `GET /ai/governance/policies/v1/policies` with no scope header answers `400 REQUEST_CONTEXT_NOT_PROVIDED`, with `GET /licensing/v1/licenses` at 200 in the same run as the control. So an organization-scoped profile reaches the Jamf Account commands and nothing else on this page, and `platform setup` says so in its closing summary. `jamf-cli commands -o json` carries each command's declared level under `scopes`.
 
 ```bash
 # Organization scope — supply neither ID. The gateway host selects platform auth.
@@ -46,13 +48,15 @@ Environment and tenant are mutually exclusive; supplying both (on the profile, a
 
 `platform audit` has no alias.
 
-> **Identifiers.** Like every Platform API command, these take the resource **ID** positionally and resolve names through `--name`. Passing a name positionally sends it to the API as an ID. The exception is `platform sso-domains allocation`, whose path parameter *is* the domain name and which therefore has no `--name`. See [SSO domains](#sso-domains-ssod).
+> **Identifiers.** Like every Platform API command, these take the resource **ID** positionally and resolve names through `--name`. Passing a name positionally sends it to the API as an ID. Two exceptions: `platform sso-domains allocation`, whose path parameter *is* the domain name and which therefore has no `--name` (see [SSO domains](#sso-domains-ssod)), and `platform ai-policies apply`, which takes no identifier at all and reads the name out of the body.
+>
+> A `--name` lookup lists the collection and matches client-side. Since v1.29.0 it accumulates matches across **every** page before deciding, so a name repeated either side of a 100-item page boundary is an ambiguity error rather than a silent resolution to whichever copy sorted first; and a name that matches an item the list returns no ID for is reported as exactly that rather than as "not found". The ambiguity error no longer suggests passing a positional ID on `apply`, which has none.
 
 ---
 
 ## Jamf AI Governance (`aip`, `ait`)
 
-Twelve commands. AI Governance manages per-tool policies (what an AI coding tool is permitted to do) and reads the vendor JSON Schemas those policies are validated against. Works with an organization- or environment-scoped credential.
+Thirteen commands. AI Governance manages per-tool policies (what an AI coding tool is permitted to do) and reads the vendor JSON Schemas those policies are validated against. Needs an **environment**-scoped credential; see the note above.
 
 ### Policies (`ai-policies`, `aip`)
 
@@ -61,6 +65,7 @@ Twelve commands. AI Governance manages per-tool policies (what an AI coding tool
 | `list` | List active policies for the tenant |
 | `get <policyId>` | Get a policy with its current draft settings |
 | `create` | Create a policy with draft settings |
+| `apply` | Create or update by the `name` in the body, writing a draft |
 | `patch <policyId>` | Replace the draft settings on a policy |
 | `publish <policyId>` | Snapshot the draft as a new immutable version |
 | `versions <policyId>` | List published versions |
@@ -117,7 +122,9 @@ jamf-cli platform ai-policies publish <policyId>
 # 409 NO_DRAFT_TO_PUBLISH
 ```
 
-`publish` is therefore not idempotent. Neither is `delete`: it archives the policy (published versions are retained for the audit trail), and a second `delete` on the same ID answers `404 POLICY_NOT_FOUND`. An archived policy is invisible to both `get` and `list`.
+`publish` is therefore not idempotent. Neither is `delete`: it archives the policy (published versions are retained for the audit trail), and a second `delete` on the same ID answers `404 POLICY_NOT_FOUND` (verified 2026-09-11). An archived policy is invisible to both `get` and `list`.
+
+> **`delete` declares a `409 POLICY_IN_USE` that has not been observed.** The spec says archiving is refused while a blueprint references the policy, and `delete --help` repeats it. The last wire probe of that case (2026-08-30) got a clean **204** and left the blueprint pointing at a policy nothing can read — no referential guard, the opposite of Security Cloud's `*_REFERENCED_BY_*` 409s — and nothing has re-probed it since. Treat the 409 as a declaration, not as a backstop: detach the policy from its blueprints yourself before archiving it.
 
 > **`patch` replaces `settings` wholesale; it does not merge.** Despite being a PATCH sent as `application/merge-patch+json`, the server treats `settings` as a full replacement. Seed `{permissions: …, env: …}`, patch with `{permissions: …}` alone, and `env` is gone. `name` and `description` *are* leave-unchanged-if-omitted, so the two halves of one request body behave differently. Both `schemaVersion` and `settings` are required, so there is no partial-edit body to build in the first place.
 >
@@ -128,6 +135,37 @@ jamf-cli platform ai-policies publish <policyId>
 > # edit the whole settings object in policy.json
 > jamf-cli platform ai-policies patch <policyId> --from-file policy.json
 > ```
+
+### `apply`: create or update by the name in the body
+
+`apply` composes the resource's own `list`, `create` and `patch`. It reads a body, takes the `name` out of it, and looks that name up: absent, it creates; present, it updates after a confirmation (`--yes` skips the prompt).
+
+```bash
+# Idempotent: run it twice, get one policy
+jamf-cli platform ai-policies apply --from-file policy.json --yes
+
+# Scaffold, edit, apply — no temp file, because the body can arrive on stdin
+jamf-cli platform ai-policies apply --scaffold | vipe | jamf-cli platform ai-policies apply --yes
+```
+
+Four properties a script can rely on:
+
+- **The name comes from the body, never a flag.** There is no `--name` on `apply` to disagree with the input, which is the desired state and carries its own identity. A body with no `name`, or a `name` that is not a non-empty string, is refused before anything is sent.
+- **A failed lookup is not a create.** Only a genuine "not found" takes the create branch; an auth error or a 5xx during the lookup aborts, because treating a failed read as absence is how you get a duplicate.
+- **The lookup and the create are separate requests**, so two runs racing on the same absent name — a CI retry, or concurrent jobs — can both create one. No spec here declares a name-uniqueness `409`, so the server is not a backstop. Serialise `apply` per policy where that matters.
+- **`apply` writes a draft and does not publish it.** A draft is not enforced until `platform ai-policies publish <id>`, so follow a successful apply with one. Folding the publish in would leave no way to write a draft alone, and publishing with nothing pending answers 409.
+
+Its update is the same PATCH `patch` sends, with the same wholesale `settings` replacement, and as of v1.29.0 with the same `Content-Type`: it used to send `application/json` to the URL `patch` sends `application/merge-patch+json` to — two commands documented as having the same semantics diverging on the wire. Confirmed 2026-09-11 at `-vv`: both now send `application/merge-patch+json` and both answer `204`.
+
+`apply` also carries the `jamf:scopes` annotation its sibling verbs carry, which it lacked before v1.29.0 — so the note the CLI appends to a missing-scope `400` now fires for it, and it appears under `scopes` in `jamf-cli commands -o json`.
+
+### Concurrent edits are last-writer-wins
+
+The API has an optimistic-lock protocol and **the CLI cannot use it.** `PolicyDetail` carries a nullable `version` counter, the detail `GET` returns it as a strong `ETag`, and `PATCH` accepts it back as an `If-Match` precondition, answering `409 POLICY_VERSION_CONFLICT` when the policy has moved on. But `If-Match` is a **header** parameter, and the platform command generator renders query parameters only — so no flag is emitted for it, `patch` and `apply` are always unconditional, and two people editing one draft still resolve as last-writer-wins with nothing reported.
+
+Observed 2026-09-11 on an EU environment credential: a freshly created policy reads `version: 0` and its `GET` carries `ETag: "0"`; one `patch` took it to `version: 1`; and **every `PATCH` increments the counter whether or not it changed anything** — that patch resent the same `settings: {}`. `version` is independent of `currentVersionNumber`, which only `publish` moves.
+
+> **`version: null` is a legacy policy, not an unpopulated field.** A policy predating the rollout has no ETag at all: both policies on the probe tenant, created 2026-07-01, answer `version: null` and their `GET` sends no `ETag` header. Those can never be updated conditionally by anyone.
 
 ### `list` paginates and sorts
 
@@ -164,15 +202,17 @@ jamf-cli platform ai-tools schema com.anthropic.claudecode 2026-05-12
 
 ### AI Governance error codes
 
-The service answers in its own envelope, `{traceId, errors}`, rather than the gateway's `{httpStatus, traceId, errors}`.
+The envelope is the gateway's, `{httpStatus, traceId, errors}`. It was documented here as a shorter `{traceId, errors}`; that was a spec gap rather than a second shape — `httpStatus` is declared required now, and the wire always sent it.
 
 | Code | Meaning |
 |---|---|
 | `TOOL_ID_UNKNOWN` | no such `toolId` |
-| `SCHEMA_VERSION_UNKNOWN` | no such schema version (arrives as **422**, though only 404 is documented) |
+| `SCHEMA_VERSION_UNKNOWN` | no such schema version; arrives as **422**, now declared alongside the 404 |
 | `SCHEMA_VALIDATION_FAILED` | `settings` rejected by the vendor schema |
 | `POLICY_NOT_FOUND` | no such policy, or it has been archived |
 | `NO_DRAFT_TO_PUBLISH` | `publish` with nothing pending |
+| `POLICY_VERSION_CONFLICT` | a conditional `PATCH` whose `If-Match` is stale — unreachable from this CLI, which sends no `If-Match` |
+| `POLICY_IN_USE` | declared on `delete` for a blueprint-referenced policy, and not observed; see above |
 
 A non-UUID `policyId` is a 404, not a 400.
 
@@ -329,7 +369,7 @@ jamf-cli -p env platform audit sources
 jamf-cli -p env platform audit sources --since 2026-08-01T00:00:00Z
 ```
 
-`sources` returns entries such as `api-gateway`, `blueprints` and `ai-policy`, each with its event types. Its `--since` is optional and defaults to 90 days ago.
+`sources` returns one entry per source with its event types. Observed 2026-09-11 on an EU environment: `api-gateway` (`http.request`), `blueprints` (five `blueprint.*` types), `ai-policy` (four `ai-policy.*` types) and `uem-connect` (five `connector.*` types). Its `--since` is optional and defaults to 90 days ago.
 
 ### `list` has two required-parameter rules
 
@@ -338,7 +378,7 @@ jamf-cli -p env platform audit sources --since 2026-08-01T00:00:00Z
 ```bash
 # Omitting --since: refused by the CLI before anything is sent
 jamf-cli platform audit list
-# Error: required flag(s) "since" not set
+# usage error, exit 2: required flag(s) "since" not set
 
 # --since alone reaches the server and is refused there
 jamf-cli platform audit list --since 2026-09-01T00:00:00Z
@@ -364,7 +404,7 @@ jamf-cli platform audit list --since 2026-09-01T00:00:00Z --until 2026-09-02T00:
 jamf-cli platform audit list --since 2026-09-01T00:00:00Z --actor 'auth0%7C1234567890'
 ```
 
-An event carries `actor{id,kind}`, `auditId`, `auditSource`, `auditType`, `environmentId`, `orgId`, `requestContext{method,path,remoteIp,userAgent,…}`, `resourceId`, `tenantId`, `time` and `txId`, so a `list` result hands you the `txId` and `resourceId` the other two commands take.
+Every event carries `auditId`, `auditSource`, `auditType`, `environmentId`, `orgId`, `resourceId`, `tenantId`, `time` and `txId`, so a `list` result hands you the `txId` and `resourceId` the other two commands take. **The rest of the shape depends on the source**, which is not obvious from one sample: an `api-gateway` event carries `actor{id,kind}` and `requestContext{method,path,remoteIp,userAgent,oauthClientId,…}` and no `data`, while a service event (`ai-policy`, `blueprints`, `uem-connect`) carries `data{before,after}` and neither `actor` nor `requestContext`. Both observed 2026-09-11.
 
 ### Audit pages by cursor, with no `--all`
 
@@ -399,7 +439,7 @@ jamf-cli platform audit transaction <tx-id>
 
 ## Required privileges
 
-Platform capabilities are granted when the API integration is created, in the Jamf Account portal's Platform API integrations picker. You search the picker by **name**, so both spellings are given below; the CLI prints them in a 403 and carries them in the command catalog (`jamf-cli commands -o json` → `privileges`, `gatewayPermissions`).
+Platform capabilities are granted when the API integration is created, in the Jamf Account portal's Platform API integrations picker. You search the picker by **name**, so both spellings are given below; the CLI prints them in a 403 and carries them in the command catalog (`jamf-cli commands -o json` → `privileges`, `gatewayPermissions`, with the declared scope level under `scopes`).
 
 | Commands | Capability | Jamf Account picker |
 |---|---|---|

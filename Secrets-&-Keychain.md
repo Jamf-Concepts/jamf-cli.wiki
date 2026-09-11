@@ -31,14 +31,18 @@ Where a credential may come from is a deliberate design rule: it keeps secrets o
 
 | Credential | Accepted from |
 |---|---|
-| **Human**: a Jamf Pro admin username and password (`pro setup`) | Interactive prompts only, password read with hidden input. No flag, no environment variable, no stdin. |
+| **Human**: a Jamf Pro account username and password (`pro setup --credentials create`) | Interactive prompts only, password read with hidden input. No flag, no environment variable, no stdin. Never stored. |
 | **Machine**: bearer token, client ID, client secret, Jamf School API key, Jamf Security Cloud application secrets | `JAMF_*` / `JAMFPROTECT_*` / `JAMFSCHOOL_*` / `JAMFSECURITY_*` environment variables for CI/CD; interactive prompts for manual use; `keychain:` / `env:` / `file:` profile references for persistent storage; `--token-file` for a file-based bearer token in CI. |
 
 Consequences:
 
 - **There is no `--password`, `--token`, `--client-secret`, `--token-stdin` or `--client-secret-stdin` flag on any command**, and none will be added. A credential in `argv` is visible in `ps` and recorded in shell history and CI logs.
 - **Setup commands always prompt.** `pro setup`, `protect setup`, `school setup`, `security setup`, `platform setup` and `config add-profile` collect credentials interactively with hidden input, and all of them refuse `--no-input` rather than reading a secret from somewhere quieter. For unattended use, either set the environment variables and skip profiles entirely, or write the profile with `env:` / `file:` references (below).
-- Where a command carries a secret in its *payload* rather than as a credential (`pro computers-inventory set-auto-admin-password`, for instance), it reads it from a file (`--password-file`) or prompts, for the same reason.
+- **A flag may name a credential's *source*; it may never carry the value.** `pro setup --credentials existing|create` is the shape that makes the distinction concrete: `existing` takes an API client you already created in Jamf Pro and `create` has jamf-cli make one, and **both branches read every secret from an interactive prompt**. Neither accepts one from a flag, an environment variable or stdin, and `--no-input` is refused on both.
+- **A credential is proved before it is written.** `pro setup --credentials existing` and `config add-profile` each do one real client-credentials token exchange, and it deliberately bypasses the on-disk token cache: that cache is keyed on URL plus client ID, not on the secret, so a cached token from a working pair would report a later mistyped secret as verified — the one thing the check exists to catch. A failure writes nothing. `config add-profile --no-verify` skips it for offline pre-seeding; the check is skipped anyway for `token` auth (a bearer token is only testable by spending it) and for an `env:` or `file:` reference, which is routinely written on a machine that cannot reach the server it names.
+
+  Verification says the pair is valid and nothing about whether its privileges reach any command. A 403 at the point of use answers that, in wording setup cannot produce.
+- Where a command carries a secret in its *payload* rather than as a credential (`pro computer-inventory set-auto-admin-password`, for instance), it reads it from a file (`--password-file`) or prompts, for the same reason.
 
 ## Using Secrets in CI/CD and Containers
 
@@ -124,7 +128,7 @@ Profile "prod" removed.
 
 | Command | Keychain fields written |
 |---|---|
-| `pro setup` | `client-id`, `client-secret` |
+| `pro setup` | `client-id`, `client-secret` — on both `--credentials` branches. `existing` stores the pair you typed; `create` stores the pair it generated. |
 | `platform setup` | `client-id`, `client-secret` |
 | `protect setup` | `client-id`, `client-secret` |
 | `school setup` | `network-id`, `api-key`, plus `client-id` / `client-secret` if platform access was configured |

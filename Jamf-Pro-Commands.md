@@ -6,17 +6,21 @@ Jamf Pro commands live under the `pro` namespace. For shared CLI patterns (apply
 jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 ```
 
-> **Since v1.27.0** the generated commands are built against the **Jamf Pro 11.31.0** API spec, which adds `pro environment-type get` (cloud services environment type), `pro digi-cert-settings privilege-check` (DigiCert account permissions), and `pro smtp-server allowed-auth-types`.
+> **Since v1.27.0** the generated commands are built against the **Jamf Pro 11.31.0** API spec, which adds `pro environment-type get` (cloud services environment type), `pro digicert privilege-check` (DigiCert account permissions), and `pro smtp-server allowed-auth-types`.
 
-> **On a platform gateway profile (`auth-method: platform`), 75 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. The MDM device actions are the ones that hurt: `pro computers lock`/`restart`/`shutdown` and sixteen `pro mobile-devices` actions among them. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) below and [[Platform API GA Migration]].
+> **Since v1.29.0 `pro` resource names come from the API's own tags and URL paths, not from spec filenames.** 38 resources were renamed, 24 merged and 13 split. 100 former names resolve to their replacement until **2027-03-09**, printing a warning that names it — the warning is not silenced by `--quiet` or `--no-hints`. Three refuse instead, their endpoints no longer being ingested, and 48 invocations moved their *operation* as well, so the resource alias resolves and the subcommand then does not exist; each of those refuses with the new invocation named. The full old → new table is in [[Pro Command Renames]]. This page uses the new names throughout.
+
+> **On a platform gateway profile (`auth-method: platform`), 59 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. The MDM device actions are the ones that hurt: `pro computers lock`/`restart`/`shutdown` and sixteen `pro mobile-devices` actions among them. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) below and [[Platform API GA Migration]].
 
 > **Where the Platform API lives.** Jamf Platform API commands are reached through this same `pro` namespace: blueprints, compliance benchmarks, platform devices, DDM reports. See [[Platform API Commands]]. The three exceptions are **Jamf AI Governance, Jamf Account and platform audit**, which are not Jamf Pro surfaces and live under a top-level `platform` namespace. See [[Jamf Platform Commands]].
 
 ## Aliases
 
+These are **curated, permanent and silent**. They are not the same thing as the retired resource names in [[Pro Command Renames]], which also resolve but print a deprecation warning and stop working after 2027-03-09.
+
 | Command | Alias |
 |---------|-------|
-| `computers` | `comp` |
+| `computer-inventory` | `computers`, `comp` |
 | `mobile-devices` | `md` |
 | `scripts` | `scr` |
 | `buildings` | `bld` |
@@ -25,10 +29,14 @@ jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 | `group-tools` | `gt` |
 | `api-roles` | `ar` |
 | `api-integrations` | `ai` |
-| `jamf-connects` | `jamf-connect` |
 | `jamf-protect` | `jp` |
+| `computer-groups-smart-groups` | `smart-computer-groups` |
+| `jamf-cloud-distribution-service` | `jcds` |
+| `jamf-cloud-distribution-service-files` | `jcds-files` |
 | `device` | `dev` |
 | `config` | `cfg` |
+
+`jcds` and `jcds-files` are the one pair that moved *off* the retiring list and onto this one: 37 characters is not a name anyone types. The Platform API resources reached through `pro` carry their own aliases (`bp`, `cb`, `pdev`, `pdg`, `ddm`) — see [[Platform API Commands]].
 
 ```bash
 jamf-cli pro computers list          # same as: jamf-cli pro comp list
@@ -55,7 +63,7 @@ jamf-cli pro overview -o json      # JSON for scripting
 
 ## Computers (`comp`)
 
-> **These commands send `/v4/computers-inventory`**, and `get` reads the v4 detail endpoint. The generated subcommands retry the `/v1` path once on a `404` and warn on stderr, so an instance still on an older API keeps working. `pro comp erase` and `pro comp remove-mdm` are hand-written and send `/v4/computers-inventory/{id}/…` with **no** fallback, so an instance that does not serve v4 answers `404`. Flags, targeting and confirmation are unchanged.
+> **These commands send `/v4/computers-inventory`**, and `get` reads the v4 detail endpoint. The generated subcommands retry the lower versions in descending order on a `404` (`/v3`, then `/v2`, then `/v1`) and warn on stderr, so an instance still on an older API keeps working. `pro comp erase` and `pro comp remove-mdm` are hand-written and send `/v4/computers-inventory/{id}/…` with **no** fallback, so an instance that does not serve v4 answers `404`. Flags, targeting and confirmation are unchanged.
 >
 > Through a gateway profile, `-v` shows the GA path shape (`/pro/v4/…`, with no `/api` segment) and the default section set:
 >
@@ -76,9 +84,9 @@ jamf-cli pro computers get 42 --section HARDWARE --section SECURITY  # Include h
 jamf-cli pro computers list --field general.name            # Just the names
 ```
 
-> **Note:** `computers` and `computers-inventory` are now aliases of the same resource. `comp` remains the short alias. Filter and sort fields live inside sections (e.g. `general.name`, `hardware.serialNumber`). Run `jamf-cli pro computers list --help` for the full list.
+> **Note:** the resource is `computer-inventory`; `computers` and `comp` are permanent aliases of it. `computers-inventory` also still resolves but warns and retires on 2027-03-09. Filter and sort fields live inside sections (e.g. `general.name`, `hardware.serialNumber`). Run `jamf-cli pro computers list --help` for the full list.
 
-> **Inventory collection custom paths are on v2, which narrowed the `scope` enum.** `pro computer-inventory-collection-settings custom-path` sends `/v2/…`, whose `scope` accepts **`APP` only** (case-sensitive). The withdrawn v1 accepted `[APP, FONT, PLUGIN]`. The Pro generator renders no allowed-value lists, so nothing in `--help` says so, and a `FONT` or `PLUGIN` path that used to work now answers a `400`.
+> **Inventory collection custom paths are on v2, which narrowed the `scope` enum.** `pro computer-inventory-collection-settings-custom-path create` sends `POST /v2/computer-inventory-collection-settings/custom-path`, whose `scope` accepts **`APP` only** (case-sensitive). The withdrawn v1 accepted `[APP, FONT, PLUGIN]`. The Pro generator renders no allowed-value lists, so nothing in `--help` says so, and a `FONT` or `PLUGIN` path that used to work now answers a `400`.
 
 ## Mobile Devices (`md`)
 
@@ -174,7 +182,7 @@ jamf-cli pro classic-network-segments create \
 jamf-cli pro classic-network-segments update --name "Amsterdam Office" --set name="AMS Office"
 ```
 
-`--scaffold` and `--set` are available on 111 of the 117 Classic `create`/`update`/`apply` commands, across 43 of the 54 Classic resources. The exceptions are `classic-computer-configs` (a dead resource) and `classic-patch-titles`, which bind no request-body schema; both still take `--from-file` and stdin, and both are refused on a gateway profile anyway.
+`--scaffold` and `--set` are available on **114 of the 117** Classic `create`/`update`/`apply` commands, across 44 of the 45 Classic resources that carry those verbs. The one exception is `classic-computer-configs`, a dead resource that binds no request-body schema; it still takes `--from-file` and stdin, and it is refused on a gateway profile anyway. `classic-patch-titles` was the other exception until the v2082 spec ingest restored its binding, so its writes now carry `--scaffold`, `--set` and enum help.
 
 `--help` on these commands now renders what the wire will not teach you: the required fields, the optional top-level sections, every enum's allowed values, and which fields carry credentials.
 
@@ -426,7 +434,7 @@ jamf-cli pro classic-mobile-device-groups apply --from-file ipads.xml --yes
 
 > Four Modern API equivalents are also available and return JSON: `computer-groups-smart-groups` (alias `smart-computer-groups`), `computer-groups-static-groups`, `mobile-device-groups-smart-groups`, and `mobile-device-groups-static-groups`. Use the Classic commands when you need the XML group payload (e.g. smart-group criteria) or are managing groups alongside other Classic resources.
 >
-> The older `pro static-computer-groups` resource is the withdrawn v2 endpoint and is **refused on a gateway profile**. Use `pro computer-groups-static-groups`, which is the same resource on the v3 endpoint the gateway publishes.
+> `pro static-computer-groups` was a separate command built from the withdrawn v2 endpoint and was refused on a gateway profile. Since v1.29.0 every version of an endpoint lands in one resource, so the name is a retiring alias of `pro computer-groups-static-groups` (the v3 endpoint the gateway publishes) rather than a command of its own, and it is **no longer refused**. Verified on a gateway profile: `pro static-computer-groups list` warns about the name and returns the groups.
 
 ## Advanced Searches (Classic API, v1.18.0+)
 
@@ -440,7 +448,7 @@ jamf-cli pro classic-advanced-mobile-device-searches apply --from-file search.xm
 
 ## Patch Reports (Classic API)
 
-> **Refused on a gateway profile.** The gateway's Classic API no longer declares the `/patchreports` subtree, so `pro classic-patch-reports get` needs an instance profile. Five `pro classic-patch-titles` subcommands and `pro classic-patch-policies list` are refused for the same reason. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands).
+> **Served again on a gateway profile.** The gateway's Classic API withdrew the `/patchreports`, `/patchsoftwaretitles` and `/patchpolicies` collection endpoints at spec build v1993, which refused `pro classic-patch-reports get`, five `pro classic-patch-titles` subcommands and `pro classic-patch-policies list` for one spec build. Build v2082 restored the whole family. Verified on a gateway profile: `pro classic-patch-titles list` and `pro classic-patch-policies list` both return XML at exit 0, and `pro classic-patch-reports get <id>` reaches Jamf Pro (a missing title answers its own `404`, exit 4, not the policy refusal's exit 8).
 
 ```bash
 # Get a specific patch report by software title ID
@@ -504,7 +512,7 @@ The response is flattened to one row per (date, application) in every output for
 
 ## App Installers
 
-`app-installers`, `app-installer-deployments`, `app-installer-titles`, and `app-installer-global-settings` cover every App Installer endpoint: per-deployment computers, installation summaries, history, version updates and retry operations.
+`app-installers` (with its nested `global-settings` group), `app-installers-deployments` and `app-installers-titles` cover every App Installer endpoint: per-deployment computers, installation summaries, history, version updates and retry operations.
 
 The App Installer endpoints are published in the gateway's Jamf Pro API, so **every one of these commands works on a platform gateway profile as well as on an instance profile**. Start with the feature probe: it reports whether App Installers is available, the Cloud Services Connection state, and which App Installer capabilities the environment has.
 
@@ -524,59 +532,59 @@ jamf-cli pro app-installers get
 
 ```bash
 # List all App Installer deployments
-jamf-cli pro app-installer-deployments list
+jamf-cli pro app-installers-deployments list
 
 # Get a deployment by name
-jamf-cli pro app-installer-deployments get --name "Slack"
+jamf-cli pro app-installers-deployments get --name "Slack"
 
 # Create or replace a deployment
-jamf-cli pro app-installer-deployments apply --from-file slack-deployment.json --yes
+jamf-cli pro app-installers-deployments apply --from-file slack-deployment.json --yes
 
 # Update a deployment's fields in place (fetch-merge-put with --set)
-jamf-cli pro app-installer-deployments update --name "Slack" --set <key>=<value>
+jamf-cli pro app-installers-deployments update --name "Slack" --set <key>=<value>
 
 # Delete a deployment
-jamf-cli pro app-installer-deployments delete --name "Slack" --yes
+jamf-cli pro app-installers-deployments delete --name "Slack" --yes
 
 # Export all deployment configurations as CSV
-jamf-cli pro app-installer-deployments export --out-file deployments.csv
+jamf-cli pro app-installers-deployments export --out-file deployments.csv
 
 # List computers in a deployment (by name or ID)
-jamf-cli pro app-installer-deployments computers --name "Slack"
+jamf-cli pro app-installers-deployments computers --name "Slack"
 
 # Get installation summary for a deployment
-jamf-cli pro app-installer-deployments installation-summary --name "Slack"
+jamf-cli pro app-installers-deployments installation-summary --name "Slack"
 ```
 
 ### Object history
 
 ```bash
 # Get a deployment's object history (notes + change details, paginated)
-jamf-cli pro app-installer-deployments history --name "Slack"
+jamf-cli pro app-installers-deployments history --name "Slack"
 
 # Filter history with RSQL over username, date, note, details
-jamf-cli pro app-installer-deployments history --name "Slack" --filter 'username=="admin"'
+jamf-cli pro app-installers-deployments history --name "Slack" --filter 'username=="admin"'
 
 # Add a note to a deployment's object history (body piped via stdin)
-jamf-cli pro app-installer-deployments add-history-note --name "Slack" --scaffold   # show the body template: {"note":""}
-echo '{"note":"Approved for production"}' | jamf-cli pro app-installer-deployments add-history-note --name "Slack"
+jamf-cli pro app-installers-deployments add-history-note --name "Slack" --scaffold   # show the body template: {"note":""}
+echo '{"note":"Approved for production"}' | jamf-cli pro app-installers-deployments add-history-note --name "Slack"
 ```
 
 ### Version updates and retries (v1.23.0)
 
 ```bash
 # Trigger a version update for a deployment's app title
-jamf-cli pro app-installer-deployments version-update --name "Slack"
+jamf-cli pro app-installers-deployments version-update --name "Slack"
 
 # Retry all failed installations for one deployment
-jamf-cli pro app-installer-deployments installation-retry --name "Slack"
+jamf-cli pro app-installers-deployments installation-retry --name "Slack"
 
 # Retry failed installations across EVERY deployment in a single server-side call
-jamf-cli pro app-installer-deployments installation-retry --all --yes
+jamf-cli pro app-installers-deployments installation-retry --all --yes
 
 # Retry a failed installation on a single computer within a deployment
 #   args: <deployment-id> <computerId>
-jamf-cli pro app-installer-deployments installation-retry-by-computer-id 12 345
+jamf-cli pro app-installers-deployments installation-retry-by-computer-id 12 345
 ```
 
 > **Note:** `installation-retry --all` hits the collection-level retry endpoint, retrying failures across all deployments in one request instead of iterating per deployment. `--yes` skips its confirmation prompt.
@@ -585,55 +593,63 @@ jamf-cli pro app-installer-deployments installation-retry-by-computer-id 12 345
 
 ```bash
 # List available App Installer titles
-jamf-cli pro app-installer-titles list
+jamf-cli pro app-installers-titles list
 
 # Get a title by ID, or by name (matched against the catalogue's titleName)
-jamf-cli pro app-installer-titles get 001
-jamf-cli pro app-installer-titles get --name "Adobe Creative Cloud"
+jamf-cli pro app-installers-titles get 001
+jamf-cli pro app-installers-titles get --name "Adobe Creative Cloud"
 
 # Get a specific version of a title (default: the newest)
-jamf-cli pro app-installer-titles get 001 --version 6.5.0
+jamf-cli pro app-installers-titles get 001 --version 6.5.0
 
 # List the versions available for a title (server-ordered)
-jamf-cli pro app-installer-titles versions 001
-jamf-cli pro app-installer-titles versions --name "Adobe Creative Cloud"
+jamf-cli pro app-installers-titles versions 001
+jamf-cli pro app-installers-titles versions --name "Adobe Creative Cloud"
 
 # Only versions above a floor
-jamf-cli pro app-installer-titles versions 001 --start-version 6.0.0
+jamf-cli pro app-installers-titles versions 001 --start-version 6.0.0
 ```
 
 > **`--name` matches the catalogue's `titleName`.** The titles collection declares no server-side `filter`, so a name lookup re-fetches and matches client-side, and the field it matches is `titleName` rather than `name`. Wire-checked against a 363-title catalogue: `get --name "Adobe Creative Cloud"` returns title `001` with `titleName`, `bundleId`, `publisher`, `iconUrl`, `version` and `installationPathShared`.
 
 ### Global settings
 
-`app-installer-global-settings` is a singleton, so it takes no IDs.
+`app-installers global-settings` is a nested command group on the `app-installers` singleton, so it takes no IDs. `/v1/app-installers/global-settings` carries a `PUT` on itself, which is what makes it a sub-resource with its own plain verbs rather than a flattened `update` on the parent — see [Sub-Resource Command Groups](#sub-resource-command-groups).
+
+The former name `pro app-installer-global-settings` still resolves two tokens deep and warns:
+
+```
+$ jamf-cli pro app-installer-global-settings get
+warning: `app-installer-global-settings` is a deprecated name for `app-installers global-settings` and
+stops working after 2027-03-09. Use `pro app-installers global-settings`.
+```
 
 ```bash
 # Get the settings object
-jamf-cli pro app-installer-global-settings get
+jamf-cli pro app-installers global-settings get
 
 # Update it (run with --scaffold to see the field paths)
-jamf-cli pro app-installer-global-settings update --set <key>=<value>
+jamf-cli pro app-installers global-settings update --set <key>=<value>
 
 # Read the default Global Deployment Process Controls
 # -> {"commandsBatchSize": 10000, "batchFrequencyInMinutes": 15,
 #     "daysOfWeek": ["MONDAY", "TUESDAY", ...], ...}
-jamf-cli pro app-installer-global-settings deployment-controls
+jamf-cli pro app-installers global-settings deployment-controls
 
 # Object history for the settings (paginated; RSQL over username, date, note, details)
-jamf-cli pro app-installer-global-settings history
-jamf-cli pro app-installer-global-settings history --filter 'username!=admin'
+jamf-cli pro app-installers global-settings history
+jamf-cli pro app-installers global-settings history --filter 'username!=admin'
 
 # Add a note to that history
-jamf-cli pro app-installer-global-settings add-history-note --scaffold   # {"note":""}
-echo '{"note":"Enabled cloud services"}' | jamf-cli pro app-installer-global-settings add-history-note
+jamf-cli pro app-installers global-settings add-history-note --scaffold   # {"note":""}
+echo '{"note":"Enabled cloud services"}' | jamf-cli pro app-installers global-settings add-history-note
 ```
 
 ### App Installer API behaviour worth knowing
 
 None of these are stated in the spec:
 
-- **An identifier must be a positive numeric string, or `-1`, and the shape is checked before the lookup.** `app-installer-deployments get 0` answers `400 INVALID_ID` (`id field must be string of positive numeric value or -1`), not a `404`, so a deliberately-doomed ID probe fails for the wrong reason.
+- **An identifier must be a positive numeric string, or `-1`, and the shape is checked before the lookup.** `app-installers-deployments get 0` answers `400 INVALID_ID` (`id field must be string of positive numeric value or -1`), not a `404`, so a deliberately-doomed ID probe fails for the wrong reason.
 - **`-1` is the no-assignment sentinel.** An omitted `smartGroupId` reads back as `"-1"`, never `""`. The same holds for `categoryId` and `siteId`, which document it for themselves.
 - **A create's `href` is not callable through the gateway.** It is built from the Jamf Pro *instance* hostname with an `/api` prefix, neither of which exists on the gateway base URL. Take the `id` from the response and build your own path; never dereference the `href`.
 - **Both retries answer `404` with an empty `errors` array when there is nothing to retry**, on a deployment that `get` answers `200` for in the same run. That is Jamf Pro's own response, not a routing gap.
@@ -709,6 +725,110 @@ After every `scope add` or `scope remove`, the CLI re-fetches the resource and v
 
 Operations are idempotent: adding an item that already exists is a no-op, and removing an item that isn't present is a no-op. Both print a message to stderr and return success.
 
+## Sub-Resource Command Groups
+
+A single OpenAPI tag can cover several path roots. Flattening them into one resource gave the parent a plain CRUD verb that belonged to a sub-path: `pro sso-settings delete` sent `DELETE /v2/sso/cert` and deleted the SSO **certificate**, and `pro managed-software-updates-plans update` sent `PUT /v1/managed-software-updates/plans/feature-toggle` on a resource whose `list`, `get` and `create` are real plan CRUD.
+
+Since v1.29.0 a sub-path that carries `PUT`, `PATCH` or `DELETE` **on itself** is a separately-writable object and gets a command group of its own, with its own plain verbs. Nine qualify:
+
+| Command group | Endpoint |
+|---|---|
+| `pro activation-code organization-name` | `/v1/activation-code/organization-name` |
+| `pro app-installers global-settings` | `/v1/app-installers/global-settings` |
+| `pro csa token` | `/v1/csa/token` |
+| `pro enrollment adue-session-token-settings` | `/v1/adue-session-token-settings` |
+| `pro local-admin-password settings` | `/v2/local-admin-password/settings` |
+| `pro managed-software-updates-plans feature-toggle` | `/v1/managed-software-updates/plans/feature-toggle` |
+| `pro self-service settings` | `/v1/self-service/settings` |
+| `pro self-service-plus settings` | `/v1/self-service-plus/settings` |
+| `pro sso-settings cert` | `/v2/sso/cert` |
+
+```bash
+jamf-cli pro csa token get
+jamf-cli pro local-admin-password settings get
+jamf-cli pro self-service settings get
+jamf-cli pro managed-software-updates-plans feature-toggle get
+jamf-cli pro enrollment adue-session-token-settings get
+```
+
+### SSO settings and the SSO certificate
+
+`pro sso-settings` is the SSO configuration (`/v3/sso`). The certificate is a group beneath it, and both halves have a `download`, which is the pair most easily confused:
+
+| Command | Sends | Returns |
+|---|---|---|
+| `pro sso-settings get` / `update` | `GET`/`PUT /v3/sso` | the SSO configuration |
+| `pro sso-settings download` | `GET /v3/sso/metadata/download` | the Jamf Pro **SAML metadata** file |
+| `pro sso-settings cert get` / `create` / `update` / `delete` | `/v2/sso/cert` | the SSO **certificate** |
+| `pro sso-settings cert download` | `GET /v2/sso/cert/download` | the certificate keystore |
+| `pro sso-settings cert parse` | `POST /v2/sso/cert/parse` | a parsed keystore, without storing it |
+| `pro sso-settings failover` | `GET /v1/sso/failover` | the failover URL |
+
+`pro sso-settings delete` no longer exists. It used to delete the certificate; use `pro sso-settings cert delete`.
+
+### Three former leaves are now group parents
+
+`pro csa token`, `pro local-admin-password settings` and `pro managed-software-updates-plans feature-toggle` returned data before the split. A bare invocation now prints help and exits 0, which is this CLI's convention for every command group — so an invocation that asked for **data** is refused instead of feeding a usage message to `jq`:
+
+```
+$ jamf-cli pro csa token -o json
+message: `pro csa token` is a command group and returns no data; it returned data before the sub-resource split
+hint:    run `jamf-cli pro csa token get`
+```
+
+Exit 2. The refusal fires on `-o`/`--output`, `--field`, `--select` and `--out-file`. A bare invocation, and a typo beneath it, are unchanged.
+
+## Restored Write Operations
+
+Two operations deriving the same command name used to be resolved by keeping one and **discarding the other**, with a warning on stderr and exit 0. On a merged resource the loser was repeatedly the resource's own root, so 19 write operations were being deleted at generate time. They all ship now.
+
+The resource's own root keeps `create`, `update` and `delete`; a sub-path's write is qualified by the segment that owns it.
+
+```bash
+# The customization's own CRUD — POST /v2/enrollment-customizations
+cat customization.json | jamf-cli pro enrollment-customization create
+
+# The panel writes, which used to hold the plain verbs
+jamf-cli pro enrollment-customization ldap-create <id>        # POST /v1/enrollment-customization/{id}/ldap
+jamf-cli pro enrollment-customization ldap-update <id> <panel-id>
+jamf-cli pro enrollment-customization ldap-delete <id> <panel-id>
+jamf-cli pro enrollment-customization sso-create  <id>        # sso-update / sso-delete likewise
+jamf-cli pro enrollment-customization text-create <id>        # text-update / text-delete likewise
+jamf-cli pro enrollment-customization all-delete  <id> <panel-id>
+```
+
+| Command | Endpoint |
+|---|---|
+| `pro computer-inventory attachments-delete <id> <attachmentId>` | `DELETE /v4/computers-inventory/{id}/attachments/{attachmentId}` |
+| `pro packages manifest-delete [<id>]` | `DELETE /v1/packages/{id}/manifest` |
+| `pro venafi proxy-trust-store-create` / `proxy-trust-store-delete <id>` | `POST`/`DELETE /v1/pki/venafi/{id}/proxy-trust-store` |
+| `pro patch-software-title-configurations dashboard-delete [<id>]` | `DELETE /v3/patch-software-title-configurations/{id}/dashboard` |
+| `pro computer-prestages create-scope` / `update-scope` | `POST`/`PUT /v2/computer-prestages/{id}/scope` |
+| `pro mobile-device-prestages create-scope` / `update-scope` | `POST`/`PUT /v2/mobile-device-prestages/{id}/scope` |
+
+Every path above is wire-confirmed with `-v`. One of them cannot succeed yet: **`pro venafi proxy-trust-store-create` sends `application/json`** and the endpoint declares `application/pem-certificate-chain`, so it answers `415 Content-Type 'application/json' is not supported` before it looks at the ID. The read (`proxy-trust-store`) and the delete work. Upload the chain through Jamf Pro's own UI until the content type is fixed.
+
+> **`pro enrollment-customization-panels create`/`update`/`delete` are refused rather than left to run.** Both `enrollment-customizations` and `enrollment-customization-panels` resolve onto the one `enrollment-customization` resource, and only one spelling can keep the plain verb — it is the resource's own root. So those three under the *panels* spelling name the panel command instead:
+>
+> ```
+> $ jamf-cli pro enrollment-customization-panels update 1 2
+> message: `pro enrollment-customization-panels update` no longer names this operation:
+>          `enrollment-customization-panels` and `enrollment-customization` are one resource
+>          now, and its plain verbs are the resource's own
+> hint:    run `jamf-cli pro enrollment-customization ldap-update`
+> ```
+>
+> Exit 2. The panel **reads** under that spelling (`all`, `ldap`, `sso`, `text`, `markdown`, `parse-markdown`) are unchanged.
+
+### `--scaffold` on commands that take positionals
+
+`--scaffold` prints the request-body template and exits without sending anything, so it does not need the positionals the command declares. Cobra validates `Args` before `RunE`, which used to make it unreachable on 26 modern Pro `patch` and action leaves: the command declared an exact positional count, so `--scaffold` with no positionals failed cobra's arity check and never reached the template. The positional **floor** is relaxed under `--scaffold` now; the declared **ceiling** still applies, so a scaffold with too many positionals is still refused (`accepts at most 2 arg(s), received 3`) rather than printing the template and silently discarding them.
+
+```bash
+jamf-cli pro enrollment-customization ldap-update --scaffold
+jamf-cli pro venafi patch --scaffold
+```
+
 ## Device Deep-Dive
 
 `pro device` aggregates one device's record into a single view: identity, hardware, OS, security posture, user info, MDM command history and policy execution logs.
@@ -736,7 +856,7 @@ MDM and policy history are fetched in parallel. When platform gateway auth is ac
 | `patch-status` | Patch compliance percentages per title; `--scan-failures` for per-policy failure detail |
 | `device-compliance` | Devices with stale check-ins or outdated OS versions |
 | `inventory-summary` | Hardware model and OS version breakdown |
-| `software-installs` | Installed software version distribution |
+| `software-installs` | Installed software version distribution; `--title` filters, `--bundle-id` and `--path` add a column and group by it |
 | `ea-results` | Extension attribute results across devices |
 | `policy-status` | Policy execution health: config findings, failure rates, per-device failure counts |
 | `profile-status` | Configuration profile deployment health |
@@ -780,6 +900,31 @@ jamf-cli pro report ea-results
 - **Security Summary**: encryption rate, Gatekeeper/SIP/firewall compliance percentages
 - **Flagged Devices**: devices with security gaps (missing FileVault, firewall off, etc.)
 - **OS Version Distribution**: count and percentage per OS version
+
+### `software-installs` flags
+
+| Flag | Description |
+|------|-------------|
+| `--title` | Filter to application names containing this substring (case-insensitive) |
+| `--include-system` | Include system apps from `/System/` and `/Library/` (excluded by default) |
+| `--bundle-id` | Add a `bundle_id` column and group by bundle ID |
+| `--path` | Add a `path` column and group by install path |
+
+Default columns are `title`, `version`, `device_count`. Each of `--bundle-id` and `--path` adds its column **and** becomes part of the grouping, so one title and version spanning several bundle IDs or install paths reports a row for each instead of a single merged row. Neither is on by default, so the default output is unchanged.
+
+```bash
+jamf-cli pro report software-installs --title Safari -o csv
+# device_count,title,version
+# 1,Safari.app,26.0.1
+# 2,Safari.app,17.5
+
+jamf-cli pro report software-installs --title Safari --bundle-id --path -o csv
+# bundle_id,device_count,path,title,version
+# com.apple.Safari,1,/Applications/Safari.app,Safari.app,26.0.1
+# com.apple.Safari,2,/Applications/Safari.app,Safari.app,17.5
+```
+
+Two apps sharing a display name — a relocated copy, or a repackaged vendor app under a different bundle ID — merge into one row without these flags. That is what they exist to separate.
 
 ### `patch-status` flags
 
@@ -835,7 +980,25 @@ jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 
 ## Device Actions
 
-Device action commands live under `pro computers` and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file. Destructive operations sit behind extra confirmation flags.
+Device action commands live under `pro computers` (the `computer-inventory` resource) and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file. Destructive operations sit behind extra confirmation flags.
+
+> **A destructive generated action now sends its own HTTP method and names its own action.** The bulk block was shared between a plain `delete` and an `x-action` that happens to be destructive, and it hardcoded `DELETE`: `pro mobile-device-groups erase --from-file ids.txt` sent `DELETE /v2/mobile-device-groups/{id}/erase` to a `POST`-only endpoint and reported `Deleted` for each entry. Present in v1.28.0 and earlier. Verified on the wire: the bulk request is now `POST /api/v2/mobile-device-groups/{id}/erase`.
+>
+> The confirmation follows the same rule. A `DELETE` still reads `This will delete …`; anything else quotes its own action name, because there is no English verb for `remove-mdm-profile` and inventing one is how a prompt comes to describe a different action from the one it performs:
+>
+> ```
+> $ jamf-cli pro mobile-device-groups erase 67
+> ⚠️  This will run "erase" on mobile-device-group 67. Type 'yes' to confirm:
+>
+> $ jamf-cli pro mobile-device-groups erase --from-file ids.txt
+> ⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
+>
+> $ jamf-cli pro mobile-device-groups erase --from-file ids.txt --dry-run
+> [dry-run] Would run "erase" on mobile-device-group "67" (id: 67)
+> [dry-run] Would run "erase" on mobile-device-group "66" (id: 66)
+> ```
+>
+> The `--from-file` and `--group` help text follows it too. This affects the **generated** group and resource actions. The hand-written `pro computers`/`pro mobile-devices` actions below name their own operation as well — `⚠️  This will remove-mdm computer "FVFC41HCLYWP" (serial: FVFC41HCLYWP, id: 5)` — and always did.
 
 > **Most MDM device actions are refused on a platform gateway profile**, with exit code **8**. They are issued through `POST /v2/mdm/commands`, which is not in the gateway's published Jamf Pro API: the gateway declares `GET` on that path but not `POST`. An admin who moves to a gateway profile loses the ability to lock, restart or shut down a device from the CLI until they add a second `oauth2` profile pointed at the Jamf Pro instance.
 >
@@ -844,7 +1007,7 @@ Device action commands live under `pro computers` and `pro mobile-devices`. They
 > | `pro computers` | `lock`, `restart`, `shutdown`, `enable-remote-desktop`, `disable-remote-desktop`, `set-recovery-lock`, `set-auto-admin-password`, `settings` | `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `remove-mdm`, `erase`, `flush-commands` |
 > | `pro mobile-devices` | `lock`, `restart`, `shutdown`, `enable-lost-mode`, `disable-lost-mode`, `play-lost-mode-sound`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `log-out-user`, `unlock-user-account`, `apply-redemption-code`, `refresh-cellular-plans`, `request-mirroring`, `stop-mirroring`, `settings` | `erase`, `unmanage`, `update-inventory`, `flush-commands` |
 >
-> `erase` and `remove-mdm` on computers are hand-written commands on a published path, which is why they survive; don't generalise the refusal to "all device actions". `pro mdm-commands commands`, the generic command-issuing endpoint, is refused too.
+> `erase` and `remove-mdm` on computers are hand-written commands on a published path, which is why they survive; don't generalise the refusal to "all device actions". `pro mdm commands`, the generic command-issuing endpoint, is refused too.
 
 ### Computer actions
 
@@ -1017,34 +1180,36 @@ jamf-cli pro computers flush-commands --serial C02X1234 --no-input --yes
 
 Jamf Protect deployment tasks are the per-computer install/verification records Jamf Pro creates when a Jamf Protect plan (configuration profile) is deployed to devices via the tenant's Cloud Services Connection to Jamf Protect.
 
+> **Since v1.29.0 the plans and the deployment tasks are one resource, `pro jamf-protect` (alias `jp`).** `pro jamf-protect-plans` and `pro jamf-protect-deployment-tasks` are retiring aliases of it and every verb from both survives unchanged: `list` (plans), `get`, `create`, `update`, `delete`, `sync`, `tasks`, `retry`, `retry-failed`, `history`, `add-history-note`.
+
 ```bash
 # Find the deployment UUID for a Protect plan (the "uuid" field)
-jamf-cli pro jamf-protect-plans list
+jamf-cli pro jamf-protect list
 
 # List raw deployment tasks for that deployment, all statuses
-jamf-cli pro jamf-protect-deployment-tasks tasks <deployment-uuid>
+jamf-cli pro jamf-protect tasks <deployment-uuid>
 ```
 
 ### retry-failed (v1.22.0+)
 
-`retry-failed` retries failed install tasks for a deployment, resolving a target device (or the whole deployment) to task IDs for you. The raw generated `retry <deployment-id>` command takes task IDs directly and has no lookup logic of its own.
+`retry-failed` retries failed install tasks for a deployment, resolving a target device (or the whole deployment) to task IDs for you. The raw generated `pro jamf-protect retry <deployment-id>` command takes task IDs directly and has no lookup logic of its own.
 
 ```bash
 # Retry the failed task for one computer, by serial number
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --serial C02X1234ABCD
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --serial C02X1234ABCD
 
 # Retry by management ID or UDID
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --management-id 6f2c1e3a-...
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --udid 00008030-001A2D...
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --management-id 6f2c1e3a-...
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --udid 00008030-001A2D...
 
 # Retry every failed task in the deployment (requires --yes)
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --all-failed --yes
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --all-failed --yes
 
 # Retry specific deployment task IDs directly, skipping lookup
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --task-ids 82,83
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --task-ids 82,83
 
 # Preview without executing
-jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --all-failed --dry-run
+jamf-cli pro jamf-protect retry-failed <deployment-uuid> --all-failed --dry-run
 ```
 
 | Flag | Description |
@@ -1056,9 +1221,11 @@ jamf-cli pro jamf-protect-deployment-tasks retry-failed <deployment-uuid> --all-
 | `--task-ids` | Retry specific deployment task IDs directly (advanced; skips lookup) |
 | `--include-succeeded` | With `--serial`/`--management-id`/`--udid`, match that computer's task regardless of status |
 
-Exactly one of `--serial`, `--management-id`, `--udid`, `--all-failed`, or `--task-ids` is required. `<deployment-uuid>` is the Protect plan's deployment UUID (the `uuid` field from `jamf-protect-plans list`), not the config profile's numeric ID. Only `--all-failed` requires `--yes`; single-device targeting and `--task-ids` run without confirmation.
+Exactly one of `--serial`, `--management-id`, `--udid`, `--all-failed`, or `--task-ids` is required. `<deployment-uuid>` is the Protect plan's deployment UUID (the `uuid` field from `pro jamf-protect list`), not the config profile's numeric ID. Only `--all-failed` requires `--yes`; single-device targeting and `--task-ids` run without confirmation.
 
 > **Note:** the Jamf Pro API's `status` filter on this endpoint returns HTTP 500 regardless of value, so `retry-failed` fetches every task for the deployment unfiltered and matches failed tasks (`status == GAVE_UP`) client-side.
+
+> **`retry-failed --help` still names the retired spellings** in its own description and examples (`jamf-cli pro jamf-protect-plans list`, `jamf-cli pro jamf-protect-deployment-tasks retry-failed …`). Those resolve and warn, so the examples run; the current names are the ones above.
 
 ## Multi-Instance Commands
 
@@ -1095,6 +1262,9 @@ jamf-cli pro backup --output ./jamf-backup --concurrency 5
 
 # Also download JCDS-hosted package binaries (not just metadata)
 jamf-cli pro backup --output ./jamf-backup --download-packages
+
+# What can --resources be set to?
+jamf-cli pro backup list-resources
 ```
 
 ### Backup flags
@@ -1103,33 +1273,79 @@ jamf-cli pro backup --output ./jamf-backup --download-packages
 |------|---------|-------------|
 | `--output` | (required) | Destination directory |
 | `--format` | `yaml` | Output format: `yaml` or `json` |
-| `--resources` | (all) | Comma-separated resource filter (e.g., `policies,scripts`) |
+| `--resources` | (all) | Comma-separated resource filter (e.g., `policies,scripts`). Tokens: `pro backup list-resources`. Shell-completes. |
 | `--include-ids` | false | Retain server-generated IDs in output |
 | `--concurrency` | `3` | Max parallel API requests (ceiling 10) |
 | `--download-packages` | false | Also download package binaries hosted on JCDS to `packages/files/` (v1.23.0+) |
 
-### Backup resource filter names
+### `list-resources` (v1.29.0+)
 
-Common filter names for `--resources`:
+`pro backup list-resources` prints every token `--resources` accepts, on `pro backup` and on `pro diff` alike. **It is the authoritative list** — the rows and their order are derived from the same table the flag validates against, so a token the flag accepts cannot go unlisted. Before it, the only ways to learn the vocabulary were to read the source or to pass a wrong value and read the error.
 
-| Filter | What's backed up |
-|--------|-----------------|
-| `policies` | Classic policies |
-| `profiles` | macOS and iOS config profiles |
-| `scripts` | Scripts |
-| `extension-attributes` | Computer, mobile, and user extension attributes |
-| `smart-groups` | Smart computer and mobile device groups |
-| `static-groups` | Static computer and mobile device groups |
-| `categories` | Categories |
-| `buildings` | Buildings |
-| `departments` | Departments |
-| `mac-apps` | Mac App Store apps (`classic-mac-apps`) |
-| `mobile-apps` | Mobile App Store apps (`classic-mobile-apps`) |
-| `packages` | Classic packages metadata |
-| `inventory-preloads` | Inventory preload records (exported as a single CSV file) |
-| `prestages` | Computer and mobile device prestage enrollments, each with its device scope embedded (v1.21.0+) |
-| `blueprints` | Platform API blueprints (requires platform auth) |
-| `compliance-benchmarks` | Platform API compliance benchmarks (requires platform auth) |
+It needs no credentials and writes nothing to disk.
+
+```bash
+jamf-cli pro backup list-resources            # table: resource, source
+jamf-cli pro backup list-resources -o json    # adds an `objects` column: the backing commands
+jamf-cli pro backup list-resources -o csv --out-file tokens.csv
+```
+
+25 tokens as of v1.29.0:
+
+| Token | Source |
+|---|---|
+| `accounts` | classic api |
+| `advanced-searches` | classic api, pro api |
+| `blueprints` | platform sdk |
+| `buildings` | pro api |
+| `categories` | pro api |
+| `compliance-benchmarks` | platform sdk |
+| `departments` | pro api |
+| `disk-encryption` | classic api |
+| `dock-items` | classic api |
+| `extension-attributes` | classic api, pro api |
+| `inventory-preloads` | csv download |
+| `mac-apps` | classic api |
+| `mobile-apps` | classic api |
+| `network-segments` | classic api |
+| `packages` | classic api |
+| `patch-titles` | pro api |
+| `policies` | classic api |
+| `prestages` | pro api |
+| `printers` | classic api |
+| `profiles` | classic api |
+| `restricted-software` | classic api |
+| `scripts` | pro api |
+| `sites` | pro api |
+| `smart-groups` | pro api |
+| `static-groups` | pro api |
+
+`--output` on `list-resources` is the **root format flag**, not the destination directory `pro backup --output` takes one level up: the parent's is local to it and is not inherited. An unrecognised value renders a table, so `list-resources --output ./tokens.txt` prints the listing and creates no file. Use `--out-file` to write one. `--wide` changes nothing — it selects every column of a table row, and `objects` is not part of the table shape.
+
+> **`advanced-searches` is new in v1.29.0.** One token, two halves: advanced **computer** searches come from the Classic API and advanced **mobile device** searches from the Pro API, because no modern advanced-computer-searches spec exists. Smart *groups* are a different object and are captured under `smart-groups`.
+
+### What a wrong `--resources` value does
+
+A filter where **nothing** matches fails, rather than reporting a clean backup of zero objects:
+
+```
+$ jamf-cli pro backup --output ./out --resources advanced-search
+message: no resources match filter "advanced-search"
+exit 1
+```
+
+An unrecognised token **alongside a recognised one is still silently ignored** — `--resources policies,bogus` backs up policies and says nothing about `bogus`. Check spelling against `list-resources`, or let completion fill it in.
+
+A stray positional is refused, which it was not before v1.29.0. `pro backup /tmp/out` used to start a full backup and discard the directory that `--output` takes; it now exits 2 and writes nothing. A subcommand typo is refused the same way, with a suggestion:
+
+```
+$ jamf-cli pro backup list-resourcez
+message: unknown command "list-resourcez" for "jamf-cli pro backup"
+
+Did you mean this?
+	list-resources
+hint:    run jamf-cli pro backup --help to list its subcommands
+```
 
 Run `jamf-cli pro backup --resources inventory-preloads` to export inventory preload data as `inventory-preloads/inventory-preload-all.csv`. Unlike JSON resources, inventory preloads are downloaded as a single CSV from `/v2/inventory-preload/csv`.
 
@@ -1165,18 +1381,20 @@ Output shows `added`, `removed`, and `modified` resources. Modified entries incl
 |------|-------------|
 | `--source` | Source: config profile name or backup directory path (required) |
 | `--target` | Target: config profile name or backup directory path (required) |
-| `--resources` | Comma-separated resource filter (e.g., `policies,scripts`) |
+| `--resources` | Comma-separated resource filter (e.g., `policies,scripts`). Same vocabulary as `pro backup`: `pro backup list-resources`. Shell-completes. |
+
+> **`pro diff` takes no positionals.** `pro diff staging production` used to run a diff with both values discarded; it now exits 2 and names the flags that are still unset: `"jamf-cli pro diff" takes no positional arguments, but got "staging" (required flag(s) "source", "target" not set)`.
 
 ## Bulk Delete
 
-All generated `delete` commands support bulk mode via `--from-file` (a file of IDs, names, or alternate identifiers) or `--group` (computers-inventory and mobile-devices only).
+All generated `delete` commands support bulk mode via `--from-file` (a file of IDs, names, or alternate identifiers) or `--group` (`computer-inventory` and `mobile-devices` only).
 
 ```bash
 # Delete computers from a file of serial numbers
-jamf-cli pro computers-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
 
 # Delete all members of a computer group
-jamf-cli pro computers-inventory delete --group "Decommissioned Macs" --yes
+jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
 
 # Delete all members of a mobile device group
 jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
@@ -1297,8 +1515,8 @@ Most file-carrying resources use a dedicated **file flag** on `create`, `update`
 |----------|------|-----------------|
 | `scripts` | `--script-file` | `scriptContents` |
 | `computer-extension-attributes` | `--script-file` | `scriptContents` (only for `SCRIPT` inputType) |
-| `vpp-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON). Also works on `patch`. |
-| `device-enrollment-instances` | `--token-file` | `encodedToken` + auto-fills `tokenFileName`. Use `apply --name <name> --token-file <path>` to create or rotate a DEP token in one step; `apply` composes the token upload and the metadata PUT for you. |
+| `volume-purchasing-locations` | `--token-file` | `serviceToken` (raw; `.vpptoken` is already base64-encoded JSON). Also works on `patch`. |
+| `device-enrollments` | `--token-file` | `encodedToken` + auto-fills `tokenFileName`. Use `apply --name <name> --token-file <path>` to create or rotate a DEP token in one step; `apply` composes the token upload and the metadata PUT for you. |
 | `classic-macos-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update). Or use `--custom-payload-file` to build the payload from a preference plist; see [Configuration Profiles](#configuration-profiles-classic-api). |
 | `classic-mobile-config-profiles` | `--mobileconfig-file` | `<general><payloads>` (CDATA-wrapped; PayloadUUID preserved on update) |
 | `classic-mac-apps` | `--appconfig-file` | `<app_configuration><preferences>` (fetch-merge-put; other fields untouched) |
@@ -1316,15 +1534,15 @@ echo '{"name":"Deploy Agent"}' \
 jamf-cli pro computer-extension-attributes apply --scaffold
 
 # Apply (upsert) a VPP location by name
-jamf-cli pro vpp-locations apply --name "ACME Engineering" \
+jamf-cli pro volume-purchasing-locations apply --name "ACME Engineering" \
   --token-file /path/to/acme.vpptoken --yes
 
 # Patch a VPP location's token (merge-patch — other fields untouched)
-jamf-cli pro vpp-locations patch --name "ACME Engineering" \
+jamf-cli pro volume-purchasing-locations patch --name "ACME Engineering" \
   --token-file /path/to/acme.vpptoken
 
 # Create or rotate a DEP server token
-jamf-cli pro device-enrollment-instances apply --name "ACME Production" \
+jamf-cli pro device-enrollments apply --name "ACME Production" \
   --token-file /path/to/server_token.p7m --yes
 
 # Apply (upsert) a macOS configuration profile from a .mobileconfig file.
@@ -1385,13 +1603,13 @@ jamf-cli pro packages upload --file /path/to/app.pkg --priority 1
 jamf-cli pro packages upload --file /path/to/app.pkg --yes
 
 # Other file-bearing resources with dedicated upload endpoints
-jamf-cli pro icons upload --file /path/to/icon.png
-jamf-cli pro inventory-preloads upload --file /path/to/preload.csv
-jamf-cli pro computers-inventory upload --serial C02X1234 --file /path/to/attachment.pdf
+jamf-cli pro icon upload --file /path/to/icon.png
+jamf-cli pro inventory-preload upload --file /path/to/preload.csv
+jamf-cli pro computer-inventory upload --serial C02X1234 --file /path/to/attachment.pdf
 jamf-cli pro computer-extension-attributes upload --file /path/to/script.sh
-jamf-cli pro enrollment-customizations upload --file /path/to/branding.png
+jamf-cli pro enrollment-customization-images upload --file /path/to/branding.png
 jamf-cli pro mobile-device-prestages upload --name "Standard iPad" --file /path/to/image.png
-jamf-cli pro self-service-branding-images upload --file /path/to/logo.png
+jamf-cli pro self-service upload --file /path/to/logo.png
 ```
 
 > **Note:** The standalone `pro scripts upload` and `pro classic-*-config-profiles upload` subcommands were removed in v1.11.0. Use the file-based field flags (`--script-file`, `--mobileconfig-file`) on `create`/`update`/`apply` instead. They give you control over every body field (category, scope, priority, etc.) rather than the hard-coded upload behaviour.
@@ -1588,6 +1806,8 @@ Prestage resources (`computer-prestages`, `mobile-device-prestages`) use optimis
 - **Apply (replace):** Same GET-then-inject pattern as update.
 - **Scope operations:** `create-scope`, `update-scope`, and `delete-multiple` on prestage scopes also fetch and inject the current version lock.
 
+> **`create-scope` and `update-scope` did not ship before v1.29.0**, on either prestage resource. `GET`, `POST` and `PUT` all sit on `/v2/<resource>/{id}/scope`, and the collection-level `GET .../scope` took the `scope` name, so the generator gave all three the same derived name and discarded two of them with a warning and exit 0. Verified: `pro computer-prestages create-scope 1` sends `POST /v2/computer-prestages/1/scope` and `update-scope` sends the `PUT`, each carrying the fetched `versionLock`. On the mobile side, `delete-multiple` is now `scope-delete-multiple` (`POST /v2/mobile-device-prestages/{id}/scope/delete-multiple`) and `attachments-delete-multiple` (`POST /v3/mobile-device-prestages/{id}/attachments/delete-multiple`); the bare `delete-multiple` used to be the attachments one, and both old invocations refuse and name both replacements.
+
 So you can export a prestage, edit it and pipe it back to `update` or `apply`: the CLI replaces the stale `versionLock` in your export with the current server value.
 
 If a genuine concurrent modification occurs between the CLI's GET and PUT, the server returns an HTTP 409 Conflict error.
@@ -1628,7 +1848,7 @@ For `--auth-method token` (pre-existing bearer token), `expires_at` is omitted s
 
 ## Gateway Profiles: Refused Commands
 
-On a platform gateway profile (`auth-method: platform`), **75 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They are outside the gateway's published Jamf Pro or Classic API. Several of them still answer today. That is transitional, and being refused now is cheaper than the eventual bare `403 BAD_PERMISSIONS` with nothing saying a withdrawal caused it.
+On a platform gateway profile (`auth-method: platform`), **59 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They are outside the gateway's published Jamf Pro or Classic API. Several of them still answer today. That is transitional, and being refused now is cheaper than the eventual bare `403 BAD_PERMISSIONS` with nothing saying a withdrawal caused it.
 
 Ask the binary in hand rather than trusting a list in a wiki page:
 
@@ -1637,34 +1857,64 @@ jamf-cli commands -o json \
   | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-A refused row carries `gateway` (`"unserved"`), `gatewayBasis` (why it is refused; every current entry is `unpublished`, meaning the published spec does not declare it) and `gatewayDetail` (the spec version that omits it).
+A refused row carries `gateway` (`"unserved"`), `gatewayBasis` (why it is refused; every current entry is `unpublished`, meaning the published spec does not declare it) and `gatewayDetail` (the spec version that omits it, or the method it omits).
 
-Verified on a live gateway profile: `pro api-roles list` exits **8**; `pro static-computer-groups list` exits 8 and prints the successor sentence; `pro mobile-devices lock 1 --yes` exits 8 with the method-specific detail *"The gateway's Jamf Pro API 11.31.0 declares GET on this path but not POST."*
+> **The count fell from 75 to 59 in v1.29.0, and the gateway un-refused none of them.** Spec-derived resource naming folded the withdrawn versions of the computer-group and computer-inventory families into the resource whose served version wins, so `pro static-computer-groups` and the deprecated v1 device actions stopped *existing* rather than being refused (six and two entries). Two were `pro policy-properties`, whose unversioned legacy twin `/settings/obj/policyProperties` is no longer ingested while the `/v1/policy-properties` it shared a tag with is published. The remaining eight came back when spec build v2082 restored the whole Classic patch family. Nothing on the wire changed for any of them.
 
-Where a working replacement exists, the command's own `--help` and the runtime refusal name it:
+Verified on a live gateway profile (`-p platform-mockingbird`, EU, environment-scoped):
+
+| Command | Result |
+|---|---|
+| `pro api-roles list` | exit **8**, `not part of the Jamf Platform gateway's published API` |
+| `pro environment-type get` | exit **8**, same |
+| `pro mdm commands` | exit **8**, detail *"The gateway's Jamf Pro API 11.31.0 declares GET on this path but not POST."* |
+| `pro mobile-devices lock --serial <serial> --yes --confirm-destructive` | exit **8**, same method-specific detail |
+| `pro static-computer-groups list` | exit **0** — returns the groups, warning only that the name retires on 2027-03-09 |
+| `pro classic-patch-titles list` | exit **0**, returns XML |
+| `pro classic-patch-policies list` | exit **0**, returns XML |
+| `pro policy-properties get` | exit **0**, returns JSON |
+
+The refusal names the resolved credentials in its `hint` rather than the command's own `--help` line, so an env-var CI job gets the same answer as a profile:
 
 ```
-$ jamf-cli pro static-computer-groups list --help
+$ jamf-cli -p platform-mockingbird pro api-roles list
+hint:    auth-method platform against the gateway, from profile "platform-mockingbird"
+```
+
+The command's own `--help` carries the caveat too, so `--help` is enough to check before writing a script:
+
+```
+$ jamf-cli -p platform-mockingbird pro api-roles list --help
+Get roles with Search Criteria
+
 Through the Jamf Platform gateway: outside the published API and refused. Not declared by
-the gateway's Jamf Pro API 11.31.0. ... Use `jamf-cli pro computer-groups-static-groups`
-instead — the same resource on the v3 endpoint the gateway publishes.
+the gateway's Jamf Pro API 11.31.0. The gateway may still route it today, but that is
+transitional. Requires a profile pointed at a Jamf Pro instance (auth-method oauth2 or
+token).
 ```
 
-The families affected:
+**No refused command currently names a successor.** The curated table of replacements is empty — its one entry was `pro static-computer-groups`, which is no longer a command of its own, and every other refused command was checked and has no gateway-served substitute. So no refused `--help` or refusal carries a *use this instead* sentence, and no refused row in `commands -o json` carries a `gatewaySuccessor` key (it is omitted when empty). The mechanism is intact and reads from one table, so expect an entry to reappear at a future spec ingest rather than treating its absence as permanent.
 
-| Refused | Notes |
-|---------|-------|
-| `pro mobile-devices` (16 MDM actions) | See the table under [Device Actions](#device-actions) |
-| `pro computers` (8 MDM actions) | Same table; `erase`, `remove-mdm` and `flush-commands` still work |
-| `pro mdm-commands commands` | The generic command-issuing endpoint |
-| `pro api-roles`, `pro api-integrations`, `pro api-roles-privileges` | API role and integration management; use Jamf Pro's own UI or an instance profile |
-| `pro authentications`, `pro oauth-token-sessions` | The instance's own `/v1/auth` and session endpoints. `pro auth token` and `platform auth token` are hand-written and still work; use those to print a token. |
-| `pro static-computer-groups` | Use `pro computer-groups-static-groups` |
-| `pro classic-computer-configs` | Dead resource; the instance 404s it too |
-| `pro classic-patch-titles` (5), `pro classic-patch-reports`, `pro classic-patch-policies list` | Withdrawn from the gateway's Classic API; `classic-patch-policies get` still works |
-| `pro policy-properties` | The `GET` still answers on the wire, but the gateway spec withdrew it |
-| `pro systems initialize` / `platform-initialize` | Bootstraps an on-prem Jamf Pro from an activation code; not applicable to a cloud tenant |
-| `pro environment-type get`, `pro database-connections initialize-database-connection`, `pro mac-os-managed-software-updates list` | |
+The families affected, all 59:
+
+| Refused | Count | Notes |
+|---------|-------|-------|
+| `pro mobile-devices` MDM actions | 16 | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `restart`, `settings`, `shutdown`, `stop-mirroring`, `unlock-user-account`. See [Device Actions](#device-actions) |
+| `pro api-integrations` | 7 | `apply`, `client-credentials`, `create`, `delete`, `get`, `list`, `update` |
+| `pro classic-computer-configs` | 7 | The resource and its six verbs. Dead resource; the instance 404s it too |
+| `pro api-authentication` | 6 | `current`, `invalidate-token`, `keep-alive`, `list`, `oauth-token`, `token` — the instance's own `/v1/auth` endpoints |
+| `pro api-roles` | 6 | `apply`, `create`, `delete`, `get`, `list`, `update`. Use Jamf Pro's own UI or an instance profile |
+| `pro computer-inventory` MDM actions | 8 | `disable-remote-desktop`, `enable-remote-desktop`, `lock`, `restart`, `set-auto-admin-password`, `set-recovery-lock`, `settings`, `shutdown`. `erase`, `remove-mdm` and `flush-commands` still work |
+| `pro jamf-pro-initialization` | 3 | `initialize`, `initialize-database-connection`, `platform-initialize` — bootstraps an on-prem Jamf Pro from an activation code; not applicable to a cloud tenant |
+| `pro api-role-privileges` | 2 | `list`, `search` |
+| `pro environment-type get` | 1 | |
+| `pro macos-managed-software-updates list` | 1 | |
+| `pro mdm commands` | 1 | The generic command-issuing endpoint |
+| `pro sso-oauth-session-tokens list` | 1 | The instance's own session-token endpoint |
+
+`pro auth token` and `platform auth token` are hand-written and are **not** refused; use those to print a token.
+
+Seven of the 59 are Classic (`pro classic-computer-configs`), and their `gatewayDetail` reads *"not declared by the gateway's Classic API 11.28.0, which trails the Pro API's version"*. That resource is dead rather than merely undocumented — the instance 404s it too — but the version skew is the case to watch: a Classic resource added since 11.28 would be indistinguishable here from one withdrawn, and would be refused on a stale spec.
 
 **The remedy is a second profile.** Keep the gateway profile for Platform API work and add an `oauth2` profile pointed at the Jamf Pro instance for the refused commands:
 
@@ -1722,7 +1972,7 @@ Output sections:
 ```bash
 jamf-cli config list --status              # List profiles with health check
 jamf-cli config show                       # Show resolved configuration
-jamf-cli pro setup                         # Bootstrap OAuth2 credentials
+jamf-cli pro setup                         # Bootstrap OAuth2 credentials (see below)
 jamf-cli platform setup                    # Configure platform gateway profile
 jamf-cli completion install                # Install shell completions
 jamf-cli version                           # Print version info
@@ -1730,14 +1980,50 @@ jamf-cli version -v                        # Include spec provenance (file + SHA
 jamf-cli version -o json                   # Structured version report
 ```
 
-`version` reports the CLI version, build commit/date, and (v1.18.0+) the **Jamf Pro spec version** the commands were generated against (`specProVersion`, e.g. `11.28.0`). With `-v` it also prints spec provenance, the source file and SHA256 hash for each generated command group (`pro`, `proClassic`, `platform`), which helps when diagnosing why a command 404s against an older instance. Pass `-o json` or `-o yaml` for a structured, machine-readable report.
+`version` reports the CLI version, build commit/date, and (v1.18.0+) the **Jamf Pro spec version** the commands were generated against (`specProVersion`, `11.31.0` in v1.29.0). With `-v` it also prints spec provenance, the source file and SHA256 hash for each generated command group (`pro`, `proClassic`, `platform`), which helps when diagnosing why a command 404s against an older instance. Pass `-o json` or `-o yaml` for a structured, machine-readable report.
+
+### `pro setup` credential sources (v1.29.0+)
+
+`pro setup` writes OAuth2 client credentials for a Jamf Pro instance as a config profile, from one of two sources. Every credential is typed at an interactive prompt — no flag, environment variable or stdin route accepts one, so nothing lands in shell history, `ps` output or a CI log.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--credentials` | `existing` | `existing`: you supply the client ID and secret for an API client you already created in Jamf Pro (Settings > API roles and clients); its own API role decides what the CLI can do. `create`: authenticates with a Jamf Pro account, creates an API role and client, and generates credentials. The username and password are never stored. |
+| `--scope` | `standard` | `read-only`, `standard` or `full-admin`. Scopes the role `--credentials create` builds. Refused with `existing`. |
+| `--rotate-credentials` | false | Regenerate client credentials for an existing integration. `--credentials create` only. |
+| `--profile-name` | `default` | Profile name to write. Ignored with `--from-file`. |
+| `--url` | | Jamf Pro server URL |
+| `--from-file` | | File of one Jamf Pro URL per line, for multi-instance setup. Profiles are auto-named `pro-<subdomain>`. |
+
+With `--credentials existing`, the pair is exchanged for a token **before** anything is written, so a mistyped secret fails at setup rather than on the first command. With `--from-file`, `existing` asks for a client per instance, because Jamf Pro issues an API client against the instance it lives on.
+
+A flag that cannot apply to the chosen source is refused rather than ignored, with exit **2** and nothing written:
+
+```
+$ jamf-cli pro setup --credentials existing --scope full-admin
+--scope cannot be used with --credentials existing: the privileges come from the API role
+already attached to your client in Jamf Pro
+
+$ jamf-cli pro setup --credentials existing --rotate-credentials
+--rotate-credentials cannot be used with --credentials existing: jamf-cli did not issue the
+client and cannot rotate its secret; generate a new secret in Jamf Pro and re-run setup
+
+$ jamf-cli pro setup --credentials bogus
+invalid --credentials "bogus": must be one of: existing, create
+```
+
+`--no-input` is refused on both sources, because both read every secret from a prompt.
+
+> **`--credentials create` is on a deprecation path that is not this CLI's.** Local Jamf Pro accounts, SAML and LDAP/directory administrator authentication are deprecated for cloud-hosted Jamf Pro, with an estimated removal in the second half of 2027; self-hosted instances are not affected. When those accounts go, this path has no account left to authenticate with. Prefer an existing API client, or `jamf-cli platform setup` for the Platform API. `pro setup --help` carries the notice and the Jamf link.
+
+Full walkthrough: [[Setup Guide]].
 
 ### Tenant version compatibility check (v1.18.0+)
 
 On the first authenticated command against a profile, the CLI probes the tenant's Jamf Pro version endpoint (`/api/v1/jamf-pro-version`) and compares it against the spec version the binary was built from. If the tenant is running an **older** Jamf Pro than the spec version, it prints a one-line warning to **stderr**:
 
 ```
-warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.28.0 — some commands may not be available
+warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.31.0 — some commands may not be available
 ```
 
 The result is cached for 24 hours per profile (`~/.config/jamf-cli/.version-cache.json`), so the probe costs at most one extra request per profile per day. The check is a non-blocking warning: commands still run, and it never touches stdout. Skip it entirely with `--no-version-check` or `JAMF_NO_VERSION_CHECK=1` (useful in CI/CD or against tenants that don't expose the version endpoint).

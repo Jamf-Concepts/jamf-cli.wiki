@@ -19,7 +19,7 @@ The server speaks JSON-RPC over stdio and registers two tools:
 | Tool | What it does |
 |---|---|
 | `list_commands` | Returns the full command catalog as JSON. The model calls this first to discover what it can run. It shells out to `jamf-cli commands -o json` on the same binary, so the client sees the **entire** catalog record, every field listed below. Takes no arguments. |
-| `run_command` | Executes any jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","policies","get","--name","My Policy"]`. Output defaults to JSON. |
+| `run_command` | Executes any jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","classic-policies","get","--name","My Policy"]`. Output defaults to JSON. |
 
 Each `run_command` call **re-invokes the same binary as a child process**. Auth, output formatting, gateway routing, and version checks all run in the child's normal startup path. There is no duplicated logic and no shared command state between calls.
 
@@ -36,16 +36,17 @@ Because `list_commands` is `commands -o json` verbatim, an agent can answer seve
 | `gateway`, `gatewayBasis`, `gatewayDetail` | Know whether the command is **refused** on the profile the server was launched with. `"gateway": "unserved"` means a platform gateway credential cannot reach it and the CLI refuses it before sending (exit 8); `gatewayBasis` and `gatewayDetail` carry the evidence |
 | `privileges` | The Jamf Pro API-role privileges a Pro command needs, or the capability permissions for a Platform command |
 | `gatewayPrivileges` | The Jamf Account capability permissions the gateway requires for a Pro or Classic endpoint; a different vocabulary from `privileges`, not a translation of it |
-| `gatewayPermissions` | The same requirement in the words Jamf Account's picker prints, e.g. `Inventory > Device groups: Read (device-groups:read)`; the only actionable form, since the picker shows no slugs |
+| `gatewayPermissions` | The same requirement in the words Jamf Account's picker prints, e.g. `Inventory > Device groups: Read (device-groups:read)`; the only actionable form, since the picker shows no slugs. Present for Platform commands too, whose own `privileges` are already capability slugs |
+| `scopes` | The Jamf Platform API **scope levels** the published spec declares for a Platform command — `environment`, `tenant`, or both. This is the one requirement a 403 cannot teach: the gateway's refusal names a capability permission and says nothing about the level, so a correctly-granted credential at the wrong level gets sent to Jamf Account to tick a box that changes nothing. Reported, never enforced — the gateway does not follow the specs everywhere |
 
 Every one of those is **positive-only**: an absent field means "nothing recorded", never "known not to apply". An absent `gateway` is not a promise the endpoint is served, and an absent `privileges` is not a claim that none are needed. So an agent should treat the fields as a way to *avoid* a doomed call, not as a substitute for reading the error when one comes back.
 
-A refusal is also explained in the command's own `--help` and in the runtime error, which names a replacement command where one ships. The catalog does not carry that replacement as a field today, so an agent that wants it should read the refusal message.
+A refusal is also explained in the command's own `--help` and in the runtime error. Where a replacement command ships, all three name it, and the catalog carries it as `gatewaySuccessor` — read from one curated table so the three cannot disagree. **No row carries it in v1.29.0**: every refused command the binary ships was checked and none has a replacement on the gateway, so the runtime message points at an instance profile instead. An agent should read the refusal message rather than treat an absent `gatewaySuccessor` as meaning anything.
 
 ## Security Model
 
 - **Credentials never cross the protocol.** The server captures the profile it was launched with (`-p/--profile` or `JAMF_PROFILE`) and injects it into every child invocation. The connecting model only sees command output, never tokens or secrets.
-- **The server is pinned to its launch profile (hardened in v1.21.0).** `run_command` rejects the model-supplied instance, credential and output-destination flags in `args` rather than forwarding them to the child: `--profile`/`-p` (including clustered short forms like `-pProd`), `--url`, `--token-file`, `--tenant-id`, and `--out-file`. A rejected call fails with an explicit error naming the disallowed flag, instead of silently redirecting the child to a different tenant or credential.
+- **The server is pinned to its launch profile (hardened in v1.21.0).** `run_command` rejects five model-supplied flags in `args` rather than forwarding them to the child: `--profile`/`-p` (and with it any clustered short token carrying `p`, such as `-pProd` or `-np Prod`), `--url`, `--token-file`, `--tenant-id`, and `--out-file`. The first four would redirect the child to a different instance or swap its credentials; `--out-file` would write command output to an arbitrary host path. A rejected call fails with an explicit error naming the disallowed flag. The list is exactly those five — it is not a category rule, so treat the credential layer, not this list, as the security boundary (see [Is there a read-only mode?](#is-there-a-read-only-mode) below).
 - **Children run with `--no-input`.** Commands that would prompt (`setup`, unconfirmed destructive operations) fail fast instead of hanging. Any model-supplied `--no-input` override in `args` is stripped and re-enforced server-side.
 - **Destructive commands require explicit `--yes`.** The model must pass `--yes` in the args array to confirm a `delete` or other destructive operation, or it will refuse to run. Since v1.22.0, `list_commands` marks each destructive command with `"destructive": true` in the catalog, so the model can tell in advance which commands will need `--yes` instead of discovering it via a runtime failure.
 
@@ -121,7 +122,7 @@ Once connected, the client typically:
 
 1. Calls `list_commands` to discover the catalog
 2. Calls `run_command` with `["pro","computers","list"]` to list computers
-3. Calls `run_command` with `["pro","policies","get","--name","My Policy"]` to fetch a policy by name
+3. Calls `run_command` with `["pro","classic-policies","get","--name","My Policy"]` to fetch a policy by name
 4. For a destructive change, calls `run_command` with `["pro","buildings","delete","--name","HQ","--yes"]`
 
 Output is returned as text (JSON by default). A non-zero exit is reported back to the model as an error result with the captured output, so the model can see and react to failures.
@@ -141,6 +142,18 @@ list_commands  →  select rows where gateway == "unserved"  →  don't call tho
 **A command "refuses to run".** Destructive commands need an explicit `--yes` in the args array. Setup commands cannot run over MCP, since they require interactive prompts by design (see the [Credential Input Policy](https://github.com/Jamf-Concepts/jamf-cli)).
 
 **Model passes a command as one string.** Each command and flag must be a separate array element: `["pro","computers","list"]`, not `["pro computers list"]`.
+
+**A result that will not parse as JSON, with a `warning:` line at the top.** `run_command` returns the child's **combined** stdout and stderr, so anything the CLI writes to stderr is prepended to the output the model gets. The common cause since v1.29.0 is a retired `pro` resource name: 103 of them were renamed, 100 still run, and each prints one line on stderr first.
+
+```
+warning: `icons` is a deprecated name for `icon` and stops working after 2027-03-09. Use `pro icon`.
+{
+  "id": 1,
+  ...
+}
+```
+
+Neither `--quiet` nor `--no-hints` suppresses it — the deadline is the point — so the fix is to use the current name. `list_commands` is the authoritative spelling for every resource, which is one more reason for the model to call it before composing anything. Full tables: [[Pro Command Renames]].
 
 **A command fails with `"exitCodeName": "unsupported"` (exit 8).** The command is refused by policy: the launch profile's credentials cannot reach the API that serves it. Either point the server at a profile that can (an instance profile for Jamf Pro and Classic endpoints outside the gateway's published API; a platform profile for Platform API commands), or have the model skip those commands using the `gateway` and `api` fields from `list_commands`.
 

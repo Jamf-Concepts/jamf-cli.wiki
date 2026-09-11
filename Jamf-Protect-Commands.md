@@ -640,7 +640,7 @@ CIS benchmark insights track per-control compliance across your fleet.
 ```bash
 # List all CIS benchmark insights
 jamf-cli protect insights list
-jamf-cli protect insights list
+jamf-cli protect ins list          # same, via the alias
 
 # Enable or disable an insight by label
 jamf-cli protect insights enable "CIS 1.1 Software Updates"

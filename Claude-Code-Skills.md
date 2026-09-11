@@ -56,6 +56,10 @@ The agent works only through `jamf-cli` and never calls a Jamf API directly.
 
 A `PreToolUse` hook fires when the agent is about to run a mutating command, reminding it to complete these steps if it hasn't already.
 
+**Of the two, `--scaffold` is the one that cannot be stale**: it is rendered by the binary you are about to run, from the spec that binary was built from. Step 1 depends on a repository layout, and that layout moved in **v1.29.0** — the Jamf Pro API is now one normalised document, `specs/JamfProAPI.yaml`, rather than 165 per-resource `specs/<ResourceName>.yaml` files. A plugin copy installed before then asks for a path that no longer exists, so re-run `/plugin install jamf-cli-skills@jamf-cli` and read a 404 on a spec fetch as a stale plugin rather than as a missing resource.
+
+On Classic and Platform resources, `create --help` adds what a scaffold cannot show — the required-field list, the optional sections, and `Allowed values:` for every enum-constrained field — so those two need no spec fetch at all. The modern Pro generator renders none of that, which is the one place step 1 still earns its keep.
+
 ## Agentic Usage Tips
 
 ### Be specific about the resource and operation
@@ -65,6 +69,18 @@ Good prompts name the resource and what you want to do:
 > "Create a static Platform device group called 'Test - Staging' and scope the Jamf Security Cloud blueprint to it"
 
 Vague prompts like "set up a test group" leave the agent guessing whether you mean a Classic smart group, a Classic static group, or a Platform device group. Those three have incompatible APIs.
+
+### `pro` resource names changed in v1.29.0
+
+An agent composing commands from memory will reach for the pre-v1.29.0 spellings. 103 `pro` resource names were retired; 100 of them still work and print a warning on stderr naming the replacement, so the command succeeds and the agent may not notice. The rest fail in one of three shapes, all at a non-zero exit with the replacement named in the message: a withdrawn endpoint, an operation whose name moved as well as its resource, or a former leaf that is a command group now.
+
+The fix is not to memorise the table. Have the agent read the catalog:
+
+```bash
+jamf-cli commands -o json    # every shipped command, its aliases, flags and API
+```
+
+`/jamf-cli` loads that at session start, which is why running it first matters more in this release than it did in the last. Full tables: [[Pro Command Renames]].
 
 ### Platform resources require Platform device groups
 
@@ -78,14 +94,20 @@ When asking the agent to create a test group for Platform workflows, be explicit
 
 ### IDs are positional, not flags
 
-The CLI uses positional arguments for object IDs, not an `--id` flag:
+The CLI uses positional arguments for object IDs, not an `--id` flag. Lookup by name is a flag:
 
 ```bash
-jamf-cli pro scripts get 42        # correct
-jamf-cli pro scripts get --id 42   # --id does not exist
+jamf-cli pro scripts get 42                # correct — the ID is positional
+jamf-cli pro scripts get --name "Example"  # correct — name lookup is a flag
+jamf-cli pro scripts get --id 42           # wrong: unknown flag: --id (exit 2)
 ```
 
-Ask for a resource by name and the agent lists the collection first to resolve the ID, then runs the operation.
+Ask for a resource by name and the agent either passes `--name`, where the resource supports it, or lists the collection first to resolve the ID.
+
+Two things a `--name` lookup does **not** do, both worth knowing when an answer looks like a typo:
+
+- **A name that matches more than one object is an error, not a first match.** Matches accumulate across every page before the decision, so two objects sharing a name on opposite sides of a 100-item page boundary are reported as ambiguous rather than silently resolving to whichever sorted first.
+- **A name that matches an object the collection returns no ID for says so**, instead of reporting "not found". Absence and "found it, cannot address it" used to have the same answer, which reads as a typo to a person and as "create it" to `apply`.
 
 ### Prefer `apply` over `create`/`update`
 
