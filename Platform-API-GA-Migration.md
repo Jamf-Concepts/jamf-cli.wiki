@@ -8,7 +8,7 @@ The counts on this page describe the documented build. `jamf-cli commands -o jso
 
 `pro` command names moved in v1.29.0 for a reason unrelated to GA. Jamf Pro resource names now come from the API's own OpenAPI tags and URL paths instead of spec filenames, which retired 100 former names; this page uses the new ones. Every old spelling resolves and prints a deprecation warning until 2027-03-09. A `pro` command this page does not name is a rename, not a gateway refusal: [[Pro Command Renames]] has the mapping.
 
-Console-side instructions (registering an integration, the permission picker) are at [Getting started with the Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api). The Terraform provider's [Preparing for the Platform API GA](https://registry.terraform.io/providers/Jamf-Concepts/jamfplatform/latest/docs/guides/platform-api-ga) guide covers the Jamf Account side in more depth, including the permission model and the scope levels.
+Console-side instructions (registering an integration, the permission picker) are at [Getting started with the Platform API](https://developer.jamf.com/platform-api/reference/getting-started-with-platform-api). The Terraform provider's [Preparing for the Platform API GA](https://registry.terraform.io/providers/jamf/jamfplatform/latest/docs/guides/platform-api-ga) guide covers the Jamf Account side in more depth, including the permission model and the scope levels.
 
 ## Migration checklist
 
