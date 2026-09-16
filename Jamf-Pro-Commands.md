@@ -3,7 +3,7 @@
 Jamf Pro commands live under the `pro` namespace. For shared CLI patterns (apply, scaffold, pagination, patch, dry-run, destructive ops), see [[CLI Patterns]].
 
 ```
-jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
+jamf-cli pro <resource> <action> [flags]
 ```
 
 > Commands are generated against the **Jamf Pro 11.32.0** API spec, which adds `pro sso-settings oidc-broker-config get` / `update` (the tenant's OIDC broker configuration, `/v3/sso/oidc-broker-config`) and `pro jamf-pro-notifications delete --all`.
@@ -48,10 +48,10 @@ jamf-cli pro scripts list           # same as: jamf-cli pro scr list
 
 `overview` fetches ~39 API endpoints in parallel and prints a consolidated summary of the instance. Under platform gateway auth it adds Platform API data.
 
-- **Health &amp; Alerts**: active alerts, server health, SLASA/CSA scopes
+- **Health & Alerts**: active alerts, server health, SLASA/CSA scopes
 - **Instance**: server URL, Jamf Pro version, gateway URL (platform auth)
 - **Fleet**: managed/unmanaged computer and mobile device counts, check-in frequency
-- **Enrollment &amp; Certificates**: ADE instances with per-instance token expiry, VPP locations with per-location token expiry, APNs certificate status, MDM auto-renewal, DEP sync status, prestages
+- **Enrollment & Certificates**: ADE instances with per-instance token expiry, VPP locations with per-location token expiry, APNs certificate status, MDM auto-renewal, DEP sync status, prestages
 - **Configuration**: policies, config profiles, packages, scripts, patch titles, App Installers, eBooks, webhooks
 - **Organization**: sites, buildings, departments, categories, computer smart/static groups, mobile smart/static groups, static user groups
 - **Features**: SSO (SAML + Admin), volume purchasing, DEP, cloud deployments, patch management, SMTP
@@ -1785,7 +1785,7 @@ jamf-cli pro jcds download --name MyPackage.pkg
 
 > **`pro computers settings`, `pro computers set-auto-admin-password` and `pro mobile-devices settings` are refused on a gateway profile**. See the table under [Device Actions](#device-actions). They need an instance (`oauth2` or `token`) profile.
 
-### Computer settings &amp; admin password
+### Computer settings & admin password
 
 ```bash
 # Configure device settings (bluetooth, timezone, software update cadence)
