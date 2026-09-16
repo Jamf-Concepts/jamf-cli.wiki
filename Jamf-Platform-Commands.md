@@ -56,6 +56,16 @@ Environment and tenant are mutually exclusive; supplying both (on the profile, a
 
 Thirteen commands. AI Governance manages per-tool policies (what an AI coding tool is permitted to do) and reads the vendor JSON Schemas those policies are validated against. Needs an **environment**-scoped credential.
 
+> **All thirteen are Preview.** Every AI Governance operation is declared Preview upstream, meaning the endpoint may change without warning, and since v1.30.0 the CLI says so. `jamf-cli commands -o json` carries `preview: true` on each of the thirteen, the `apply` the CLI synthesizes included, and these are the only thirteen rows in the catalog that carry the field. The twelve that take their summary from upstream also have a `description` opening with `Preview - ` (`Preview - List active AI governance policies for the tenant`):
+>
+> ```bash
+> jamf-cli commands -o json | jq -r '.[] | select(.preview) | .command'
+> ```
+>
+> Key a script or a CI gate on `preview`, not on the `Preview - ` prefix: the prefix is upstream summary prose and can be reworded at any ingest. Nothing about Preview status changes how a command behaves; build on these knowing the request and response shapes are not yet fixed.
+>
+> **`--help` says what the command does again in v1.30.0.** Twelve of the thirteen take their text from an upstream description (`apply` is synthesized here and always had its own). Upstream now opens every one of those twelve with two markdown banners, and the CLI's first-paragraph extraction returned the banner alone: through v1.29.0 all twelve `Long` texts said the endpoint may change without warning and nothing about what the command does. The extraction now reads past leading admonitions and keeps the preview banner as a prefix, so the statements quoted below out of `delete --help` are what the binary prints.
+
 ### Policies (`ai-policies`, `aip`)
 
 | Command | Description |
@@ -240,6 +250,8 @@ jamf-cli platform deal-registrations list
 
 Neither endpoint paginates: the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
 
+The v1.30.0 spec ingest narrowed the licensing server's own region enum to **`us` alone**, where it previously listed several, which is the upstream confirmation of the US-only rule above. The same ingest dropped the deprecated `License.type`; `licenseType` is the field to read, and was already the one the CLI printed.
+
 > The licence **activation code** is not a column in table output, being the value that entitles an installation. Use `-o json` (or `--select`) when you need it.
 
 ### Distributor operations
@@ -304,6 +316,8 @@ connection.tokenEndpointAuthMethod:      CLIENT_SECRET_POST, PRIVATE_KEY_JWT
 enabledProducts[].product:               ACCOUNT, PRO, PROTECT, SCHOOL, SECURITY_CLOUD,
                                          JETP, ROUTINES, INSIGHTS, ELEVATE
 ```
+
+`connection.region` was `connection.authZeroRegion` before the v1.30.0 spec ingest: a breaking rename upstream, inert here because nothing in the CLI reads that field by name. A `--set` path or a request body copied out of an older `--help` still names the old spelling; take the field list from the installed binary's `--help` or `--scaffold`.
 
 Deleting a connection does not release its domains: users on the domains it served stop being redirected to the identity provider and fall back to whatever else is configured, while the domains stay claimed and verified.
 

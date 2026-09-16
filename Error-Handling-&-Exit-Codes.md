@@ -60,7 +60,7 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 jamf-cli commands -o json | jq '[.[] | select(.gateway=="unserved")] | length'
 ```
 
-`gatewayBasis` is `unpublished` (absent from the gateway's published API, though it may still answer today, in transition) or `probe` (a recorded wire probe found no route at all). `gatewayDetail` spells out which published spec version declared what. See [[Platform API GA Migration]] for the full refused-command list.
+`gatewayBasis` is `unpublished` (absent from the gateway's published API, though it may still answer today, in transition) or `probe` (a recorded wire probe found no route at all). `gatewayDetail` spells out which published spec version declared what, and is derived from the two recorded versions rather than written by hand: in this build the gateway publishes **Jamf Pro API 11.32.0 and Classic API 11.32.0**, so a Classic refusal no longer carries the "which trails the Pro API's version" caveat that was true while the two were four minor versions apart. See [[Platform API GA Migration]] for the full refused-command list.
 
 ### `JAMF_CLI_ALLOW_UNPUBLISHED`
 
@@ -75,7 +75,7 @@ The warning names the endpoint, the published version that omits it, and what ha
 ```
 warning: jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published API, and
 JAMF_CLI_ALLOW_UNPUBLISHED is set — sending it anyway.
-Not declared by the gateway's Jamf Pro API 11.31.0.
+Not declared by the gateway's Jamf Pro API 11.32.0.
 The gateway routes it today; that is transitional and it will stop answering without notice, at which
 point the failure arrives as a bare 403 BAD_PERMISSIONS. This is a stopgap, not a supported mode —
 move the workflow onto a Jamf Pro instance profile.
@@ -233,6 +233,30 @@ hint: run jamf-cli pro categories list --help for the flags it accepts
 
 A required flag that is also unset is named in the same message, so `pro diff staging production` still reports `--source` and `--target`. The CLI replaces the value with `<redacted>` when the command registers a credential flag, or when the positional is a `key=value` pair whose key names a credential (a dropped `--set account.password=…`, say), because this message reaches stdout as JSON on a piped run, and from there a CI log. See [[CLI Patterns#A command's positional-argument contract]].
 
+### `pro open` refuses an argument it cannot resolve (exit 2)
+
+`pro open` takes a section name, or an argument that looks like a page path (`policies.html`, `view/...`). Four shapes exit 2, each naming the argument and carrying a hint:
+
+| Shape | Message |
+|---|---|
+| A name that is neither a section nor a path | `unknown section "ssso"` |
+| `--list` passed together with a section | `--list lists every section name and takes no section: drop --list to open "computers"` |
+| An argument carrying a URL scheme | `"https://example.com/x" is a URL, not a section: this command opens a page of this Jamf Pro instance` |
+| A path holding a `..` segment, in either the literal or the `%2e%2e` spelling | `unknown section "../../etc/passwd"` (the traversal guard rejects it as a path, so it falls through to the name check) |
+
+A near miss names the nearest sections, matched on substring before edit distance:
+
+```
+$ jamf-cli pro open api-roles
+unknown section "api-roles"
+
+Did you mean this?
+	settings/api-roles-and-clients
+hint: run "jamf-cli pro open --list" to see every section name, or pass a path such as "policies.html"
+```
+
+`--list` with a section is refused rather than silently discarding the argument, because the two ask for different things. See [[CLI Patterns#Opening the web interface (v1.30.0)]].
+
 ### A retired pro command name
 
 `pro` resource names come from the Jamf Pro API's own tags and paths: 163 resources became 135, and 100 former names still resolve and print a warning naming the replacement until **2027-03-09**. Neither `--quiet` nor `--no-hints` silences the warning:
@@ -266,7 +290,7 @@ All four refusals retire with the aliases on 2027-03-09.
 `--file` is gone on Platform and Security Cloud writes; the flag is `--from-file` across all four products. No compatibility alias exists, so the old spelling is an unknown flag, with the replacement named in the hint and in the envelope:
 
 ```bash
-$ jamf-cli security ztna-gateways create --file gateway.yaml -o json
+$ jamf-cli security ztna-gateways create --from-file gateway.yaml -o json
 {
   "error": "usage",
   "exitCode": 2,

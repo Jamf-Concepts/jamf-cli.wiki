@@ -438,7 +438,7 @@ Edit the generator template to change generated behaviour.
 
 **`specs/` holds one normalised OpenAPI document, `JamfProAPI.yaml`.** `AppInstallers.yaml` sits beside it: App Installers lives under `hiddenapi/` in `jamf/jss`, no consolidated `/api/schema/` document carries it, and the gateway's published Pro API spec is the only description of it. One entry point loads both, `parser.LoadDocuments` to `MergeDocuments` to `ParseMonolith`, merging them before any resource is derived.
 
-Resource identity is the OpenAPI **tag**, which bounds what may be grouped, plus the **URL paths**, which decide the name, the root and the version family. Every version of an endpoint therefore lands in one resource by construction, and `deduplicateVersionedOps` keeps the highest per version-stripped path shape. That is the only version pass, and it reads paths. The current document yields **135 modern Jamf Pro resources and 9 nested sub-resources**; `make generate` prints both counts.
+Resource identity is the OpenAPI **tag**, which bounds what may be grouped, plus the **URL paths**, which decide the name, the root and the version family. Every version of an endpoint therefore lands in one resource by construction, and `deduplicateVersionedOps` keeps the highest per version-stripped path shape. That is the only version pass, and it reads paths. The current document yields **135 modern Jamf Pro resources and 10 nested sub-resources**; `make generate` prints both counts.
 
 The naming knobs, all in `generator/parser/`:
 
@@ -455,11 +455,19 @@ The naming knobs, all in `generator/parser/`:
 
 163 resources became 135 in v1.29.0 (38 renamed, 24 merged, 13 split), and every former name resolves with a warning until 2027-03-09, from `deprecatedNames` in `internal/commands/deprecated_names.go`. After that date the build fails until the aliases are deleted, and 60 days ahead of it a scheduled build starts failing each week, which gets the removal PR written. Some changes an alias cannot cover: a split resource, or an operation name derived from a path segment that now sits under a different resource. `movedInvocations` (`internal/commands/moved_invocations.go`) answers those at runtime, naming the new invocation. User-facing table: [[Pro Command Renames]].
 
+### Two resources may not derive one identity
+
+`CheckRegistryCollisions` refuses a parse whose resources derive one Go constructor name or one output file name, rather than emitting the collision. `registry.go` had registered `NewComputerGroupsCmd` twice for every release that carried the resource: it showed up twice in `pro --help`, cobra's `Find` resolved every path beneath it to the first copy, and the second whole subtree was built at every process start and unreachable. `make verify-generated` could not see any of that, because the generator reproduced the duplicate faithfully, so the tree read as up to date.
+
+The file-name half is worse on its own. `Generate` writes one file per resource, so the second write overwrites the first and a whole resource's operations leave the binary with nothing reporting it. That is why the check runs **ahead of `main.go`'s per-resource write loop** as well as inside `GenerateRegistry`: by the time the registry is emitted, the resource is already gone.
+
+Classic gets the same guard in `generator/classic/generator.go`, keyed on `cli_name` and `GoName`; there a repeat is a hand edit to `specs/classic/resources.yaml` rather than a derivation. Both refuse rather than deduplicating: two resources deriving one identity means the grouping upstream is wrong, and collapsing the repeat would hide that. Path-derived resource naming (v1.29.0) had already removed the live symptom, so the guard is what keeps it from coming back (#362).
+
 ### Nested sub-resources
 
 A sub-path with its own write methods is emitted as a `Resource` of its own, held on the parent's `SubResources`, so a generated command can sit three tokens deep under `pro` (`pro sso-settings cert get`). The same pass pipeline re-runs against the sub-path as its own root, which is what brings `GET /v2/sso/cert` out as `get` in place of `list`. The generator emits one file per sub-resource through the unchanged `resourceTemplate`, so a nested command keeps every flag, scaffold, confirmation and gateway annotation a flat one has, and the parent's constructor adds it.
 
-The rule is derived, with no override table: a sub-path carrying `PUT`, `PATCH` or `DELETE` **on the sub-path itself** is a writable object in its own right, while a `POST`-only sub-path is an append or a command submission and stays flat. Nine sub-paths qualify in the committed document, and the rule refuses all 18 GET+POST `/history` pairs without a `history` special case. A sub-path holding *every* operation in its group does not split, there being no sibling verb for the plain one to be confused with. `TestSubResourcePartitionIsPinned` pins the nine it admits and the composition of what it refuses.
+The rule is derived, with no override table: a sub-path carrying `PUT`, `PATCH` or `DELETE` **on the sub-path itself** is a writable object in its own right, while a `POST`-only sub-path is an append or a command submission and stays flat. Ten sub-paths qualify in the committed document. `sso-settings oidc-broker-config` is the tenth, new in Jamf Pro 11.32 and admitted because the sub-path arrived carrying its own `PUT`. The rule also refuses all 18 GET+POST `/history` pairs without a `history` special case. A sub-path holding *every* operation in its group does not split, there being no sibling verb for the plain one to be confused with. `TestSubResourcePartitionIsPinned` pins the ten it admits and the composition of what it refuses.
 
 Without the split, a sub-path's write verb lands on the parent: `delete` on `pro sso-settings` would send `DELETE /v2/sso/cert`, and `update` on `pro managed-software-updates-plans` would send `PUT …/plans/feature-toggle` on a resource whose `list`, `get` and `create` are plan CRUD.
 
@@ -521,7 +529,11 @@ The remote fetch (`scripts/fetch-sdk-specs.sh`) is the default. A local checkout
 
 `PLATFORM_SDK_SPECS` in the Makefile is the authoritative list of files copied, so adding a platform resource means adding its spec to that list. `make verify-platform-specs` is the CI guard that `specs/platform/` and `internal/commands/platform/generated/` have not drifted apart.
 
-The ingest leaves `go.mod` alone, and the SDK is a Go dependency as well as a spec source. Follow a sync with `go get github.com/Jamf-Concepts/jamfplatform-go-sdk@<tag> && go mod tidy` at the same tag, so the recorded `sdkCommit` and the linked library agree.
+The ingest leaves `go.mod` alone, and the SDK is a Go dependency as well as a spec source. Follow a sync with `go get github.com/jamf/jamfplatform-go-sdk@<tag> && go mod tidy` at the same tag, so the recorded `sdkCommit` and the linked library agree.
+
+**The platform SDK moved GitHub org in v1.30.0.** `github.com/Jamf-Concepts/jamfplatform-go-sdk` is now `github.com/jamf/jamfplatform-go-sdk`, an import-path change across 29 files, and `JAMFPLATFORM_SDK_REPO` in the Makefile moved with it so `make sync-platform-specs-from-sdk` fetches from the new location. v1.0.0 under the old path keeps working and will get no further releases, so there is no compatibility shim: change the import path and take the next tag. **`jamfprotect-go-sdk` has not moved.** It and `jamfschool-go-sdk` stay under `Jamf-Concepts`. Only the platform SDK went.
+
+The committed ingest is SDK **v1.1.0 (`sdkCommit` `9f9835d`)**, carrying GitOps builds v2154, v2176 and v2192.
 
 A stale spec copy breaks a command without reporting anything: the server ignores an unknown query key and answers an empty result, which reads as "no rows" and not as an error. Re-sync before trusting a command that returns nothing.
 
@@ -566,6 +578,7 @@ The generated commands include:
 | Change what makes a sub-path a nested command of its own | `generator/parser/subresource.go` → `subResourceWriteMethods` / `subResourceRoots()` |
 | Refuse to ingest a path or a tag at all | `generator/parser/pathgroup.go` → `droppedPaths` / `droppedTags` |
 | Record, or refuse, an operation the shipped surface loses to a name collision | `generator/parser/testdata/dropped-operations.tsv` |
+| Make a duplicate command registration fail instead of shipping a resource twice | `CheckRegistryCollisions`, in `generator/parser/generator.go` for the modern generator and `generator/classic/generator.go` for Classic |
 | Change singleton detection logic | `generator/parser/parser.go` → `detectSingleton()`, or `readOnlySingletonPaths` for a GET-only one |
 | Change multi-family splitting | `generator/parser/parser.go` → `splitByPathFamilies()` |
 | Point a retired `pro` invocation at where the operation went | `internal/commands/moved_invocations.go`; resource aliases are `internal/commands/deprecated_names.go` |
@@ -598,6 +611,8 @@ Two sync pipelines:
 
 - **A consolidated document** (`make sync-spec`, the route to use): takes a single OpenAPI document, the `/api/schema/` endpoint on any Jamf Pro instance or any local or URL-hosted bundle. `monolith.Normalise` writes it to `specs/JamfProAPI.yaml`, `ExtractSubtree` derives `specs/AppInstallers.yaml` from the SDK's `pro_api.json` (`AppInstallerSubtree` / `AppInstallerSpecs` in `generator/monolith/overrides.go`), and `PruneStaleSpecs` removes anything a previous per-resource split left behind. The normalisation is deterministic, so re-ingesting the same document is a no-op, and a document with no paths is refused instead of emptying the command tree.
 - **Per-resource specs** (`make sync-specs`): copies `**/swagger_docs/uapi/*.yaml` from a `jamf/jss` checkout. **This route has not been updated for the one-document layout and will not work as written.** It opens with `rm -f specs/*.yaml`, deleting the normalised document and `AppInstallers.yaml`. Use `make sync-spec`.
+
+**`PruneStaleSpecs` exempts the App Installer specs.** `ExtractSubtree` only runs when the coverage sync is pointed at an SDK drop, so a plain `make sync-spec` derives `specs/AppInstallers.yaml` from nothing and it never enters the keep list. It was pruned as stale, taking all four App Installer commands with it, reported as a routine prune, on a route that drops private endpoints by design. The exemption is now every filename in `AppInstallerSpecs` (`generator/monolith/overrides.go`), derived from the route table rather than a second list, so a family added there is protected without a matching edit in `PruneStaleSpecs`. The keep list no longer decides the fate of a spec the run could not have produced.
 
 `TagFilenameOverrides`, `DroppedTags`, `PreservedSpecs` and `monolith.Split` went with the split layout; the naming-knob table above names their replacements.
 
@@ -714,7 +729,7 @@ Two pipelines. Pick whichever source is available.
 
 **A. Monorepo checkout (per-resource specs):**
 
-1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server JAMF_PRO_VERSION=11.31.0`
+1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server JAMF_PRO_VERSION=11.32.0`
 2. Review: `git diff --stat -- internal/commands/pro/generated/`
 3. Run: `make test`
 
@@ -722,11 +737,13 @@ Two pipelines. Pick whichever source is available.
 
 1. Fetch the monolith (needs auth):
    `curl -H "Authorization: Bearer $JAMF_TOKEN" https://<instance>/api/schema/ -o monolith.json`
-2. `make sync-spec JAMF_MONOLITH_SPEC=./monolith.json JAMF_PRO_VERSION=11.31.0`
+2. `make sync-spec JAMF_MONOLITH_SPEC=./monolith.json JAMF_PRO_VERSION=11.32.0`
 3. Review: `git diff --stat -- specs/ internal/commands/pro/generated/`
 4. Run: `make test`
 
 Both routes require `JAMF_PRO_VERSION`. It is written to `specs/.spec-version`, which the Makefile bakes into the binary.
+
+Route B is the one the 11.32.0 ingest used, against a live instance's `/api/schema/` reporting `11.32.0-t1787580540993`: **551 paths, 823 operations**. That is wider than the gateway's published view of the same API (478 paths, 704 operations) and is meant to be: route B carries the instance's own complete surface, where the gateway's copy is version-filtered down to what it publishes.
 
 After either ingest, a **new tag** surfaces as a new resource command and trips `TestApplyProGroups_AllCommandsGrouped`. Wire the command into the correct `proGroupMap` entry in `internal/commands/groups.go`.
 

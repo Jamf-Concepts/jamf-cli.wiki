@@ -40,6 +40,27 @@ jamf-cli school overview              # table format
 jamf-cli school overview -o json      # JSON for scripting
 ```
 
+## Open the Web Interface
+
+`school open` launches the Jamf School web interface at the URL the profile is configured with. It carries `jamf:no-auth`, makes no request and reads no credentials, so it works on a profile that is only half configured.
+
+```bash
+# Open the console for the current profile
+jamf-cli school open
+
+# Print the URL instead of launching a browser
+jamf-cli school open --print
+
+# Take the URL as data
+jamf-cli school open --field url
+```
+
+**The URL ladder mirrors `resolveSchoolClient`:** `--url`, then `JAMFSCHOOL_URL`, then the profile. There is no `JAMF_URL` fallback, and the absence is declared rather than left out: an exported `JAMF_URL` names a Jamf Pro instance and must not open it under a Jamf School label.
+
+The URL is printed rather than launched under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout, so `jamf-cli school open | pbcopy` and a CI job both get the URL instead of a failed launch; consume it with `-o json` or `--field url`. On the launch path stdout stays empty and the note goes to stderr. `$BROWSER` wins where it is set, otherwise the platform's own opener. A URL that is not absolute `http` or `https` is refused on the print path as well as the launch path: the value arrives from a config profile, a platform opener hands a foreign scheme to the OS handler registry, and a printed bad URL gets pasted.
+
+`pro open` is the same command for Jamf Pro, with 139 named sections and a `--list`; see [[Jamf Pro Commands]].
+
 ## Devices (`dev`)
 
 Devices are resolved by name, serial number, or UDID.

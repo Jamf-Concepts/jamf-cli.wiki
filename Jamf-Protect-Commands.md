@@ -49,6 +49,29 @@ jamf-cli protect overview              # table format
 jamf-cli protect overview -o json      # JSON for scripting
 ```
 
+## Open the Web Interface
+
+`protect open` launches the Jamf Protect web interface, served at the root of the same host the API is on. The command reads a URL and calls nothing: it carries `jamf:no-auth`, makes no request and needs no credentials, so it works on a profile that is only half configured.
+
+```bash
+# Open the console for the current profile
+jamf-cli protect open
+
+# Print the URL instead of launching a browser
+jamf-cli protect open --print
+
+# Take the URL as data
+jamf-cli protect open --field url
+```
+
+**The URL ladder mirrors `resolveProtectClient`, order included:** `--url`, then `JAMFPROTECT_URL`, then the profile, then `JAMF_URL` **last**. A Protect profile beside an exported `JAMF_URL` is the ordinary shape in a shell that also runs `pro` commands, and reading the generic variable first opened the Jamf Pro instance under a "Jamf Protect" label.
+
+The URL is printed rather than launched under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout, so `jamf-cli protect open | pbcopy` and a CI job both get the URL instead of a failed launch. Consume it with `-o json` or `--field url`. On the launch path stdout stays empty and the note goes to stderr, so nothing downstream reads a launch as data. `$BROWSER` wins where it is set, otherwise the platform's own opener.
+
+A URL that is not absolute `http` or `https` is refused on the print path as well as the launch path. The value arrives from a config profile, and a platform opener hands a foreign scheme to the OS handler registry (macOS `open` will launch an application for a custom scheme). Printing a bad URL is no safer, because the caller pastes it.
+
+`pro open` is the same command for Jamf Pro, with 139 named sections and a `--list`; see [[Jamf Pro Commands]].
+
 ## Backup and Restore
 
 `protect backup` captures a whole Jamf Protect tenant to a local directory; `protect restore` replays that directory into a tenant. Backup writes every object to its own file under a per-resource subdirectory, in the same portable form the matching `export` command produces, and carries cross-resource references as **names**, so a backup taken from one tenant restores into another. Restore walks the directory in dependency order and resolves each reference by name against the target as it goes: filters and analytics before the sets that name them, every set before the plans that bind them, roles before groups before users.

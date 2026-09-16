@@ -1,6 +1,6 @@
 # MCP Server
 
-`jamf-cli mcp serve` exposes the CLI command tree to any [Model Context Protocol](https://modelcontextprotocol.io) (MCP) client: Claude Desktop, Cursor, IDE assistants, and custom agents. The server ships **two generic tools**, and the connecting model composes CLI invocations from the live command catalog of 1,700+ commands.
+`jamf-cli mcp serve` exposes the CLI command tree to any [Model Context Protocol](https://modelcontextprotocol.io) (MCP) client: Claude Desktop, Cursor, IDE assistants, and custom agents. The server ships **two generic tools**, and the connecting model composes CLI invocations from the live command catalog, 1,764 leaves in v1.30.0.
 
 For the curated Claude Code experience, see the [[Claude Code Skills]] plugin; `mcp serve` is the open transport that lets any MCP-capable client drive jamf-cli.
 
@@ -21,6 +21,8 @@ The server speaks JSON-RPC over stdio and registers two tools:
 
 Each `run_command` call **re-invokes the same binary as a child process**, so auth, output formatting, gateway routing and version checks all run in the child's normal startup path.
 
+That also means the whole tree is exposed as it ships: the seven leaves new in v1.30.0 (`pro open`, `protect open`, `school open`, `security open`, and `pro sso-settings oidc-broker-config` with its `get` and `update`) need no MCP-side change. The child's stdout is a pipe, never a terminal, so `open` prints the console URL instead of launching a browser. A model calling `["pro","open","policies"]` gets the URL back as data, and `["pro","open","--list"]` returns all 139 named sections with no credentials at all.
+
 ### Catalog fields
 
 `list_commands` returns `commands -o json` verbatim, so an agent can settle these before running anything:
@@ -30,6 +32,7 @@ Each `run_command` call **re-invokes the same binary as a child process**, so au
 | `command`, `description`, `flags`, `aliases` | Compose a valid invocation |
 | `product`, `group` | Scope a search to one product |
 | `destructive` | Know in advance that `--yes` is required |
+| `preview` | Tell a Preview endpoint from a GA one. `true` where the spec declares `x-preview` on the operation; positive-only, so its absence records nothing. Thirteen commands carry it in v1.30.0: `platform ai-policies` × 10 and `platform ai-tools` × 3. A model that should not build on a changing contract reads this field rather than the `Preview - ` prefix in `description` |
 | `api` | Know which API serves the command: `pro`, `pro-classic`, `platform-gateway`, or `radar`. It matters most under `security`, where the last two sit side by side and take **different credentials** |
 | `gateway`, `gatewayBasis`, `gatewayDetail` | Know whether the command is **refused** on the profile the server was launched with. `"gateway": "unserved"` means a platform gateway credential cannot reach it and the CLI refuses it before sending (exit 8); `gatewayBasis` and `gatewayDetail` carry the evidence |
 | `privileges` | The Jamf Pro API-role privileges a Pro command needs, or the capability permissions for a Platform command |
@@ -39,7 +42,7 @@ Each `run_command` call **re-invokes the same binary as a child process**, so au
 
 Each field is **positive-only**: an absent field means "nothing recorded". An absent `gateway` is no promise that the endpoint is served, and an absent `privileges` no claim that none are needed. Use the fields to skip a doomed call, and read the error when one comes back.
 
-A refusal is also explained in the command's own `--help` and in the runtime error. All three name a replacement command where one ships, and the catalog carries it as `gatewaySuccessor`. **No row carries it in v1.29.0**, so the runtime message points at an instance profile instead; have the model read the refusal message.
+A refusal is also explained in the command's own `--help` and in the runtime error. All three name a replacement command where one ships, and the catalog carries it as `gatewaySuccessor`. **No row carries it in v1.30.0**, so the runtime message points at an instance profile instead; have the model read the refusal message.
 
 ## Security Model
 

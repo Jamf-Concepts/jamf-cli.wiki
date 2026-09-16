@@ -130,6 +130,22 @@ The Radar wizard prompts for the Risk, Device Lifecycle, and Shared Signals & Ev
 
 Set both halves of a pair or neither: an ID from the environment with the secret coming from a profile is refused. The gateway half reads the ordinary platform variables (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`, and either `JAMF_ENVIRONMENT_ID` or `JAMF_TENANT_ID`, never both). See [[Configuration & Profiles#Jamf Security Cloud]].
 
+## Open the Radar console
+
+`security open` opens `https://radar.wandera.com`. Jamf Security Cloud has no per-tenant URL, tenancy living in the JWT's `customer_id` claim, so the target is a compiled-in constant. This command carries `jamf:no-auth`, makes no request, and needs no credentials and no configuration.
+
+```bash
+# Open Radar
+jamf-cli security open
+
+# Print the URL instead of launching a browser
+jamf-cli security open --print
+```
+
+The URL is printed rather than launched under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout, so `jamf-cli security open | pbcopy` and a CI job both get the URL instead of a failed launch; read it with `-o json` or `--field url`. On the launch path stdout stays empty and the note goes to stderr. `$BROWSER` wins where it is set, otherwise the platform's own opener.
+
+The other three products resolve a per-tenant URL instead, and `pro open` also takes a section name. See [[Jamf Pro Commands]].
+
 ## Request bodies on write commands
 
 Every `security` write command that takes a body, on both halves, accepts the same inputs, and `--scaffold` prints the template:

@@ -49,17 +49,24 @@ jamf-cli commands -o table
 jamf-cli commands -o table --wide
 ```
 
-Example JSON output:
+One row of the JSON output:
 ```json
-[
-  {
-    "aliases": "comp",
-    "command": "computers list",
-    "description": "Return a list of Computers",
-    "flags": "--all, --limit, --page, --page-size, --sort"
-  }
-]
+{
+  "aliases": "computer-smart-groups, computers-inventory, erase-device-computers, remove-computer-mdm-profiles, computers, comp",
+  "api": "pro",
+  "command": "pro computer-inventory list",
+  "description": "Return paginated Computer Inventory records",
+  "destructive": false,
+  "flags": "--all, --filter, --limit, --page, --page-size, --section, --sort",
+  "gatewayPermissions": ["Inventory > Devices: Read (devices:read)"],
+  "gatewayPrivileges": ["devices:read"],
+  "group": "Computer Management",
+  "privileges": ["Read Computers"],
+  "product": "pro"
+}
 ```
+
+`command` carries the product token, and `flags` lists the command's **own** flags only; the global ones from the root are not repeated per row.
 
 For detailed usage of any command, append `--help`:
 
@@ -96,8 +103,9 @@ Six more fields describe how a command is served, and whether it can be:
 | `gatewayPrivileges` | The Jamf Account capability permissions the gateway requires for a Pro or Classic endpoint. A separate vocabulary from `privileges` |
 | `gatewayPermissions` | The same requirement in the words Jamf Account's picker prints, e.g. `Inventory > Device groups: Read (device-groups:read)` |
 | `product` | `pro`, `protect`, `school`, `security`, `platform`, or empty for a root command |
+| `preview` | `true` when the spec marks the operation Preview (`x-preview`): the endpoint may change or be withdrawn without a deprecation window. 13 commands carry it in v1.30.0: `platform ai-policies` (all ten verbs, the synthesized `apply` included) and `platform ai-tools get` / `list` / `schema` |
 
-The fields are positive-only: an absent field records nothing and makes no claim either way, so an absent `gateway` is no promise that the endpoint is served. An absent `scopes` means the spec says nothing about the level, which is the case for the three organization-scoped Jamf Account APIs.
+The fields are positive-only: an absent field records nothing and makes no claim either way, so an absent `gateway` is no promise that the endpoint is served. An absent `scopes` means the spec says nothing about the level, which is the case for the three organization-scoped Jamf Account APIs. `preview` is positive-only for the same reason: most specs declare nothing, so a `false` on every other row would read as "this one is GA" rather than "nothing was declared".
 
 ```bash
 # Which Platform commands need an environment-scoped credential?
@@ -110,7 +118,12 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 
 # Which Security Cloud commands does the Radar API serve?
 jamf-cli commands -o json | jq -r '.[] | select(.api=="radar") | .command'
+
+# Which commands are Preview?
+jamf-cli commands -o json | jq -r '.[] | select(.preview) | .command'
 ```
+
+Key a consumer on `preview`, not on the `Preview - ` prefix that the upstream summary carries into `description`: that prefix is prose nobody in this repo controls.
 
 ### Agent operating guide (v1.22.0+)
 
@@ -176,6 +189,28 @@ done
 jamf-cli pro classic-policies list --field name
 ```
 
+## Opening the web interface (v1.30.0)
+
+One verb, in all four product namespaces:
+
+```bash
+jamf-cli pro open              # the Jamf Pro dashboard
+jamf-cli protect open
+jamf-cli school open
+jamf-cli security open
+```
+
+**The URL is printed rather than launched** under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout. A request for data is never answered with a side effect, so `| pbcopy` and a CI job both get the URL where an interactive terminal gets a browser. Consume it with `-o json` or `--field url`:
+
+```bash
+jamf-cli pro open computers --field url
+# https://your-instance.jamfcloud.com/computers.html
+```
+
+In the launch case stdout stays empty and the note goes to stderr, so nothing downstream reads a launch as data. `$BROWSER` wins where it is set, ahead of the platform's own opener.
+
+`pro open` differs twice over. It is the only one that takes a section positional (`pro open [<section>]`, plus `--list` to print every name), and the only one that can send a request: a platform gateway profile has no Jamf Pro host to use, so the URL is read from the Jamf Pro API. `protect open`, `school open` and `security open` send nothing and need no credentials. Per-product URL resolution, the section table and the scope a gateway profile needs are on [[Jamf Pro Commands]], [[Jamf Protect Commands]], [[Jamf School Commands]] and [[Jamf Security Cloud Commands]].
+
 ## Scaffold Templates
 
 Commands that accept a request body (`create`, `update`, `apply`) support `--scaffold`, which prints a JSON template of the writable fields with type-appropriate defaults and example values where the spec supplies them.
@@ -214,6 +249,8 @@ jamf-cli pro mdm-renewal-device-common-details patch --scaffold
 ```
 
 Only the floor moves. The declared ceiling still applies, so `ldap-update 1 2 3 --scaffold` is refused. Classic `create` / `update` on an id-only resource take the same relaxation, and a Classic scaffold bypasses the output formatter, so the XML template prints at its own indentation.
+
+**v1.30.0 hit the same trap through `--all`.** Cobra validates `Args` before `RunE`, so the emitted `ExactArgs` refused `pro jamf-pro-notifications delete --all` before the `--all` branch could be read, and the flag was unreachable. It went unnoticed because every previously paired command also had a `--name` lookup, whose `MaximumNArgs(1)` relaxed the floor by accident; notifications is the first with neither a name lookup nor a scaffold. The template now relaxes the floor while `--all` is set and keeps the declared ceiling, exactly as `--scaffold` does.
 
 ### Classic API scaffolds
 
@@ -655,6 +692,12 @@ $ echo '{"name":"Test Category","priority":1}' | jamf-cli pro categories create 
 - `{}` is the synthetic response on stdout (an empty JSON object)
 - Use it to verify request payloads before executing
 
+### A collection-level `--all` previews before it sends (v1.30.0 fix)
+
+A destructive generated command declares its **own** `--dry-run` / `-n`, which shadows the root persistent flag, so `dryRunClient` never sees it and the template's own branch is the only thing honouring it. That branch sat *after* the `--all` block, which had already sent the request. `pro jamf-pro-notifications delete --all --yes -n` sent a live tenant-wide `DELETE` and got a 204; wire-checked before and after the fix. The `--all` block now previews ahead of both the confirmation and the request, matching the Platform and Security Cloud templates.
+
+Non-destructive bulk `--all` was never affected: `pro app-installers-deployments installation-retry --all -n` declares no local `--dry-run`, so `dryRunClient` already covered it.
+
 ### Platform and Security Cloud
 
 Each generated Platform and Security Cloud write reports its own preview (method, resolved path and body, on **stderr**) and returns without sending anything:
@@ -696,6 +739,8 @@ All generated `delete` commands support bulk mode via two mutually exclusive fla
 | `--group` | Delete all members of a computer or mobile device group (available on `computer-inventory` and `mobile-devices`) |
 
 Both flags take the standard lookup identifiers: numeric IDs, names, serial numbers, UDIDs and MAC addresses. The CLI resolves non-numeric entries through the resource's name-lookup path and reports the ones it cannot find as errors.
+
+`--all` is a third, distinct shape: it is generated only where the API itself declares a collection-level `DELETE`, sends that one request in place of a loop, and refuses to be combined with a positional. `pro jamf-pro-notifications delete --all` is the case in v1.30.0.
 
 `--dry-run` previews what would be deleted. In `--no-input` mode, `--yes` is required or the command fails.
 

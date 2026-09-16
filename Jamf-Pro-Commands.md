@@ -6,7 +6,7 @@ Jamf Pro commands live under the `pro` namespace. For shared CLI patterns (apply
 jamf-cli pro &lt;resource&gt; &lt;action&gt; [flags]
 ```
 
-> Commands are generated against the **Jamf Pro 11.31.0** API spec, which carries `pro environment-type get` (cloud services environment type), `pro digicert privilege-check` (DigiCert account permissions) and `pro smtp-server allowed-auth-types`.
+> Commands are generated against the **Jamf Pro 11.32.0** API spec, which adds `pro sso-settings oidc-broker-config get` / `update` (the tenant's OIDC broker configuration, `/v3/sso/oidc-broker-config`) and `pro jamf-pro-notifications delete --all`.
 
 > **`pro` resource names come from the API's own tags and URL paths**: 38 resources renamed, 24 merged, 13 split. 100 former names resolve to their replacement until **2027-03-09**, printing a warning that neither `--quiet` nor `--no-hints` silences. Three refuse, their endpoints no longer being ingested. Another 48 invocations moved their *operation*, so the alias resolves and the subcommand does not; each refuses and names the replacement. Full table: [[Pro Command Renames]]; this page uses the new names.
 
@@ -60,6 +60,65 @@ jamf-cli pro scripts list           # same as: jamf-cli pro scr list
 jamf-cli pro overview              # table format
 jamf-cli pro overview -o json      # JSON for scripting
 ```
+
+## Open the Web Interface
+
+`pro open` launches the Jamf Pro web interface in a browser. With no argument it opens the dashboard; with a section name it opens that page.
+
+```bash
+jamf-cli pro open                                  # dashboard
+jamf-cli pro open policies
+jamf-cli pro open smart-computer-groups
+jamf-cli pro open settings/api-roles-and-clients
+jamf-cli pro open --list                           # every section name
+jamf-cli pro open computers --print                # print the URL instead of launching
+jamf-cli pro open computers --field url            # bare URL, for scripting
+```
+
+139 sections are named. `pro open --list` prints them with the heading the interface uses for each (`name`, `page`, `path`), through the shared formatter, so `-o json`, `-o csv` and `--select` all work on it. Tab completion offers each name with its heading. Read the list from the binary rather than from here; it moves with the interface.
+
+91 of the 139 are `settings/`-prefixed. Those names drop the interface's own category segment and the CLI restores it, so you do not have to know which settings category a page sits in:
+
+```
+pro open settings/api-roles-and-clients  ->  /view/settings/system-settings/api-roles-and-clients
+```
+
+Record-detail and wizard pages are deliberately unnamed: they need an id or mid-flow state. An argument that is not a section name but looks like a path is opened verbatim, which keeps those pages reachable.
+
+```bash
+jamf-cli pro open computers.html?id=42
+jamf-cli pro open view/settings/system-settings/sso
+```
+
+### Refusals
+
+Exit **2** in each case, with nothing launched:
+
+| Invocation | Message |
+|---|---|
+| `pro open ssso` | `unknown section "ssso"`, hinting `jamf-cli pro open --list` and the path form. Suggestions match on substring before edit distance. |
+| `pro open --list computers` | `--list lists every section name and takes no section: drop --list to open "computers"`. The argument is refused, not discarded. |
+| `pro open https://example.com/foo` | `"https://example.com/foo" is a URL, not a section: this command opens a page of this Jamf Pro instance` |
+| `pro open ../../etc` | Unknown section. `..` segments, including the `%2e%2e` spelling, and any resolved URL whose host is not the instance's, are refused; so is anything that is not absolute http or https. |
+
+### When the URL is printed instead of launched
+
+Under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout. `jamf-cli pro open computers | pbcopy` and a CI job both get the URL rather than a browser launch attempt. Consume it with `--field url` for a bare string or `-o json` for a row. In the launch case stdout stays empty and the note goes to stderr, so nothing downstream reads a launch as data.
+
+`$BROWSER` wins where it is set, then `open` / `xdg-open` / `rundll32`.
+
+### Auth
+
+`pro open` is the only one of the four product `open` commands that can send a request.
+
+| Profile | Requests |
+|---|---|
+| instance (`token` or `oauth2`) | none; the configured URL is used |
+| platform gateway | exactly one: `GET /v1/jamf-pro-server-url`, scope `jss-url:read` ("Read JSS URL" on a Jamf Pro API role) |
+
+A platform integration names a tenant, never a Jamf Pro host, which is why the gateway case has to ask. `pro open --list` needs no credentials at all: the section table is compiled into the binary.
+
+`protect open`, `school open` and `security open` are the same command for the other three products. None of them sends a request, all three carry `jamf:no-auth`, and `security open` is the constant `https://radar.wandera.com/` because Security Cloud has no per-tenant URL.
 
 ## Computers (`comp`)
 
@@ -654,80 +713,128 @@ None of these are stated in the spec.
 - **A create's `href` is not callable through the gateway.** The server builds it from the Jamf Pro *instance* hostname with an `/api` prefix, and the gateway base URL carries neither. Take the `id` from the response and build your own path.
 - **Both retries answer `404` with an empty `errors` array when there is nothing to retry**, on a deployment that `get` answers `200` for in the same run. That is Jamf Pro's own response.
 
+## Notifications
+
+`pro jamf-pro-notifications` (alias `notifications`) reads and dismisses the alerts Jamf Pro raises about the instance.
+
+```bash
+# Every current notification
+jamf-cli pro jamf-pro-notifications list
+
+# Dismiss one, by id and type
+jamf-cli pro jamf-pro-notifications delete 1 2 --yes
+
+# Dismiss every dismissible notification in one call
+jamf-cli pro jamf-pro-notifications delete --all --yes
+```
+
+`--all` (v1.30.0, Jamf Pro 11.32.0) sends `DELETE /v1/notifications`, which dismisses every dismissible notification server-side in one request. It confirms first unless `--yes`, and it **refuses to be combined with a positional**: dismissing one notification and dismissing the lot are different endpoints, not one endpoint with a wider target. The per-notification `delete <id> <type>` signature is unchanged; the `Use` string now reads `[<id>] [<type>]` because with `--all` both are optional.
+
+`-n` / `--dry-run` previews the `--all` request without sending it. In v1.29.0 it did not: `delete --all --yes -n` sent a live tenant-wide `DELETE` and got a 204, wire-checked before and after the fix. A destructive generated command declares its own `--dry-run`, which shadows the root persistent flag, and the template's own check sat after the `--all` block had already sent the request. The preview now runs before both the confirmation and the request. `--all` was also unreachable before v1.30.0 for a second reason: cobra validates `Args` before `RunE`, so the emitted `ExactArgs` refused the invocation before the flag could be read.
+
+The other collection-level `--all` in the `pro` namespace is `pro app-installers-deployments installation-retry --all`; it was never affected by the `--dry-run` defect, because it is not destructive and declares no local `--dry-run`.
+
 ## Scope Management
 
-Classic API resources that support scope carry a `scope` subcommand with `get`, `add` and `remove`, so you read and change scope without writing XML.
+Nine Classic API resources carry a `scope` subcommand with `get`, `add` and `remove`, so you read and change scope without writing XML: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-mac-apps`, `classic-mobile-apps`, `classic-ebooks`, `classic-restricted-software`, `classic-vpp-assignments`, `classic-vpp-invitations`.
 
-Scope is available on: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-restricted-software`, `classic-mac-apps`, `classic-mobile-apps`, `classic-ebooks`, `classic-vpp-assignments`, `classic-vpp-invitations`, `classic-user-groups`.
+### Breaking in v1.30.0: the positional is an id, not a name
+
+`scope get`, `scope add` and `scope remove` now take an optional `[<id>]`, with `--name` as the alternative, matching every other Classic command. A v1.29.0 script that passes a bare name is broken: the name is refused, not resolved.
 
 ```bash
-# View the current scope of a policy
+# v1.29.0
 jamf-cli pro classic-policies scope get "Deploy Chrome"
-
-# View scope in table format (sections, types, names)
-jamf-cli pro classic-policies scope get "Deploy Chrome" -o table
-
-# View scope as YAML
-jamf-cli pro classic-macos-config-profiles scope get "Wi-Fi Settings" -o yaml
-```
-
-### Adding to scope
-
-```bash
-# Add a computer group to a policy's targets (default section)
 jamf-cli pro classic-policies scope add "Deploy Chrome" --computer-group "All Managed Clients"
 
-# Add a building to profile exclusions
-jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi" --section exclusion --building "London"
-
-# Add a network segment to policy limitations
-jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --network-segment "Guest"
-
-# Add a user group to policy limitations
-jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --user-group "Staff"
+# v1.30.0
+jamf-cli pro classic-policies scope get 1
+jamf-cli pro classic-policies scope get --name "Deploy Chrome"
+jamf-cli pro classic-policies scope add 1 --computer-group "All Managed Clients"
+jamf-cli pro classic-policies scope add --name "Deploy Chrome" --section exclusion --building "London"
+jamf-cli pro classic-policies scope remove --name "Deploy Chrome" --computer-group "Test Group"
 ```
 
-### Removing from scope
+`scope get` takes no category flags, only `--name`, and goes through the shared formatter, so every `-o` value works on it:
 
 ```bash
-# Remove a computer group from a policy's targets
-jamf-cli pro classic-policies scope remove "Deploy Chrome" --computer-group "Test Group"
-
-# Remove a building from exclusions
-jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion --building "London"
+jamf-cli pro classic-macos-config-profiles scope get --name "Wi-Fi Settings" -o table
+jamf-cli pro classic-macos-config-profiles scope get 12 -o yaml
 ```
 
-### Scope sections and flags
+A positional and `--name` together are refused: `pass either an <id> argument or --name, not both`. A non-numeric positional exits **2** and names the replacement:
 
-Each scope item belongs to a **section** (`target`, `limitation`, or `exclusion`) and is identified by a type flag:
+```
+$ jamf-cli pro classic-policies scope get "Deploy Chrome"
+message: "Deploy Chrome" is not an id; Classic ids are numeric
+hint:    pass a name as --name "Deploy Chrome" — the positional argument used to be the name
+         on these commands and is now the id
+```
 
-| Flag | Target | Limitation | Exclusion | Notes |
-|------|--------|------------|-----------|-------|
-| `--computer` | Yes | No | Yes | Individual computer (id, name, or UDID) |
-| `--computer-group` | Yes | No | Yes | |
-| `--mobile-device` | Yes | No | Yes | Individual mobile device (id, name, or UDID) |
-| `--mobile-device-group` | Yes | No | Yes | |
-| `--building` | Yes | No | Yes | |
-| `--department` | Yes | No | Yes | |
-| `--jss-user` | Yes | No | Yes | Individual JSS user (name) |
-| `--jss-user-group` | Yes | No | Yes | JSS user group |
-| `--network-segment` | No | Yes | Yes | |
-| `--user` | No | Yes | Yes | LDAP/directory user (free-text username) |
-| `--user-group` | No | Yes | Yes | LDAP/directory user group |
+A `--name` matching more than one record is refused rather than resolved to the first in document order. Classic names are not unique; a live tenant carried two ebooks sharing one.
 
-> **Note:** `--user-group` targets LDAP/directory groups and is only valid for limitations and exclusions. Use `--jss-user-group` to target a JSS user group in the `target` section.
+### Categories, per resource
 
-> **Note:** Restricted software accepts no limitations and only `--computer`, `--computer-group`, `--building`, and `--department` for targets and exclusions.
+Each `scope` command registers only the categories its own resource can hold, so a cross-family flag no longer exists on it. It arrives as cobra's unknown-flag error, and the hint names what the resource does accept:
 
-> The CLI resolves `--computer` and `--mobile-device` values by format: a 40-character hex string as a UDID, a plain integer as a numeric Jamf Pro ID, anything else as a device name. Serial numbers are not resolved here; use a name, UDID or numeric ID.
+```
+$ jamf-cli pro classic-policies scope add 1 --class "Year 9"
+message: unknown flag: --class
+hint:    scope categories for this resource: --building, --computer, --computer-group,
+         --department, --ibeacon, --jss-user, --jss-user-group, --network-segment, --user
+         or --user-group
+```
 
-After each `scope add` or `scope remove`, the CLI re-fetches the resource and checks the change took effect, so a change the server dropped surfaces as an error.
+| Resource | Categories | Sections |
+|---|---|---|
+| `classic-policies` | `--building` `--computer` `--computer-group` `--department` `--ibeacon` `--jss-user` `--jss-user-group` `--network-segment` `--user` `--user-group` | target, limitation, exclusion |
+| `classic-macos-config-profiles` | as `classic-policies` | target, limitation, exclusion |
+| `classic-mac-apps` | as `classic-policies`, minus `--ibeacon` | target, limitation, exclusion |
+| `classic-mobile-config-profiles` | `--building` `--department` `--ibeacon` `--jss-user` `--jss-user-group` `--mobile-device` `--mobile-device-group` `--network-segment` `--user` `--user-group` | target, limitation, exclusion |
+| `classic-mobile-apps` | as `classic-mobile-config-profiles`, minus `--ibeacon` | target, limitation, exclusion |
+| `classic-ebooks` | both families: `--building` `--class` `--computer` `--computer-group` `--department` `--jss-user` `--jss-user-group` `--mobile-device` `--mobile-device-group` `--network-segment` `--user` `--user-group` | target, limitation, exclusion |
+| `classic-restricted-software` | `--building` `--computer` `--computer-group` `--department` `--user` | **target, exclusion** (no limitation section at all) |
+| `classic-vpp-assignments` | `--jss-user` `--jss-user-group` `--user-group` | target, limitation, exclusion |
+| `classic-vpp-invitations` | `--jss-user` `--jss-user-group` `--user-group` | target, limitation, exclusion |
 
-Both operations are idempotent: adding an item that already exists, or removing one that is absent, prints a message to stderr and returns success.
+Which sections a category is valid in does not vary by resource, with one exception:
+
+| Category | Valid sections | Notes |
+|---|---|---|
+| `--building`, `--computer`, `--computer-group`, `--department`, `--jss-user`, `--jss-user-group`, `--mobile-device`, `--mobile-device-group` | target or exclusion | `--jss-user` is a Jamf Pro user name; `--jss-user-group` a Jamf Pro user group name |
+| `--ibeacon`, `--network-segment`, `--user`, `--user-group` | limitation or exclusion | `--user` is a directory or local username, free text, not a Jamf Pro user; `--user-group` is a directory (LDAP/IdP) user group name |
+| `--class` (`classic-ebooks` only) | target | |
+| `--user` on `classic-restricted-software` | exclusion | the exception; the other four categories there are target or exclusion |
+
+`--ibeacon` (policies, macOS profiles, mobile profiles) and `--class` (ebooks) are new in v1.30.0. Both were readable through `scope get` and writable by nothing. `--user` is now accepted as a `classic-restricted-software` exclusion, where it was refused outright while the wire stored it.
+
+`--computer` and `--mobile-device` values are resolved by format: a 40-character hex string as a UDID, a plain integer as a numeric Jamf Pro ID, anything else as a device name. Serial numbers are not resolved here; use a name, UDID or numeric ID.
+
+### `--class` sends two requests
+
+Jamf Pro stores `<classes>` only while the stored category is empty. A write made while it already holds a member clears it, and carrying the identical value, omitting the element, and every identifier shape all clear it alike. Since a scope PUT replaces `<scope>` wholesale, no single request can preserve an existing class across any other scope change: `scope add --building` on an ebook holding a class used to destroy the class and report success.
+
+So the CLI sends the intended change with `<classes>` emptied, then the same scope with them populated. It is keyed on the category rather than the resource, and the first request carries the change you asked for, so an interruption leaves you no worse off than the single request it replaced. Two PUTs go out per `--class` write, which matters if you are counting requests or handling a partial failure.
+
+### What a write sends and checks
+
+The request body carries **nothing but `<scope>`**. A Classic PUT is a partial update at top-level-section granularity: wire-verified against both a direct instance and the gateway, every non-scope byte comes back identical, a 19 KB configuration profile's `<payloads>` included. `<scope>` itself is replaced wholesale, which is why the current scope is read first. One `scope add` used to cost three GETs and a PUT re-sending the whole document.
+
+After the write the CLI re-fetches and diffs the **whole scope** it sent against what came back, naming anything missing, matching on name, id or udid because the server augments what it was sent. It previously verified only the category the command touched, so a change the server dropped elsewhere in the scope went unreported.
+
+`-n` / `--dry-run` works. It used to fail every time: the preview suppressed the PUT and the check then reported that the server had not persisted it.
+
+Both operations are idempotent. Adding an item that is already present, or removing one that is absent, prints a message to stderr and returns success.
+
+A Classic HTTP error now renders the one useful sentence from its HTML status page instead of ~400 bytes of markup, which is how `Error: Unable to match computer group` and `Error: Duplicate name` became readable.
+
+`<limit_to_users>` and a dead `limitations.computer_groups` field are gone from the body. The server denormalises `<limitations><user_groups>` into `<limit_to_users>` on every write and back on every read, verified in both directions.
+
+> If you write your own `<scope>` XML rather than using these commands, element order is load-bearing. The Classic XML binding is sequence-ordered: it reads scope children in schema order and silently ignores whatever arrives out of it, answering 200 either way. The order a GET returns is not schema order and differs per resource.
 
 ## Sub-Resource Command Groups
 
-A sub-path that carries `PUT`, `PATCH` or `DELETE` **on itself** is a separately-writable object and gets a command group of its own, with its own plain verbs. Nine qualify:
+A sub-path that carries `PUT`, `PATCH` or `DELETE` **on itself** is a separately-writable object and gets a command group of its own, with its own plain verbs. Ten qualify:
 
 | Command group | Endpoint |
 |---|---|
@@ -740,6 +847,7 @@ A sub-path that carries `PUT`, `PATCH` or `DELETE` **on itself** is a separately
 | `pro self-service settings` | `/v1/self-service/settings` |
 | `pro self-service-plus settings` | `/v1/self-service-plus/settings` |
 | `pro sso-settings cert` | `/v2/sso/cert` |
+| `pro sso-settings oidc-broker-config` | `/v3/sso/oidc-broker-config` |
 
 ```bash
 jamf-cli pro csa token get
@@ -749,9 +857,9 @@ jamf-cli pro managed-software-updates-plans feature-toggle get
 jamf-cli pro enrollment adue-session-token-settings get
 ```
 
-### SSO settings and the SSO certificate
+### SSO settings, the SSO certificate and the OIDC broker
 
-`pro sso-settings` is the SSO configuration (`/v3/sso`). The certificate is a group beneath it, and both halves have a `download`:
+`pro sso-settings` is the SSO configuration (`/v3/sso`). The certificate and the OIDC broker configuration are groups beneath it:
 
 | Command | Sends | Returns |
 |---|---|---|
@@ -760,9 +868,18 @@ jamf-cli pro enrollment adue-session-token-settings get
 | `pro sso-settings cert get` / `create` / `update` / `delete` | `/v2/sso/cert` | the SSO **certificate** |
 | `pro sso-settings cert download` | `GET /v2/sso/cert/download` | the certificate keystore |
 | `pro sso-settings cert parse` | `POST /v2/sso/cert/parse` | a parsed keystore, without storing it |
+| `pro sso-settings oidc-broker-config get` / `update` | `GET`/`PUT /v3/sso/oidc-broker-config` | the tenant's selected **OIDC broker** configuration |
 | `pro sso-settings failover` | `GET /v1/sso/failover` | the failover URL |
 
 `pro sso-settings delete` no longer exists. To delete the SSO certificate, run `pro sso-settings cert delete`.
+
+`oidc-broker-config` is new in Jamf Pro 11.32.0, so it did not exist under any earlier spelling. `get` never returns secret fields. `update` is a full replacement: pipe a full JSON document to stdin, or set individual fields with `--set` (fetch-merge-replace). `--scaffold` prints the field template. Omit `clientSecret` and `privateKeyJwt` to keep the stored value, and supply either to rotate it. Changing `clientAuthMethod` in the same request requires the new method's credential, because the authentication service clears the credential belonging to the method being left.
+
+```bash
+jamf-cli pro sso-settings oidc-broker-config get
+jamf-cli pro sso-settings oidc-broker-config update --scaffold
+jamf-cli pro sso-settings oidc-broker-config update --set enabled=true
+```
 
 ### Command groups that return no data
 
@@ -1745,11 +1862,14 @@ cat ebook.xml | jamf-cli pro classic-ebooks apply --yes
 # Delete by name
 jamf-cli pro classic-ebooks delete --name "Outdated Guide" --yes
 
-# Scope management
-jamf-cli pro classic-ebooks scope get "iPad User Guide"
-jamf-cli pro classic-ebooks scope add "iPad User Guide" --mobile-device-group "All iPads"
-jamf-cli pro classic-ebooks scope remove "iPad User Guide" --section exclusion --building "London"
+# Scope management: an id, or --name (see Scope Management)
+jamf-cli pro classic-ebooks scope get 5
+jamf-cli pro classic-ebooks scope get --name "iPad User Guide"
+jamf-cli pro classic-ebooks scope add --name "iPad User Guide" --mobile-device-group "All iPads"
+jamf-cli pro classic-ebooks scope remove 5 --section exclusion --building "London"
 ```
+
+`classic-ebooks` is the one resource whose scope holds both computers and mobile devices, and the only one carrying `--class`. See [Scope Management](#scope-management) for the category matrix and for why `--class` sends two requests.
 
 ## JSS User Groups (Classic API)
 
@@ -1850,7 +1970,7 @@ Verified on a live gateway profile (`-p platform-mockingbird`, EU, environment-s
 |---|---|
 | `pro api-roles list` | exit **8**, `not part of the Jamf Platform gateway's published API` |
 | `pro environment-type get` | exit **8**, same |
-| `pro mdm commands` | exit **8**, detail *"The gateway's Jamf Pro API 11.31.0 declares GET on this path but not POST."* |
+| `pro mdm commands` | exit **8**, detail *"The gateway's Jamf Pro API 11.32.0 declares GET on this path but not POST."* |
 | `pro mobile-devices lock --serial <serial> --yes --confirm-destructive` | exit **8**, same method-specific detail |
 | `pro static-computer-groups list` | exit **0**, returns the groups with a warning that the name retires on 2027-03-09 |
 | `pro classic-patch-titles list` | exit **0**, returns XML |
@@ -1871,7 +1991,7 @@ $ jamf-cli -p platform-mockingbird pro api-roles list --help
 Get roles with Search Criteria
 
 Through the Jamf Platform gateway: outside the published API and refused. Not declared by
-the gateway's Jamf Pro API 11.31.0. The gateway may still route it today, but that is
+the gateway's Jamf Pro API 11.32.0. The gateway may still route it today, but that is
 transitional. Requires a profile pointed at a Jamf Pro instance (auth-method oauth2 or
 token).
 ```
@@ -1897,7 +2017,7 @@ The families affected, all 59:
 
 `pro auth token` and `platform auth token` are hand-written and are **not** refused; use those to print a token.
 
-Seven of the 59 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"not declared by the gateway's Classic API 11.28.0, which trails the Pro API's version"*. The instance 404s that resource too.
+Seven of the 59 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"not declared by the gateway's Classic API 11.32.0"*. The gateway's published Classic API is now at the same version as its Jamf Pro API, so the resource is absent at the current version rather than a stale one: it is dead, not pending. The instance 404s it too.
 
 Keep the gateway profile for Platform API work and add an `oauth2` profile pointed at the Jamf Pro instance for the refused commands:
 
@@ -1963,7 +2083,7 @@ jamf-cli version -v                        # Include spec provenance (file + SHA
 jamf-cli version -o json                   # Structured version report
 ```
 
-`version` reports the CLI version, build commit and date, and the **Jamf Pro spec version** the commands were generated against (`specProVersion`, `11.31.0` in v1.29.0). `-v` adds the source file and SHA256 hash per generated command group (`pro`, `proClassic`, `platform`), which helps when a command 404s against an older instance. `-o json` or `-o yaml` gives a machine-readable report.
+`version` reports the CLI version, build commit and date, and the **Jamf Pro spec version** the commands were generated against (`specProVersion`, `11.32.0` in v1.30.0). `-v` adds the source file and SHA256 hash per generated command group (`pro`, `proClassic`, `platform`), which helps when a command 404s against an older instance. `-o json` or `-o yaml` gives a machine-readable report.
 
 ### `pro setup` credential sources (v1.29.0+)
 
@@ -2006,7 +2126,7 @@ Full walkthrough: [[Setup Guide]].
 On the first authenticated command against a profile, the CLI probes `/api/v1/jamf-pro-version` and compares it against the spec version the binary was built from. A tenant on an **older** Jamf Pro than the spec version earns a one-line warning on **stderr**:
 
 ```
-warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.31.0 — some commands may not be available
+warning: tenant is on Jamf Pro 11.20.0; this CLI was built against 11.32.0 — some commands may not be available
 ```
 
 The CLI caches the result for 24 hours per profile (`~/.config/jamf-cli/.version-cache.json`), so the probe costs at most one extra request per profile per day. Commands still run. Skip it with `--no-version-check` or `JAMF_NO_VERSION_CHECK=1`, for CI/CD or tenants without the version endpoint.

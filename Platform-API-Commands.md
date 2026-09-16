@@ -130,6 +130,8 @@ jamf-cli pro blueprints delete --name "macOS Standard" --yes
 
 ### Blueprint Scope Management
 
+`blueprints scope` is a Platform API command and shares nothing with the Classic `scope` subcommands on policies and configuration profiles: it scopes a blueprint to device groups only, and it was not changed by v1.30.0. The Classic ones moved to a positional `<id>` with `--name` as the alternative in that release. See [[Jamf Pro Commands]].
+
 ```bash
 # List device groups in a blueprint's scope (positional UUID, or --name)
 jamf-cli pro blueprints scope list 0f0e6b0c-1f2a-4c3d-9e8f-7a6b5c4d3e2f

@@ -252,6 +252,8 @@ A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unp
 
 The other ~1,700 commands are unaffected. Pro and Classic still route through the gateway.
 
+The gateway's two published specs now sit at the **same version**: Jamf Pro API 11.32.0 (478 paths, 704 operations) and Classic API 11.32.0 (270 paths, 589 operations). That settles `pro classic-computer-configs`: it is the one Classic resource the published spec omits, and it is omitted at the current version, not a stale one, so the resource is dead rather than awaiting publication. Your Jamf Pro instance 404s `/computerconfigurations` too. Earlier builds published Classic 11.28.0 against Pro 11.31.0 and said so in the refusal, which left the absence ambiguous.
+
 **The remedy for each is a second profile.** These endpoints exist on your Jamf Pro instance, so keep an `oauth2` profile alongside the platform one and select it with `-p` for the affected commands (see [[Configuration & Profiles]]). No refused command in this build has a successor that ships in the same binary, so the instance profile is the whole of the answer.
 
 ### MDM device actions are refused
@@ -259,7 +261,7 @@ The other ~1,700 commands are unaffected. Pro and Classic still route through th
 The gateway carries the mobile-device and computer resources without the write method those actions need, and `gatewayDetail` says so:
 
 ```
-The gateway's Jamf Pro API 11.31.0 declares GET on this path but not POST.
+The gateway's Jamf Pro API 11.32.0 declares GET on this path but not POST.
 ```
 
 **So 24 device actions are refused on a gateway profile:**
@@ -288,7 +290,7 @@ An endpoint on the list may still answer today. The route is transitional, and t
 $ jamf-cli -p platform-prod pro api-roles list
 jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published API
 
-Not declared by the gateway's Jamf Pro API 11.31.0.
+Not declared by the gateway's Jamf Pro API 11.32.0.
 
 The gateway still routes some endpoints its published API omits, so this one may answer
 today — that is transitional, and a workflow built on it will break without notice. It is
@@ -298,7 +300,7 @@ indistinguishable from a missing API-role privilege.
 Run it against a Jamf Pro instance directly — a profile whose url is your instance and whose
 auth-method is oauth2 or token.
 
-Published surface: Jamf Pro API 11.31.0, Classic API 11.28.0.
+Published surface: Jamf Pro API 11.32.0, Classic API 11.32.0.
 hint: auth-method platform against the gateway, from profile "platform-prod"
 $ echo $?
 8
@@ -311,7 +313,7 @@ $ jamf-cli pro api-roles list --help
 Get roles with Search Criteria
 
 Through the Jamf Platform gateway: outside the published API and refused. Not declared by
-the gateway's Jamf Pro API 11.31.0. The gateway may still route it today, but that is
+the gateway's Jamf Pro API 11.32.0. The gateway may still route it today, but that is
 transitional. Requires a profile pointed at a Jamf Pro instance (auth-method oauth2 or
 token).
 ```
@@ -359,7 +361,7 @@ Setting `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an `unpublished` refusal to a 
 $ JAMF_CLI_ALLOW_UNPUBLISHED=1 jamf-cli -p platform-prod pro api-roles list
 warning: jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published
 API, and JAMF_CLI_ALLOW_UNPUBLISHED is set — sending it anyway.
-Not declared by the gateway's Jamf Pro API 11.31.0.
+Not declared by the gateway's Jamf Pro API 11.32.0.
 The gateway routes it today; that is transitional and it will stop answering without notice,
 at which point the failure arrives as a bare 403 BAD_PERMISSIONS. This is a stopgap, not a
 supported mode — move the workflow onto a Jamf Pro instance profile.

@@ -285,7 +285,7 @@ profiles:
 
 Configure the API pairs you have; at least one is required. There is no `url` field: all three APIs share one global production host, and the JWT carries tenancy. Commands for an API whose credentials are unset fail with a "run `security setup`" hint, and the rest of the namespace keeps working. On a re-run, a pair skipped at the prompt is left as it was.
 
-**The other half of Jamf Security Cloud takes platform credentials.** The Jamf Platform gateway serves `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles`: 16 resources and 57 subcommands in the v1.29.0 binary, being 52 API operations plus the five `apply` commands the CLI synthesizes. Count them yourself:
+**The other half of Jamf Security Cloud takes platform credentials.** The Jamf Platform gateway serves `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles`: 16 resources and 57 subcommands in the v1.30.0 binary, unchanged from v1.29.0, being 52 API operations plus the five `apply` commands the CLI synthesizes. Count them yourself:
 
 ```bash
 jamf-cli commands -o json \
@@ -296,6 +296,8 @@ jamf-cli commands -o json \
 ```
 
 Drop the length filter and you get 73: the catalog carries a row for each of the 16 resource parents as well as their subcommands.
+
+`security open` is new in v1.30.0 and is **not** in either count. It carries no `api` field at all, because it makes no request: Security Cloud has no per-tenant URL, tenancy lives in the JWT's `customer_id` claim, and the command prints or launches one compiled-in constant, `https://radar.wandera.com`, with no credentials whatever.
 
 All of them require a **platform gateway credential** (`auth-method: platform` plus a client ID and secret) at whichever level the integration was created. An **environment-scoped** credential reaches them: on an EU environment credential, `security content-categories list`, `dns-zones list`, `ztna-apps list` and `uem-connectors list` all returned data. Tenant is a valid level too; the same battery on one tenant integration answered `403 BAD_PERMISSIONS`, which reports a missing capability grant on that integration and says nothing about the level.
 
@@ -559,6 +561,8 @@ Full tables of every renamed name, every moved invocation and what each refusal 
 
 > **Note:** Protect commands fall back to `JAMF_URL`, `JAMF_CLIENT_ID`, and `JAMF_CLIENT_SECRET` when the `JAMFPROTECT_*` equivalents are unset. The Protect-specific variables take priority.
 
+The URL ladder is ordered, and the profile sits **between** the two variables: `--url`, then `JAMFPROTECT_URL`, then the profile's `url`, then `JAMF_URL` last. That order is what keeps a Protect profile working in a shell that also exports `JAMF_URL` for `pro` commands. The generic variable is a last resort, and it does not override the profile.
+
 ### Jamf School
 
 | Variable | Description |
@@ -566,6 +570,8 @@ Full tables of every renamed name, every moved invocation and what each refusal 
 | `JAMFSCHOOL_URL` | Jamf School URL (falls back to `JAMF_URL`) |
 | `JAMFSCHOOL_NETWORK_ID` | Network ID for API auth |
 | `JAMFSCHOOL_API_KEY` | API key for API auth |
+
+Same ordering: `--url`, `JAMFSCHOOL_URL`, the profile's `url`, then `JAMF_URL`. One command departs from it: `school open` reads `--url`, `JAMFSCHOOL_URL` and the profile and declares **no** `JAMF_URL` fallback, so on a machine with no School URL configured it reports that rather than opening a Jamf Pro instance under a "Jamf School" label.
 
 ### Jamf School Platform API (optional)
 

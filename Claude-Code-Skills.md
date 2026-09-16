@@ -58,6 +58,8 @@ A `PreToolUse` hook fires as the agent is about to run a mutating command, remin
 
 `--scaffold` is the source that cannot go stale: the binary you are about to run renders it from the spec it was built from. Step 1 depends on a repository layout, and v1.29.0 moved it: the Jamf Pro API is one normalised document, `specs/JamfProAPI.yaml`, in place of 165 per-resource `specs/<ResourceName>.yaml` files. A plugin copy installed before then asks for a path that no longer exists, so re-run `/plugin install jamf-cli-skills@jamf-cli` and read a 404 on a spec fetch as a stale plugin.
 
+The layout is unchanged in v1.30.0, and `specs/` still holds exactly two Jamf Pro documents. The second one is the trap: App Installers is described by `specs/AppInstallers.yaml` and is absent from `JamfProAPI.yaml`, so an agent fetching the normalised document for `pro app-installers*` gets a 200 and no schema, which is harder to notice than a 404. Fall back to `--scaffold` and `create --help` there.
+
 On Classic and Platform resources, `create --help` carries what a scaffold cannot: the required-field list, the optional sections, and `Allowed values:` for every enum-constrained field. Those two need no spec fetch. The modern Pro generator renders none of that, which is where step 1 earns its keep.
 
 ## Agentic Usage Tips
@@ -70,7 +72,7 @@ Good prompts name the resource and the operation:
 
 A vague prompt such as "set up a test group" leaves the agent guessing between a Classic smart group, a Classic static group, and a Platform device group. Those three have incompatible APIs.
 
-### `pro` resource names changed in v1.29.0
+### Retired spellings an agent reaches for from memory
 
 An agent composing commands from memory reaches for the pre-v1.29.0 spellings. 103 `pro` resource names were retired; 100 of them still work and print a warning on stderr naming the replacement, so the command succeeds and the agent may miss the line. The rest fail at a non-zero exit with the replacement named in the message, in one of three shapes: a withdrawn endpoint, an operation whose name moved along with its resource, or a former leaf that is a command group now.
 
@@ -81,6 +83,8 @@ jamf-cli commands -o json    # every shipped command, its aliases, flags and API
 ```
 
 `/jamf-cli` loads that at session start. Full tables: [[Pro Command Renames]].
+
+**v1.30.0 adds a second such hazard.** The Classic `scope` subcommands took a bare name positional through v1.29.0 and now take `[<id>]` with `--name` as the alternative, so an agent writing `pro classic-policies scope get "Deploy Chrome"` from memory gets exit 2. The refusal names `--name`, and the fix is `scope get --name "Deploy Chrome"` or `scope get 1`. It applies to `get`, `add` and `remove` on all nine scopeable Classic resources.
 
 ### Platform resources require Platform device groups
 

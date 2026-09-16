@@ -113,9 +113,12 @@ jamf-cli pro classic-policies get --name "Install Chrome"
 
 View and modify scope on policies, configuration profiles, and other Classic API resources without editing raw XML. Scope is a subcommand on each resource that supports it.
 
+> **Changed in v1.30.0: `scope` takes an id positionally, and a name through `--name`.** `scope get "Deploy Chrome"` now exits **2** naming `--name`, because a non-numeric positional is no longer sent to the API as an id. The two together are refused, matching every other Classic command. Each command also registers only the categories its own resource carries, so a cross-family flag (`--mobile-device-group` on `classic-macos-config-profiles`, `--ibeacon` on `classic-mac-apps`) is now cobra's unknown flag, and the error names the categories that resource does accept. `--ibeacon` (policies, macOS and mobile config profiles) and `--class` (ebooks, target only) are writable for the first time. Per-resource matrix: [[Jamf Pro Commands]].
+
 ```bash
-# Check what's in scope for a policy
-jamf-cli pro classic-policies scope get "Deploy Chrome" -o table
+# Check what's in scope for a policy, by id or by name
+jamf-cli pro classic-policies scope get 1
+jamf-cli pro classic-policies scope get --name "Deploy Chrome" -o table
 ```
 
 ```
@@ -132,28 +135,33 @@ RESULTS (4 total)
 ### Add items to scope
 
 ```bash
-# Add a computer group to targets
-jamf-cli pro classic-policies scope add "Deploy Chrome" --computer-group "Marketing Macs"
+# Add a computer group to targets, by policy id
+jamf-cli pro classic-policies scope add 1 --computer-group "Marketing Macs"
 
-# Add a building to exclusions
-jamf-cli pro classic-policies scope add "Deploy Chrome" --section exclusion --building "London"
+# Add a building to exclusions, by policy name
+jamf-cli pro classic-policies scope add --name "Deploy Chrome" --section exclusion --building "London"
 
-# Add a user group to limitations
-jamf-cli pro classic-policies scope add "Deploy Chrome" --section limitation --user-group "Staff"
+# Add a directory user group to limitations
+jamf-cli pro classic-policies scope add --name "Deploy Chrome" --section limitation --user-group "Staff"
+
+# Preview the write first: -n prints method, path and the <scope> body to stderr and sends nothing
+jamf-cli pro classic-policies scope add --name "Deploy Chrome" --section limitation --ibeacon "Reception" -n
 
 # Scope a macOS config profile
-jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --computer-group "All Managed Clients"
-jamf-cli pro classic-macos-config-profiles scope add "Wi-Fi Settings" --section exclusion --department "IT"
+jamf-cli pro classic-macos-config-profiles scope add --name "Wi-Fi Settings" --computer-group "All Managed Clients"
+jamf-cli pro classic-macos-config-profiles scope add --name "Wi-Fi Settings" --section exclusion --department "IT"
 ```
+
+Each category is valid in only some sections, and `--help` says which: `--building`, `--computer`, `--computer-group`, `--department`, `--jss-user`, `--jss-user-group`, `--mobile-device` and `--mobile-device-group` are target or exclusion; `--ibeacon`, `--network-segment`, `--user` and `--user-group` are limitation or exclusion. `--user` is a directory or local username, free text and not a Jamf Pro user; `--jss-user` is the Jamf Pro account.
 
 ### Remove items from scope
 
 ```bash
 # Remove a test group from targets
-jamf-cli pro classic-policies scope remove "Deploy Chrome" --computer-group "Test Group"
+jamf-cli pro classic-policies scope remove --name "Deploy Chrome" --computer-group "Test Group"
 
-# Remove a building from exclusions
-jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion --building "London"
+# Remove a building from exclusions, by id
+jamf-cli pro classic-policies scope remove 1 --section exclusion --building "London"
 ```
 
 ### Scope in scripts
@@ -161,18 +169,39 @@ jamf-cli pro classic-policies scope remove "Deploy Chrome" --section exclusion -
 ```bash
 # Add the same exclusion to multiple policies
 for policy in "Deploy Chrome" "Deploy Firefox" "Deploy Slack"; do
-  jamf-cli pro classic-policies scope add "$policy" \
+  jamf-cli pro classic-policies scope add --name "$policy" \
     --section exclusion --computer-group "Test Machines"
 done
 
 # Audit scope across policies: export as JSON for processing
 for policy in "Deploy Chrome" "Install Updates" "Security Baseline"; do
   echo "=== $policy ==="
-  jamf-cli pro classic-policies scope get "$policy" -o json
+  jamf-cli pro classic-policies scope get --name "$policy" -o json
 done
 ```
 
-> **Note:** the add and remove operations are idempotent. Adding a group that is already scoped, or removing one that is not, changes nothing, so both are safe in loops.
+A loop keyed on ids is the safer one: Classic names are not unique, and a `--name` matching more than one record is now refused rather than resolved to the first match in document order. Feed the loop `jamf-cli pro classic-policies list --field id` where the names are not under your control.
+
+> **Note:** add and remove are idempotent. Adding a group that is already scoped, or removing one that is not, changes nothing, so both are safe in loops. The request body carries nothing but `<scope>`, so no other part of the object is rewritten: a 19 KB profile's payloads come back byte-identical. `<scope>` itself is replaced whole, which is why the current scope is read first. After the write the CLI re-reads the scope and diffs everything it sent against what came back, naming anything the server dropped rather than checking only the category you touched.
+
+## Jump to the Interface
+
+`pro open` launches the Jamf Pro web interface at a named section, so a CLI edit can be checked in the UI without assembling the URL by hand. 139 sections are named; `--list` prints them, and tab completion offers each with the heading the interface uses.
+
+```bash
+# Change scope, then open the policy list and look at it
+jamf-cli pro classic-policies scope add --name "Deploy Chrome" --computer-group "Marketing Macs"
+jamf-cli pro open policies
+
+# Paste a link into a ticket or a Slack message instead of opening it
+jamf-cli pro open macos-configuration-profiles --field url
+jamf-cli pro open computers | pbcopy
+
+# Every section name
+jamf-cli pro open --list
+```
+
+The URL is printed rather than launched under `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or whenever stdout is not a terminal, which is why the `| pbcopy` above needs no flag. A record-detail or wizard page carries no section name, so pass a path instead: `jamf-cli pro open computers.html?id=42`. Section names, the URL-resolution ladder and the other products' `open` are on [[Jamf Pro Commands]].
 
 ## Apply (Upsert): Create or Replace by Name
 

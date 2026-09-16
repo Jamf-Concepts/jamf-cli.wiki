@@ -26,6 +26,28 @@ jamf-cli pro scripts delete 42 --no-input
 jamf-cli pro scripts delete 42 --no-input --yes
 ```
 
+### `open` prints the URL instead of launching a browser
+
+`pro open`, `protect open`, `school open` and `security open` resolve a console URL. In a pipeline they print it and launch nothing, so a job gets the URL rather than a failed browser launch. The URL is printed under any of `--print`, `--no-input`, `--dry-run`, `--out-file`, `--field`, `--select`, or a non-terminal stdout, which covers every CI invocation without a flag.
+
+```bash
+# The scripting form
+jamf-cli pro open policies --field url
+# https://your-instance.jamfcloud.com/policies.html
+
+jamf-cli pro open --list -o json          # every section name, no credentials needed
+```
+
+In the launch case stdout stays empty and the note goes to stderr, so nothing downstream reads a launch as data.
+
+`pro open` is the only one of the four that can send a request: on a platform gateway profile it reads the instance URL from `GET /v1/jamf-pro-server-url` (scope `jss-url:read`), because a platform integration names a tenant and not a Jamf Pro host. On an instance profile it uses the configured URL and sends nothing. The other three send no request at all.
+
+### `--dry-run` is per command, and one destructive `--all` did not honour it
+
+`pro jamf-pro-notifications delete --all --yes -n` **sent** a live tenant-wide `DELETE` and got a 204 in **v1.29.0**. Wire-checked before and after. A destructive generated command declares its own `--dry-run`/`-n`, which shadows the root persistent flag, so the template's own branch is the only thing honouring `-n`, and it sat after the `--all` block, which had already sent the request. Fixed in **v1.30.0**: the `--all` block previews before both the confirmation and the request.
+
+Non-destructive bulk `--all` was never affected: `pro app-installers-deployments installation-retry --all -n` declares no local `--dry-run`, so `dryRunClient` covered it. If a pipeline uses `-n` as a safety net on a destructive `--all`, pin jamf-cli to v1.30.0 or later.
+
 ## Authentication in CI
 
 ### Environment variables (Jamf Platform Gateway, recommended)
@@ -513,7 +535,7 @@ Five changes tightened what the CLI accepts. Four of them answer exit **2**, whe
 
 ```bash
 # Before
-jamf-cli security ztna-gateways create --file gateway.yaml
+jamf-cli security ztna-gateways create --from-file gateway.yaml
 # After
 jamf-cli security ztna-gateways create --from-file gateway.yaml
 ```
@@ -542,6 +564,28 @@ $ jamf-cli pro csa token --field id
 }
 ```
 
+### Stricter invocations in v1.30.0
+
+One change breaks existing scripts: **the Classic `scope` subcommands take an id, not a bare name.**
+
+| Invocation | Answer |
+|---|---|
+| `pro classic-policies scope get "Deploy Chrome"`, a non-numeric positional on any Classic `scope get`/`add`/`remove` | Exit **2**, naming `--name`. Through v1.29.0 the positional *was* the name. |
+| A `--name` that matches more than one record | Refused. Classic names are not unique, and it used to resolve to the first in document order. |
+| A positional and `--name` together | Refused, matching every other Classic command. |
+
+```bash
+# Before (v1.29.0)
+jamf-cli pro classic-policies scope get "Deploy Chrome"
+# After (v1.30.0): either form
+jamf-cli pro classic-policies scope get 1
+jamf-cli pro classic-policies scope get --name "Deploy Chrome"
+```
+
+Nine resources carry `scope`: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-mac-apps`, `classic-mobile-apps`, `classic-ebooks`, `classic-restricted-software`, `classic-vpp-assignments` and `classic-vpp-invitations`. Each registers only the scope categories its own resource accepts, so a cross-family flag now arrives as cobra's unknown flag at exit 2 with the accepted categories named in the hint.
+
+`-n` / `--dry-run` works on these commands in v1.30.0. It used to always fail: the preview suppressed the `PUT` and the post-write check then reported the server had not persisted it.
+
 ### Refused commands on a gateway profile (exit 8)
 
 On a platform gateway credential, a Jamf Pro or Classic command whose endpoint sits outside the gateway's published API is **refused before the request is sent**, with exit code **8** (`unsupported`). A Platform-only command on an instance profile is refused the same way.
@@ -567,6 +611,18 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 `POST /v2/mdm/commands` is unpublished, so all 24 MDM device actions under `pro mobile-devices` (16) and `pro computer-inventory` (8) are refused on a gateway profile, 24 of the 59 refused entries in this binary. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
 
 `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request. Treat it as a stopgap for one job. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` instead of unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning.** Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
+
+### Gate on the `preview` catalog key, not on the description
+
+`commands -o json` carries `preview: true` on every command whose endpoint upstream declares Preview, sourced from the spec's per-operation `x-preview`. **Thirteen commands carry it in v1.30.0**: `platform ai-policies` × 10 (including the `apply` the CLI synthesizes) and `platform ai-tools` × 3.
+
+```bash
+jamf-cli commands -o json | jq -r '.[] | select(.preview) | .command'
+```
+
+The field is **positive-only**, like every other catalog field: most specs declare nothing, so its absence means "nothing recorded" and not "this one is GA".
+
+Twelve of the thirteen also have a `description` opening with `Preview - ` (`Preview - List active AI governance policies for the tenant`), the synthesized `apply` being the exception. That prefix is upstream summary prose nobody here controls, so a job that wants to refuse Preview endpoints reads `preview`.
 
 ### The `-o` shorthand is gone on the backup commands
 

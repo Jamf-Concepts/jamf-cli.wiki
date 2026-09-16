@@ -1,10 +1,12 @@
 # jamf-cli
 
-`jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand.
+`jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand, and `open` takes you to the web interface for the work that belongs there.
 
-> **v1.29.0 renamed the `jamf-cli pro` resource commands**: 100 former names still work until 2027-03-09 and warn on stderr, 48 invocations refuse at exit 2, and three former leaves print help at exit 0 where they returned data. Check your `pro` scripts against **[[Pro Command Renames]]**.
-
-> **Migrating from the Platform API public beta?** The Platform API reached general availability on 2026-09-03. The gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
+> **Check these three before you upgrade.**
+>
+> - **v1.30.0: the Classic `scope` subcommands take an id.** `scope get`, `scope add` and `scope remove` on the nine scopeable Classic resources now read `[<id>]`, with `--name` as the alternative. v1.29.0 took a bare name positional, so `scope add "Deploy Chrome" --computer-group X` exits 2 naming `--name`. See **[[Jamf Pro Commands]]**.
+> - **v1.29.0 renamed the `jamf-cli pro` resource commands.** 100 former names still work until 2027-03-09 and warn on stderr, 48 invocations refuse at exit 2, and three former leaves print help at exit 0 where they returned data. Check your `pro` scripts against **[[Pro Command Renames]]**.
+> - **The Platform API reached general availability on 2026-09-03.** Coming from the public beta, the gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
 
 ## Examples
 
@@ -29,6 +31,12 @@ jamf-cli pro computers list -o csv --out-file fleet.csv
 
 # Get a specific computer by name
 jamf-cli pro computers get --name "Neil's MacBook"
+
+# Open the Jamf Pro web interface at a named section
+jamf-cli pro open policies
+
+# Print the URL for a section instead of launching a browser
+jamf-cli pro open computers --field url
 
 # List blueprints (Platform API)
 jamf-cli pro blueprints list
