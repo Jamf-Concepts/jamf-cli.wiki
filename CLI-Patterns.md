@@ -139,26 +139,38 @@ List commands that return paginated results support these flags:
 
 | Flag | Description |
 |------|-------------|
-| `--all` | Fetch all pages |
-| `--limit` | Maximum number of results to return |
-| `--page` | Page number (0-indexed) |
-| `--page-size` | Results per page |
+| `--all` | Fetch every page. On by default; pass `--all=false` for a single page |
+| `--limit` | Maximum total results to return (`0` means unlimited) |
+| `--page` | Page to return, zero-based. Setting it returns that page alone |
+| `--page-size` | Results per page, for a single page only. **`--all` ignores it** |
 | `--sort` | Sort field and direction (e.g., `name:asc`) |
 
 ### Auto-pagination
 
-With `--all` set and `--page` unset, the CLI fetches the pages in sequence (100 items per page) and merges the results into a single output.
+With `--all` set and `--page` unset, the CLI fetches the pages in sequence and merges the results into a single output. It asks for the largest page the endpoint honours, **2000 rows on most Jamf Pro lists**. Earlier releases asked for 100 and sent 20 times the requests.
 
 ```bash
 # Get ALL computers (auto-paginates through every page)
 jamf-cli pro computers list --all -o json
 
-# Get first 50 results
-jamf-cli pro computers list --page-size 50
+# Get the first 50 results (--all=false, or --page-size is ignored)
+jamf-cli pro computers list --all=false --page-size 50
 
 # Get page 2 with 25 results per page
 jamf-cli pro computers list --page 2 --page-size 25
+
+# Get page 0 alone
+jamf-cli pro computers list --page 0
 ```
+
+`--page-size` applies to a single page only. The Jamf Pro API answers an oversized page size by clamping it, with no error, and the pagination loop reads that clamped page as the last one, so honouring the flag here would drop records and report success. The CLI says so on stderr in both directions. `--quiet` suppresses these lines; `--no-hints` does not, because a flag you typed doing nothing is not an advisory tip:
+
+```
+--page-size 500 ignored: --all fetches every page at this endpoint's maximum of 2000. Pass --all=false to request a single page of 500.
+--page-size 20000 exceeds this endpoint's maximum of 2000; requesting 2000.
+```
+
+The ceiling belongs to the endpoint: 2000 on most Jamf Pro lists, 1000 on `/v1/users` and Platform `devices/v1`, 500 on AI Governance, 100 on Platform `blueprints`, `device-groups` and any service that declares no maximum. A smaller `--limit` lowers the page size with it, so `--limit 5` asks for 5 rows rather than 2000.
 
 > **Since v1.19.0:** any paginated GET accepts `--all` / `--limit` and pages through every result instead of capping at the first 100. That covers the report and action endpoints returning the same `{totalCount, results}` collection: `patch-report`, patch-policy logs, site objects, VPP location content, and smart-group membership.
 
@@ -396,6 +408,8 @@ jamf-cli protect analytics apply --from-file rule.yaml --yes
 jamf-cli pro blueprints export --name "macOS Standard" -o yaml > bp.yaml
 jamf-cli pro blueprints apply --from-file bp.yaml --yes -p staging-platform
 ```
+
+> **The blueprint YAML round trip needs a v1.31.1 export.** Earlier releases wrote each component's `configuration` in a shape `apply` cannot read back. `apply` refuses such a file and tells you to re-export it. `-o json` was correct throughout, and this never touched the Protect or School exports.
 
 ## Name Lookup on get / update / delete
 

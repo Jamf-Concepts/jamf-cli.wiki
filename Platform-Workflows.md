@@ -55,6 +55,8 @@ jamf-cli pro blueprints export --name "macOS Standard" -o yaml > bp.yaml
 jamf-cli pro blueprints apply --from-file bp.yaml --yes
 ```
 
+> **The round trip above needs a v1.31.1 export.** Earlier releases wrote a `configuration` shape `apply` cannot read back, so a YAML file from one of them fails. `-o json` was correct throughout. `apply` refuses the older file and tells you to re-export it. See [[Platform API Commands]].
+
 ## Import a Classic Configuration Profile as a Blueprint
 
 `import-profile` turns a legacy mobileconfig into a native DDM blueprint: it converts compatible payloads to native DDM components and wraps the rest in a configuration-profile component.

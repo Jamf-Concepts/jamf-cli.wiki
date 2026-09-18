@@ -127,7 +127,7 @@ A platform integration names a tenant, never a Jamf Pro host, which is why the g
 > Through a gateway profile, `-v` shows the GA path shape (`/pro/v4/…`, no `/api` segment) and the default section set:
 >
 > ```
-> GET https://eu.api.jamfcloud.com/pro/v4/computers-inventory?section=GENERAL&section=HARDWARE&section=OPERATING_SYSTEM&page=0&page-size=100
+> GET https://eu.api.jamfcloud.com/pro/v4/computers-inventory?section=GENERAL&section=HARDWARE&section=OPERATING_SYSTEM&page=0&page-size=2000
 > ```
 
 `list` and `get` hit the detail endpoint and return the `GENERAL` section by default. `--section` adds more (`HARDWARE`, `OPERATING_SYSTEM`, `SECURITY`, `USER_AND_LOCATION`, `DISK_ENCRYPTION`) and is repeatable. Run `jamf-cli pro computers list --help` for the full section list.
@@ -1087,12 +1087,16 @@ jamf-cli pro group-tools members "All Managed Clients" -o csv
 
 # Analyze computer groups for hygiene issues
 jamf-cli pro group-tools analyze
-jamf-cli pro group-tools analyze --unused                     # Groups not referenced by any policy
+jamf-cli pro group-tools analyze --unused                     # Unreferenced groups that also hold no members
 
 # Export all computer group definitions
 jamf-cli pro group-tools export
 jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 ```
+
+> **Every group reported 0 members before v1.31.1.** Earlier releases read a field `/v1/computer-groups` does not return, so `list --empty` listed the whole instance and `pro audit` never emitted its **Empty smart groups** finding on any tenant. The counts now come from the two v3 collections that carry one.
+>
+> A count the CLI could not read reads `unknown`, not `0`. `--empty` and `--unused` take only the groups proved empty and report on stderr how many they skipped. `--unused` names removal candidates, so a group holding members no longer appears in it.
 
 ## Device Actions
 

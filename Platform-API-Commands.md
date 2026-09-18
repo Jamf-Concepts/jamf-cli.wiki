@@ -128,6 +128,15 @@ jamf-cli pro blueprints report --name "macOS Standard"
 jamf-cli pro blueprints delete --name "macOS Standard" --yes
 ```
 
+> **Only a v1.31.1 YAML export round-trips.** Earlier releases rendered each component's `configuration` as a sequence of integer bytes and lower-cased its keys, which `apply` cannot read back. `-o json` was correct throughout. `apply` refuses the older file rather than sending it:
+>
+> ```
+> component com.jamf.ddm.passcode-settings: configuration is not an object
+> A YAML export written by jamf-cli 1.31.0 or earlier rendered it as a byte sequence. Re-export the blueprint with this version and apply that file
+> ```
+>
+> Re-export any YAML blueprint you have kept. A stored JSON export is unaffected.
+
 ### Blueprint Scope Management
 
 `blueprints scope` is a Platform API command and shares nothing with the Classic `scope` subcommands on policies and configuration profiles: it scopes a blueprint to device groups only, and it was not changed by v1.30.0. The Classic ones moved to a positional `<id>` with `--name` as the alternative in that release. See [[Jamf Pro Commands]].
