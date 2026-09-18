@@ -8,6 +8,18 @@ The machine in front of you already holds `jamf-cli` and a saved sandbox profile
 
 ---
 
+## Start here
+
+Self Service holds the username and password for the sandbox. Open it before anything else:
+
+```bash
+open "jamfselfservice://content?entity=policy&id=20&action=view"
+```
+
+Keep that window handy. You need those credentials when a command sends you to the Jamf Pro web interface. The CLI itself is already signed in on this Mac.
+
+---
+
 ## 1. Orientation (1 minute)
 
 Which products does this CLI cover?
@@ -556,6 +568,8 @@ jamf-cli pro app-installers-deployments list --select name,app.bundleId,app.depl
 ```
 
 ### Jump to the interface
+
+These open a browser, which asks you to sign in. The credentials are in Self Service — see [Start here](#start-here).
 
 Section names the CLI knows:
 
