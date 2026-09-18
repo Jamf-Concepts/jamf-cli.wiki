@@ -1,6 +1,6 @@
 A guided walk through `jamf-cli`, run against a shared sandbox, then a buffet to pick from. No prior `jamf-cli` experience needed.
 
-The machine in front of you already holds `jamf-cli` and a saved sandbox profile. We checked every command below against that sandbox on **v1.31.0**. Each snippet is one command — use the copy button and paste into Terminal.
+The machine in front of you already holds `jamf-cli` and a saved sandbox profile. We checked every command below against that sandbox on **v1.31.1**. Each snippet is one command — use the copy button and paste into Terminal.
 
 > **Already know the CLI?** Skip to [Buffet](#buffet) and pick what interests you. Ask Keaton or Neil anything.
 
@@ -46,7 +46,7 @@ jamf-cli dashboard --out-file ~/Desktop/fleet.html && open ~/Desktop/fleet.html
 
 It takes about three seconds. Self-contained HTML, light and dark themes, no external assets, nothing to host. Fleet counts, security posture, OS spread, audit findings and blueprint state, from one command.
 
-It prints four Jamf Security Cloud errors to stderr and omits that section, because this credential does not reach Security Cloud.
+It prints five Jamf Security Cloud errors to stderr and omits that section, because this credential does not reach Security Cloud.
 
 ---
 
@@ -180,7 +180,7 @@ jamf-cli pro classic-policies list -v
 
 ### Health checks and reports
 
-Cross-resource health checks, ranked by severity. It reads many endpoints and takes about 20 seconds:
+Cross-resource health checks, ranked by severity. It reads many endpoints and takes about 15 seconds:
 
 ```bash
 jamf-cli pro audit
