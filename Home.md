@@ -112,7 +112,7 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 
 ### Getting Started
 - **[[Setup Guide]]**: Installation, interactive setup wizard, shell completion
-- **[[Hands-On With Jamf Concepts]]**: A guided 10-minute run through the CLI against a sandbox — orientation, output flags, power commands, `jq` pipelines, writes and scope, then a buffet of recipes
+- **[[Hands-On With Jamf Concepts]]**: The JNUC walk-up lab — a guided five-minute run through the CLI against a sandbox, then a buffet of recipes to pick from
 - **[[Platform API GA Migration]]**: Moving a public-beta gateway profile to GA (base URL, credentials, scope levels, refused commands, exit code 8)
 - **[[Pro Command Renames]]**: The v1.29.0 `pro` resource renames: the old-to-new tables, the 2027-03-09 window, the moved invocations, and the three that exit 0 with help text
 - **[[Claude Code Skills]]**: Administer Jamf through natural language with the Claude Code skills plugin
