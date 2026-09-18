@@ -12,6 +12,7 @@
 - **CLI Reference**
   - [[CLI Patterns]]
   - [[Output Formats]]
+  - [[Fleet Dashboard]]
 - **Product Commands**
   - [[Jamf Pro Commands]]
   - [[Platform API Commands]]

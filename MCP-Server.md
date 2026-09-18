@@ -1,6 +1,6 @@
 # MCP Server
 
-`jamf-cli mcp serve` exposes the CLI command tree to any [Model Context Protocol](https://modelcontextprotocol.io) (MCP) client: Claude Desktop, Cursor, IDE assistants, and custom agents. The server ships **two generic tools**, and the connecting model composes CLI invocations from the live command catalog, 1,764 leaves in v1.30.0.
+`jamf-cli mcp serve` exposes the CLI command tree to any [Model Context Protocol](https://modelcontextprotocol.io) (MCP) client: Claude Desktop, Cursor, IDE assistants, and custom agents. The server ships **three tools**, and the connecting model composes CLI invocations from the live command catalog, 1,766 leaves in v1.31.0.
 
 For the curated Claude Code experience, see the [[Claude Code Skills]] plugin; `mcp serve` is the open transport that lets any MCP-capable client drive jamf-cli.
 
@@ -9,15 +9,17 @@ For the curated Claude Code experience, see the [[Claude Code Skills]] plugin; `
 - jamf-cli **v1.20.0+** installed and on your `PATH`
 - At least one profile configured (see [[Setup Guide]])
 - An MCP-capable **stdio** client (Claude Desktop, Cursor, OpenAI Codex CLI, etc.). ChatGPT needs a bridge (see [ChatGPT (needs an HTTPS bridge)](#chatgpt-needs-an-https-bridge) below).
+- For `generate_report` alone: a report directory, set once with `jamf-cli config set-report-dir <dir>`
 
 ## Transport and Tools
 
-The server speaks JSON-RPC over stdio and registers two tools:
+The server speaks JSON-RPC over stdio and registers three tools:
 
 | Tool | Purpose |
 |---|---|
 | `list_commands` | Returns the full command catalog as JSON. The model calls this first to discover what it can run. It shells out to `jamf-cli commands -o json` on the same binary, so the client sees the **entire** catalog record, every field listed below. Takes no arguments. |
 | `run_command` | Executes any jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","classic-policies","get","--name","My Policy"]`. Output defaults to JSON. |
+| `generate_report` (v1.31.0+) | Writes a shareable HTML fleet report into the configured report directory and returns its **path, size and warnings**, never the HTML. Takes `title`, `smart_groups` and `full`. See [Generating HTML reports](#generating-html-reports-v1310) below. |
 
 Each `run_command` call **re-invokes the same binary as a child process**, so auth, output formatting, gateway routing and version checks all run in the child's normal startup path.
 
@@ -32,7 +34,7 @@ That also means the whole tree is exposed as it ships: the seven leaves new in v
 | `command`, `description`, `flags`, `aliases` | Compose a valid invocation |
 | `product`, `group` | Scope a search to one product |
 | `destructive` | Know in advance that `--yes` is required |
-| `preview` | Tell a Preview endpoint from a GA one. `true` where the spec declares `x-preview` on the operation; positive-only, so its absence records nothing. Thirteen commands carry it in v1.30.0: `platform ai-policies` × 10 and `platform ai-tools` × 3. A model that should not build on a changing contract reads this field rather than the `Preview - ` prefix in `description` |
+| `preview` | Tell a Preview endpoint from a GA one. `true` where the spec declares `x-preview` on the operation; positive-only, so its absence records nothing. Thirteen commands carry it in v1.31.0: `platform ai-policies` × 10 and `platform ai-tools` × 3. A model that should not build on a changing contract reads this field rather than the `Preview - ` prefix in `description` |
 | `api` | Know which API serves the command: `pro`, `pro-classic`, `platform-gateway`, or `radar`. It matters most under `security`, where the last two sit side by side and take **different credentials** |
 | `gateway`, `gatewayBasis`, `gatewayDetail` | Know whether the command is **refused** on the profile the server was launched with. `"gateway": "unserved"` means a platform gateway credential cannot reach it and the CLI refuses it before sending (exit 8); `gatewayBasis` and `gatewayDetail` carry the evidence |
 | `privileges` | The Jamf Pro API-role privileges a Pro command needs, or the capability permissions for a Platform command |
@@ -42,12 +44,16 @@ That also means the whole tree is exposed as it ships: the seven leaves new in v
 
 Each field is **positive-only**: an absent field means "nothing recorded". An absent `gateway` is no promise that the endpoint is served, and an absent `privileges` no claim that none are needed. Use the fields to skip a doomed call, and read the error when one comes back.
 
-A refusal is also explained in the command's own `--help` and in the runtime error. All three name a replacement command where one ships, and the catalog carries it as `gatewaySuccessor`. **No row carries it in v1.30.0**, so the runtime message points at an instance profile instead; have the model read the refusal message.
+A refusal is also explained in the command's own `--help` and in the runtime error. All three name a replacement command where one ships, and the catalog carries it as `gatewaySuccessor`. **No row carries it in v1.31.0**, so the runtime message points at an instance profile instead; have the model read the refusal message.
 
 ## Security Model
 
 - **Credentials never cross the protocol.** The server captures the profile it was launched with (`-p/--profile` or `JAMF_PROFILE`) and injects it into every child invocation. The connecting model sees command output alone, never tokens or secrets.
-- **The server is pinned to its launch profile.** `run_command` rejects five model-supplied flags in `args`: `--profile`/`-p` (and with it any clustered short token carrying `p`, such as `-pProd` or `-np Prod`), `--url`, `--token-file`, `--tenant-id`, and `--out-file`. A rejected call fails with an error naming the disallowed flag. The list is those five, so treat the credential layer as the security boundary (see [Is there a read-only mode?](#is-there-a-read-only-mode) below).
+- **The server is pinned to its launch profile.** `run_command` rejects any model-supplied flag in `args` beginning with `--profile` (and with it any clustered short token carrying `p`, such as `-pProd` or `-np Prod`), `--include-profile`, `--url`, `--token`, `--tenant-id`, `--environment-id` or `--out-file`. Each would point the child at a different instance, swap the credentials, or write to an arbitrary host path. A rejected call fails with an error naming the disallowed flag.
+
+  Matching is by **prefix**. An exact-match list let through every later flag whose name starts with a blocked one, which is how `--profiles` on `multi` and `--include-profile` on `dashboard` were both once accepted. `--token` therefore covers `--token-file` and anything future, and `--profile` covers `--profiles`; `--include-profile` has to be named separately, being a suffix rather than a prefix of `--profile`.
+- **Some command paths are blocked**, since they resolve their own target or destination and no flag list can pin them: `multi` (which fans out across instances on its own `--profiles`), the config write subcommands `config set-default`, `config add-profile`, `config remove-profile` and `config set-report-dir` (each persists a new default profile, credential or report directory to disk, after which every later child is pointed somewhere the operator never chose), and `pro backup` and `protect backup` (whose `--output` is a destination directory, not an output format). `run_command` also refuses `dashboard`; use `generate_report`.
+- **A deny-list is a floor, not the boundary.** 362 commands declare `--from-file` alone, so treat the credential layer as the security boundary (see [Is there a read-only mode?](#is-there-a-read-only-mode) below).
 - **Children run with `--no-input`.** Commands that would prompt (`setup`, unconfirmed destructive operations) fail fast instead of hanging. The server strips any model-supplied `--no-input` from `args` and re-applies it itself.
 - **Destructive commands require explicit `--yes`.** The model passes `--yes` in the args array to confirm a `delete` or other destructive operation, or the command refuses to run. `list_commands` marks each one `"destructive": true`, so the model can tell which commands need it.
 
@@ -63,6 +69,60 @@ For a read-only session, enforce it at the **credential layer**: point the serve
 # Launch the server against a profile backed by a read-only API role
 jamf-cli -p my-readonly-profile mcp serve
 ```
+
+## Generating HTML reports (v1.31.0+)
+
+`generate_report` writes a self-contained HTML fleet report and returns its
+**path, size and warnings**. It never returns the HTML: the document is 320 to
+800 KB, far too large for a conversation, which is also why `run_command`
+refuses `dashboard`.
+
+Reach for it when the administrator wants something to share or action rather
+than read now; `run_command` still answers anything a table can.
+
+| Input | Meaning |
+|---|---|
+| `title` | Report heading; must not begin with a dash |
+| `smart_groups` | Smart group names to visualize |
+| `full` | Collect the extended sections. Omit for the fast report |
+
+### It needs a report directory
+
+The destination and file name are **server-derived** and cannot be set per call,
+since a connecting AI must not choose a host path. Designate one once:
+
+```bash
+jamf-cli config set-report-dir ~/Reports
+```
+
+`generate_report` refuses until it is set, and `mcp serve` prints a hint on
+startup when it is missing. File names are derived from the profile and a
+timestamp, and the file is opened `O_EXCL` so a collision cannot overwrite an
+existing report. See [[Configuration & Profiles#Set the report directory (v1.31.0+)]].
+
+### Two tiers, and the question you should expect
+
+Collection is two-tiered, and the tool description tells the model to run the
+fast tier first and **ask before the full one**. So expect a question like "the
+instance has N managed devices, would you like the full report?" rather than a
+long silence. What each tier costs is in [[Fleet Dashboard#Two collection tiers]]
+and in `jamf-cli dashboard --help`.
+
+The model is told to get the fleet size with
+`["pro","computers-inventory","list","--limit","1","--field","totalCount"]`,
+because `generate_report` returns the path and size alone and never the report's
+own figures.
+
+### One profile per report
+
+The report covers the profile `mcp serve` was launched with, and `--include-profile`
+is blocked on the MCP path, so a report cannot span two profiles here. Use the
+`dashboard` command directly for that.
+
+A **Platform** profile (`auth-method: platform`) gives the most comprehensive
+single-profile report: one set of credentials authenticates against the gateway
+and collects both Jamf Pro data and Platform data (blueprints, compliance
+benchmarks, DDM reports).
 
 ## Configuration
 

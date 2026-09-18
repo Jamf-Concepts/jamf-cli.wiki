@@ -29,6 +29,9 @@ jamf-cli pro computers list
 # Export your fleet to CSV
 jamf-cli pro computers list -o csv --out-file fleet.csv
 
+# Build a shareable cross-product HTML fleet report
+jamf-cli dashboard --out-file report.html
+
 # Get a specific computer by name
 jamf-cli pro computers get --name "Neil's MacBook"
 
@@ -117,6 +120,7 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 ### CLI Reference
 - **[[CLI Patterns]]**: Apply, scaffold, `--set`, pagination, patch, name lookup, dry-run and destructive ops, shared across all products
 - **[[Output Formats]]**: Table, JSON, CSV, YAML, plain; status indicators, relative timestamps
+- **[[Fleet Dashboard]]**: The cross-product HTML report (`dashboard`), its two collection tiers, and `generate_report` over MCP
 
 ### Product Commands
 - **[[Jamf Pro Commands]]**: Fleet inventory, device actions, App Installers, reports, audit, backup, bulk ops, Classic API, scope management

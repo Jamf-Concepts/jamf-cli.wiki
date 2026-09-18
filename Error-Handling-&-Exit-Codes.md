@@ -23,6 +23,7 @@ Commands that emit exit 7:
 - `pro bulk` operations (group membership, policy enable/disable, MDM send-command)
 - `pro backup` (some objects export, some fail)
 - generated `bulk-delete` (`--from-file` / `--group`), which continues past per-item failures, tallies results, then returns 7
+- `dashboard` (v1.31.0+), where some report sections collected and some failed. The report is still written, and carries an in-HTML banner naming what is missing. A product the credential cannot reach at all is omitted rather than failed, and exits 0. See [[Fleet Dashboard]]
 
 Pass `--allow-partial-failure` to downgrade a partial failure to a warning and exit `0`, for pipelines where best-effort completion is acceptable:
 

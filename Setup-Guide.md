@@ -378,6 +378,7 @@ All flags are optional; the wizard prompts for anything you omit.
 | `--scope` | `read-only`, `standard`, or `full-admin`; **`--credentials create` only** |
 | `--profile-name` | Profile name (default: `default`; ignored with `--from-file`) |
 | `--rotate-credentials` | Regenerate client credentials for an existing integration; **`--credentials create` only** |
+| `--report-dir` | Directory the MCP server writes HTML reports to; see [[MCP Server]] |
 
 `--url` and `--from-file` are mutually exclusive. So are `--scope` and `--rotate-credentials` with `--credentials existing`: jamf-cli did not issue that client, so it can neither choose its privileges nor rotate its secret. Each combination exits **2** naming the conflict.
 

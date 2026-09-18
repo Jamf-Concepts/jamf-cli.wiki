@@ -26,7 +26,7 @@ That installs these skills:
 | `jamf-bulk` | `/jamf-bulk` | Safe batch operations: previews every batch before executing, requires explicit confirmation |
 | `jamf-investigate` | `/jamf-investigate` | Answers natural language questions about a Jamf Pro instance |
 | `jamf-migrate` | `/jamf-migrate` | Guided migration workflows between Jamf Pro instances |
-| `jamf-report` | `/jamf-report` | Generates ad-hoc reports from Jamf Pro data |
+| `jamf-report` | `/jamf-report` | Generates ad-hoc reports from Jamf Pro data, and shareable HTML fleet reports (see [[Fleet Dashboard]]). In Claude Desktop, where there is no Bash tool, it drives the [[MCP Server]] tools instead |
 
 ## Starting a Session
 
