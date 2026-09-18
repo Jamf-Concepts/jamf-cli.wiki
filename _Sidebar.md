@@ -5,6 +5,7 @@
   - [[Community Showcase]]
 - **Getting Started**
   - [[Setup Guide]]
+  - [[Hands-On With Jamf Concepts]]
   - [[Platform API GA Migration]]
   - [[Pro Command Renames]]
   - [[Claude Code Skills]]
