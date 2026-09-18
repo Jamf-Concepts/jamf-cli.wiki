@@ -1,5 +1,3 @@
-# JNUC 2026 Hands-on with Jamf Concepts
-
 A guided walk through `jamf-cli`, run against a shared sandbox, then a buffet to pick from. No prior `jamf-cli` experience needed.
 
 The machine in front of you already holds `jamf-cli` and a saved sandbox profile. We checked every command below against that sandbox on **v1.31.0**. Each snippet is one command — use the copy button and paste into Terminal.
