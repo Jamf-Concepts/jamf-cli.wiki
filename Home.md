@@ -2,99 +2,6 @@
 
 `jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand, and `open` takes you to the web interface for the work that belongs there.
 
-> **Check these four before you upgrade.**
->
-> - **v1.32.0 reads device secrets from files.** It removed `--new-password`, `--pin` and `--unlock-token` from the device actions; use `--new-password-file`, `--pin-file` and `--unlock-token-file`. `set-recovery-lock` clears a password only with `--clear`. `--set` refuses a credential field on every product. `scope add --computer` and `--mobile-device` now need Read Computers or Read Mobile Devices, and an MCP `run_command` can read a local file only inside `mcp serve --input-dir`. See [[Jamf Pro Commands#Device Actions]], [[CLI Patterns]] and [[MCP Server]].
-> - **v1.30.0: the Classic `scope` subcommands take an id.** `scope get`, `scope add` and `scope remove` on the nine scopeable Classic resources now read `[<id>]`, with `--name` as the alternative. v1.29.0 took a bare name positional, so `scope add "Deploy Chrome" --computer-group X` exits 2 naming `--name`. See **[[Jamf Pro Commands]]**.
-> - **v1.29.0 renamed the `jamf-cli pro` resource commands.** 100 former names still work until 2027-03-09 and warn on stderr, 48 invocations refuse at exit 2, and three former leaves print help at exit 0 where they returned data. Check your `pro` scripts against **[[Pro Command Renames]]**.
-> - **The Platform API reached general availability on 2026-09-03.** Coming from the public beta, the gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.
-
-## Examples
-
-One `overview` command reports on a Jamf Pro, Jamf Protect or Jamf School instance:
-
-```bash
-$ jamf-cli pro overview
-$ jamf-cli protect overview
-$ jamf-cli school overview
-```
-
-It covers instance health, inventory counts, enrollment status and alerts.
-
-Other day-to-day commands:
-
-```bash
-# List all computers in Jamf Pro
-jamf-cli pro computers list
-
-# Export your fleet to CSV
-jamf-cli pro computers list -o csv --out-file fleet.csv
-
-# Build a shareable cross-product HTML fleet report
-jamf-cli dashboard --out-file report.html
-
-# Get a specific computer by name
-jamf-cli pro computers get --name "Neil's MacBook"
-
-# Open the Jamf Pro web interface at a named section
-jamf-cli pro open policies
-
-# Print the URL for a section instead of launching a browser
-jamf-cli pro open computers --field url
-
-# List blueprints (Platform API)
-jamf-cli pro blueprints list
-
-# List compliance benchmarks
-jamf-cli pro compliance-benchmarks list
-
-# Check whether App Installers is enabled on this instance
-jamf-cli pro app-installers get
-
-# List AI Governance policies (Jamf Platform)
-jamf-cli platform ai-policies list
-
-# Read the platform audit event log
-jamf-cli platform audit sources
-
-# List Jamf Protect plans
-jamf-cli protect plans list
-
-# Export an analytic to YAML
-jamf-cli protect analytics export "My Analytic"
-
-# Back up a whole Jamf Protect tenant to disk
-jamf-cli protect backup --output ./protect-backup
-
-# Download the Jamf Protect installer
-jamf-cli protect downloads installer
-
-# List Jamf School devices
-jamf-cli school devices list
-
-# Get a School device by serial number
-jamf-cli school devices get C02X1234
-
-# List device risk status (Jamf Security Cloud)
-jamf-cli security risk list
-
-# List ZTNA applications (Jamf Security Cloud, via the platform gateway)
-jamf-cli security ztna-apps list
-
-# Get the SSE stream configuration (Jamf Security Cloud)
-jamf-cli security stream get
-```
-
-## Community Showcase
-
-Community members have built AutoPkg integrations and reporting tools on jamf-cli. Three of the projects in the **[[Community Showcase]]**:
-
-- **[JamfCLI-Runner](Community-Showcase#jamfcli-runner)** by Graham Pugh: an AutoPkg processor that drives jamf-cli from AutoPkg recipes, bringing the CLI's API coverage into packaging workflows.
-- **[jamf-reports-community](Community-Showcase#jamf-reports-community)** by Tony Young: a Python-based reporting tool that generates multi-sheet Excel workbooks (fleet overview, patch compliance, EA coverage, security posture) from live Jamf Pro data via jamf-cli.
-- **[JamfReport](Community-Showcase#jamfreport)** by Marco Devliegere: a bash script that produces a self-contained HTML snapshot of a Jamf Pro instance using jamf-cli, with security posture gauges, MDM failure tables, cleanup analysis, and an optional adoption timeline tracked across runs.
-
-If you've built something with jamf-cli, open an issue or PR to get it featured.
-
 ## Getting Started
 
 The **[[Setup Guide]]** takes you from installation to your first command.
@@ -106,10 +13,29 @@ For Jamf Pro, **platform gateway setup (`jamf-cli platform setup`) is the recomm
 
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
-## Contents
+## Examples
 
-### Community
-- **[[Community Showcase]]**: Projects, integrations, and write-ups from the Jamf community
+```bash
+jamf-cli pro overview                                    # instance health, inventory counts, alerts
+jamf-cli pro computers list -o csv --out-file fleet.csv  # export the fleet to CSV
+jamf-cli pro open policies                               # open the web interface at a section
+jamf-cli protect plans list
+jamf-cli school devices list
+jamf-cli security risk list
+```
+
+Each product's commands and workflows pages, listed under [Contents](#contents), carry the rest.
+
+## Upgrading
+
+The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
+
+- **v1.32.0** reads device secrets from files (`--new-password-file`, `--pin-file`, `--unlock-token-file`) and refuses a credential field in `--set`. See [[Jamf Pro Commands#Device Actions]].
+- **v1.30.0** gives the Classic `scope` subcommands an ID positional, with `--name` for a name. See [[Jamf Pro Commands]].
+- **v1.29.0** renamed the `pro` resource commands. The old names warn on stderr and stop working after 2027-03-09. See [[Pro Command Renames]].
+- **Platform API GA** (2026-09-03) changed the gateway base URL, the credentials and the scoping model. See [[Platform API GA Migration]].
+
+## Contents
 
 ### Getting Started
 - **[[Setup Guide]]**: Installation, interactive setup wizard, shell completion
@@ -147,3 +73,6 @@ For installation and releases, see the [GitHub repository](https://github.com/Ja
 - **[[Error Handling & Exit Codes]]**: Exit codes, HTTP error mapping, permission vocabularies, structured JSON errors, retry logic
 - **[[CI/CD & Scripting]]**: Non-interactive mode, GitHub Actions examples, Docker usage
 - **[[Architecture & Development]]**: Project structure, code generation, Platform SDK, Protect SDK, contributing
+
+### Community
+- **[[Community Showcase]]**: Projects, integrations, and write-ups from the Jamf community
