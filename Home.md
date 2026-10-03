@@ -13,6 +13,10 @@ For Jamf Pro, **platform gateway setup (`jamf-cli platform setup`) is the recomm
 
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
+## Community Showcase
+
+Jamf admins are building on jamf-cli: AutoPkg processors, reporting tools and native macOS apps. The **[[Community Showcase]]** collects them, with who built each one and what it does. If you've built something with jamf-cli, open an issue or pull request on the [jamf-cli repository](https://github.com/Jamf-Concepts/jamf-cli) to have it featured.
+
 ## Examples
 
 ```bash
@@ -36,6 +40,9 @@ The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md
 - **Platform API GA** (2026-09-03) changed the gateway base URL, the credentials and the scoping model. See [[Platform API GA Migration]].
 
 ## Contents
+
+### Community
+- **[[Community Showcase]]**: Projects, integrations, and write-ups from the Jamf community
 
 ### Getting Started
 - **[[Setup Guide]]**: Installation, interactive setup wizard, shell completion
@@ -73,6 +80,3 @@ The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md
 - **[[Error Handling & Exit Codes]]**: Exit codes, HTTP error mapping, permission vocabularies, structured JSON errors, retry logic
 - **[[CI/CD & Scripting]]**: Non-interactive mode, GitHub Actions examples, Docker usage
 - **[[Architecture & Development]]**: Project structure, code generation, Platform SDK, Protect SDK, contributing
-
-### Community
-- **[[Community Showcase]]**: Projects, integrations, and write-ups from the Jamf community

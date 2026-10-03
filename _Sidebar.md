@@ -1,6 +1,8 @@
 **jamf-cli Wiki**
 
 - [[Home]]
+- **Community**
+  - [[Community Showcase]]
 - **Getting Started**
   - [[Setup Guide]]
   - [[Hands-On With Jamf Concepts]]
@@ -32,8 +34,6 @@
   - [[Error Handling & Exit Codes]]
   - [[CI/CD & Scripting]]
   - [[Architecture & Development]]
-- **Community**
-  - [[Community Showcase]]
 
 ---
 
