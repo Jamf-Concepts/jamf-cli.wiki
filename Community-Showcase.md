@@ -13,7 +13,7 @@ If you've built something with jamf-cli and would like it featured here, open an
 | [**JamfReport**](#jamfreport) | Marco Devliegere | Bash script that generates a self-contained, single-file HTML snapshot of a Jamf Pro instance: security posture gauges, macOS version distribution, flagged devices, MDM/app failure tables, managed software update plan states, check-in compliance, cleanup analysis, and an optional adoption timeline tracked across runs. | [GitHub](https://github.com/DevliegereM/JamfReport) |
 | [**JamfDash**](#jamfdash) | Marco Devliegere | Native macOS app (Swift) that provides a GUI dashboard across Jamf Pro, Jamf Protect, and Jamf School. Downloads and manages the jamf-cli binary itself, so there is no manual CLI setup. Covers 15+ Pro sections (fleet, security posture, blueprints, compliance, bulk actions), the full Protect surface (events, plans, alerts, telemetry), and School device/user management. | [GitHub](https://github.com/DevliegereM/JamfDash) |
 | [**Command-Line-User-Bridge**](#command-line-user-bridge) | Matt Jerome | SwiftDialog-based interactive launcher that wraps jamf-cli in a point-and-click UI. Presents menus and forms driven by swiftDialog so users can run jamf-cli commands without touching the terminal. | [GitHub](https://github.com/mattdjerome/Command-Line-User-Bridge) |
-| [**Blueprint Conversion Utility**](#blueprint-conversion-utility) | jawheelr | Native macOS app (Swift) that converts Jamf Pro configuration profiles into Jamf Blueprints over the Platform API. Plans payload compatibility before it creates anything, carries the profile's scope across to matching Platform device groups, deploys the Blueprint, and can unscope the source profile, confirming the result by reading it back. | [GitHub](https://github.com/jawheelr/Blueprint-Conversion-Utility) |
+| [**Blueprint Conversion Utility**](#blueprint-conversion-utility) | Jarred Wheeler | Native macOS app (Swift) that converts Jamf Pro configuration profiles into Jamf Blueprints over the Platform API. Plans payload compatibility before it creates anything, carries the profile's scope across to matching Platform device groups, deploys the Blueprint, and can unscope the source profile, confirming the result by reading it back. | [GitHub](https://github.com/jawheelr/Blueprint-Conversion-Utility) |
 
 ## JamfCLI-Runner
 
@@ -97,7 +97,7 @@ Requires jamf-cli and swiftDialog (auto-installed if missing).
 
 ## Blueprint Conversion Utility
 
-jawheelr's [Blueprint Conversion Utility](https://github.com/jawheelr/Blueprint-Conversion-Utility) is a native macOS app (Swift) for moving Jamf Pro configuration profiles to Jamf Blueprints. It talks to the Jamf Platform API alone: one set of Platform OAuth client credentials, kept in the macOS Keychain, reaches both the Classic configuration-profile resources through the gateway (`/proclassic/osxconfigurationprofiles`, `/proclassic/mobiledeviceconfigurationprofiles`) and the Blueprint endpoints.
+Jarred Wheeler's [Blueprint Conversion Utility](https://github.com/jawheelr/Blueprint-Conversion-Utility) is a native macOS app (Swift) for moving Jamf Pro configuration profiles to Jamf Blueprints. It talks to the Jamf Platform API alone: one set of Platform OAuth client credentials, kept in the macOS Keychain, reaches both the Classic configuration-profile resources through the gateway (`/proclassic/osxconfigurationprofiles`, `/proclassic/mobiledeviceconfigurationprofiles`) and the Blueprint endpoints.
 
 For each profile, the app:
 
