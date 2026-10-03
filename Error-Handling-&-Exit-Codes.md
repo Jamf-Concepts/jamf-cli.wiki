@@ -313,9 +313,16 @@ The CLI retries failed requests with exponential backoff:
 | 2nd retry | 2 seconds |
 | 3rd retry | 4 seconds |
 
-Retries occur for:
-- **Network errors**: connection refused, timeout, DNS failure
-- **429 Too Many Requests**: respects `Retry-After` header when present
+Since v1.32.0 the CLI retries a Jamf Pro request according to whether it reached the server:
+
+| Failure | Retried |
+|---|---|
+| Never sent (connection refused, DNS, TLS, a dead pooled connection) | Yes, any method |
+| Sent, then timed out | No, any method: the server is still working, and the same request times out the same way |
+| Sent, then failed otherwise (connection reset) | `GET`, `HEAD` and `OPTIONS` only |
+| **429 Too Many Requests** | Yes; respects the `Retry-After` header when present |
+
+A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). The response-header timeout is 120 seconds, above the gateway edge's 90.
 
 After 3 retries:
 - Network errors → exit code 1 (`general`)

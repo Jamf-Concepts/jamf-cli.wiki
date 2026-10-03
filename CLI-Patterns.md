@@ -47,7 +47,15 @@ jamf-cli commands -o table
 
 # Include aliases and flags columns
 jamf-cli commands -o table --wide
+
+# v1.32.0+: one command path, one level, or a word search
+jamf-cli commands --prefix "pro computers"
+jamf-cli commands --children
+jamf-cli commands --prefix pro --children
+jamf-cli commands --search "delete policy"
 ```
+
+`--prefix` accepts aliases. With `--children`, a row that has commands under it carries `"subcommands": N`. `--search` keeps the commands whose path, description or aliases contain every word, matching the start of a word, singular or plural. With no flags the command prints the whole catalog, as before.
 
 One row of the JSON output:
 ```json
@@ -142,7 +150,7 @@ List commands that return paginated results support these flags:
 | `--all` | Fetch every page. On by default; pass `--all=false` for a single page |
 | `--limit` | Maximum total results to return (`0` means unlimited) |
 | `--page` | Page to return, zero-based. Setting it returns that page alone |
-| `--page-size` | Results per page, for a single page only. **`--all` ignores it** |
+| `--page-size` | Results per page. The CLI clamps it to the endpoint's maximum, under `--all` too |
 | `--sort` | Sort field and direction (e.g., `name:asc`) |
 
 ### Auto-pagination
@@ -153,8 +161,11 @@ With `--all` set and `--page` unset, the CLI fetches the pages in sequence and m
 # Get ALL computers (auto-paginates through every page)
 jamf-cli pro computers list --all -o json
 
-# Get the first 50 results (--all=false, or --page-size is ignored)
+# Get the first 50 results
 jamf-cli pro computers list --all=false --page-size 50
+
+# Fetch everything in pages of 500 (v1.32.0+; v1.31.x ignored --page-size under --all)
+jamf-cli pro computers list --all --page-size 500
 
 # Get page 2 with 25 results per page
 jamf-cli pro computers list --page 2 --page-size 25
@@ -163,12 +174,19 @@ jamf-cli pro computers list --page 2 --page-size 25
 jamf-cli pro computers list --page 0
 ```
 
-`--page-size` applies to a single page only. The Jamf Pro API answers an oversized page size by clamping it, with no error, and the pagination loop reads that clamped page as the last one, so honouring the flag here would drop records and report success. The CLI says so on stderr in both directions. `--quiet` suppresses these lines; `--no-hints` does not, because a flag you typed doing nothing is not an advisory tip:
+The Jamf Pro API answers an oversized page size by clamping it, with no error, and the pagination loop would read that clamped page as the last one. So the CLI clamps a `--page-size` above the endpoint's maximum itself and says so on stderr. A smaller `--page-size` goes through as typed, `--all` included. v1.31.x ignored it under `--all`, which left no remedy for a page too large for the server to build in time. `--quiet` suppresses the notice; `--no-hints` does not:
 
 ```
---page-size 500 ignored: --all fetches every page at this endpoint's maximum of 2000. Pass --all=false to request a single page of 500.
---page-size 20000 exceeds this endpoint's maximum of 2000; requesting 2000.
+--page-size 5000 exceeds this endpoint's maximum of 2000; requesting 2000.
 ```
+
+**The CLI fetches a timed-out page again at half the size (v1.32.0+).** A 2000-row page of computer inventory can outlast the gateway edge's 90 seconds, so the `--all` walk on the Jamf Pro API, and every report and audit, halves the page and resumes after the rows it holds, down to 100 rows a page. Each halving prints a line naming the size to start at next time:
+
+```
+page of 2000 timed out; continuing at --page-size 1000. Pass --page-size 1000 to start there.
+```
+
+The Platform and Security Cloud lists do not shrink; their pages stop at 1000 rows or fewer.
 
 The ceiling belongs to the endpoint: 2000 on most Jamf Pro lists, 1000 on `/v1/users` and Platform `devices/v1`, 500 on AI Governance, 100 on Platform `blueprints`, `device-groups` and any service that declares no maximum. A smaller `--limit` lowers the page size with it, so `--limit 5` asks for 5 rows rather than 2000.
 
@@ -456,7 +474,7 @@ Collision detection works as it does for `apply`: a `--name`, `--serial` or `--u
 
 > **Since v1.23.0:** the CLI surfaces duplicate computer serial numbers (e.g. after a logic-board swap). On an ambiguous serial-based lookup, re-run against a specific `<id>`, or run `jamf-cli pro report duplicate-serials` to list the colliding records.
 
-Classic API resources also support `--name` on `get` and `delete`, resolving via URL-based name paths (e.g., `/JSSResource/policies/name/<value>`).
+Classic API resources also support `--name`. `get --name` reads the name path (`/JSSResource/policies/name/<value>`). `update --name`, `delete --name`, `apply` and the `scope` commands list the collection, resolve the name to one ID and write by ID (`update --name` and `scope` since v1.32.0). The `/name/` endpoint answers with a record of its own choosing when two share a name, so a write through it could land on the wrong one. On a shared name, `update`, `delete` and `apply` ask you to pick on a terminal; under `--no-input` or a piped stdin they exit 2, name the IDs and write nothing. The `scope` commands refuse a shared name. A name that reads as a number or a boolean (`2024`, `true`) matches as text.
 
 Protect and School commands take a positional `<name>` argument in place of `--name`:
 
@@ -512,7 +530,7 @@ jamf-cli pro classic-network-segments update 4 --set name="Guest WiFi"
 jamf-cli pro classic-ibeacons create --set name="Room 123 Beacon" --set major=1 --set minor=2
 ```
 
-Classic `--set` is the one `--set` that validates, and it refuses four things:
+Classic `--set` validates more than the others, and it refuses four things:
 
 - an **unknown field**
 - an **out-of-enum value**
@@ -550,7 +568,18 @@ jamf-cli security ztna-gateways apply --scaffold | vipe | jamf-cli security ztna
 
 An **empty pipe counts as no body**, since a CI runner hands every process a stdin that is not a terminal and carries nothing. A named `--from-file` that is empty *is* an error, because a file you named and a file you did not are different instructions.
 
-Two limits. `--set` builds an object, so a request body that is a **top-level array** (the two DNS whole-list replaces) needs `--from-file`. And it keeps secrets off the command line: `--set deviceSyncAuth.clientSecret=…` would land in shell history and `ps`, so pass credentials in `--from-file`.
+`--set` builds an object, so a request body that is a **top-level array** (the two DNS whole-list replaces) needs `--from-file`.
+
+### `--set` refuses a credential field (v1.32.0+)
+
+A `--set` value lands in shell history, `ps` output and CI logs, so every family refuses a field that carries a secret: a password, client or shared secret, token, API or access key, private key, keystore, authorization header or device PIN, and any string the spec marks write-only. The refusal catches a JSON value carrying one (`--set deviceSyncAuth='{"clientSecret":"…"}'`) and a key spelled another way (`pass_word`). Classic `--set` refused these already; v1.32.0 extends it to Pro, Platform and Security Cloud.
+
+```
+$ jamf-cli pro computer-prestages update 80 --set recoveryLockPassword=hunter2
+message: --set recoveryLockPassword: recoveryLockPassword is a credential and cannot be passed as a flag value, where it would land in shell history, ps output and CI logs; put it in a JSON body and pipe it on stdin, or pass the file with --from-file where the command takes one
+```
+
+Put the secret in the body. On Platform and Security Cloud, pass it with `--from-file` and keep using `--set` for the other fields. A modern Pro `update` reads its body from stdin only, so pipe the whole record, secret included. Pro `--help` and shell completion no longer list credential fields.
 
 ## Update with `--set` (fetch-merge-replace)
 
@@ -599,11 +628,10 @@ The `--help` for `update` and `patch` lists the settable fields with their types
 
 ### Write-only field warnings (v1.25.0+)
 
-`update --set` is a fetch-merge-**replace**, and fields the server never returns from a GET (passwords and secrets) cannot be merged back in, so a plain `--set` on such a resource blanks them. The CLI warns for each write-only field on the endpoint, nested ones included, and gives you the incantation that preserves it:
+`update --set` is a fetch-merge-**replace**, and fields the server never returns from a GET (passwords and secrets) cannot be merged back in, so a plain `--set` on such a resource blanks them. The CLI warns for each write-only field on the endpoint, nested ones included. Since v1.32.0 `--set` cannot carry a credential, so the warning points at stdin:
 
 ```
-warning: computer-prestage field "accountSettings.adminPassword" is write-only: the server never returns it,
-so this update will blank any existing value. Pass --set accountSettings.adminPassword=<value> to preserve it.
+warning: computer-prestage field "accountSettings.adminPassword" is write-only: the server never returns it, so this update will blank any existing value. It is a credential --set cannot carry; to keep it, pipe the whole record with the field included on stdin instead of using --set.
 ```
 
 Coverage includes prestage `adminPassword` / `recoveryLockPassword`, distribution point passwords, and SMTP, GSX, SSO, LDAP and local user-account secrets. Prefer `patch` where the resource offers it: a merge-patch leaves fields you did not send alone.

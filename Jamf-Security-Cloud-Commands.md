@@ -126,7 +126,7 @@ The Radar wizard prompts for the Risk, Device Lifecycle, and Shared Signals & Ev
 | `JAMFSECURITY_RISK_CLIENT_ID` / `_SECRET` | Risk |
 | `JAMFSECURITY_LIFECYCLE_CLIENT_ID` / `_SECRET` | Device Lifecycle |
 | `JAMFSECURITY_SSE_CLIENT_ID` / `_SECRET` | Shared Signals & Events |
-| `JAMFSECURITY_URL`, `JAMFSECURITY_SSE_URL` | Host overrides for a regional or sandbox host |
+| `JAMFSECURITY_URL`, `JAMFSECURITY_SSE_URL` | Host overrides for a regional or sandbox host. Since v1.32.0 `JAMFSECURITY_URL` alone moves the Radar host; `--url` and a profile's `url` select the gateway only |
 
 Set both halves of a pair or neither: an ID from the environment with the secret coming from a profile is refused. The gateway half reads the ordinary platform variables (`JAMF_URL`, `JAMF_CLIENT_ID`, `JAMF_CLIENT_SECRET`, and either `JAMF_ENVIRONMENT_ID` or `JAMF_TENANT_ID`, never both). See [[Configuration & Profiles#Jamf Security Cloud]].
 

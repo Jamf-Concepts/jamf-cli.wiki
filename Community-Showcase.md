@@ -13,6 +13,7 @@ If you've built something with jamf-cli and would like it featured here, open an
 | [**JamfReport**](#jamfreport) | Marco Devliegere | Bash script that generates a self-contained, single-file HTML snapshot of a Jamf Pro instance: security posture gauges, macOS version distribution, flagged devices, MDM/app failure tables, managed software update plan states, check-in compliance, cleanup analysis, and an optional adoption timeline tracked across runs. | [GitHub](https://github.com/DevliegereM/JamfReport) |
 | [**JamfDash**](#jamfdash) | Marco Devliegere | Native macOS app (Swift) that provides a GUI dashboard across Jamf Pro, Jamf Protect, and Jamf School. Downloads and manages the jamf-cli binary itself, so there is no manual CLI setup. Covers 15+ Pro sections (fleet, security posture, blueprints, compliance, bulk actions), the full Protect surface (events, plans, alerts, telemetry), and School device/user management. | [GitHub](https://github.com/DevliegereM/JamfDash) |
 | [**Command-Line-User-Bridge**](#command-line-user-bridge) | Matt Jerome | SwiftDialog-based interactive launcher that wraps jamf-cli in a point-and-click UI. Presents menus and forms driven by swiftDialog so users can run jamf-cli commands without touching the terminal. | [GitHub](https://github.com/mattdjerome/Command-Line-User-Bridge) |
+| [**Blueprint Conversion Utility**](#blueprint-conversion-utility) | jawheelr | Native macOS app (Swift) that converts Jamf Pro configuration profiles into Jamf Blueprints over the Platform API. Plans payload compatibility before it creates anything, carries the profile's scope across to matching Platform device groups, deploys the Blueprint, and can unscope the source profile, confirming the result by reading it back. | [GitHub](https://github.com/jawheelr/Blueprint-Conversion-Utility) |
 
 ## JamfCLI-Runner
 
@@ -93,3 +94,16 @@ Auth options cover local admin credentials (the app creates a dedicated API clie
 Matt Jerome's [Command-Line-User-Bridge](https://github.com/mattdjerome/Command-Line-User-Bridge) is a bash script that wraps jamf-cli in a swiftDialog-driven UI. It presents menus and forms so users can trigger jamf-cli commands through point-and-click dialogs, with no terminal involved. Useful for teams who want the CLI's reach without learning the command line.
 
 Requires jamf-cli and swiftDialog (auto-installed if missing).
+
+## Blueprint Conversion Utility
+
+jawheelr's [Blueprint Conversion Utility](https://github.com/jawheelr/Blueprint-Conversion-Utility) is a native macOS app (Swift) for moving Jamf Pro configuration profiles to Jamf Blueprints. It talks to the Jamf Platform API alone: one set of Platform OAuth client credentials, kept in the macOS Keychain, reaches both the Classic configuration-profile resources through the gateway (`/proclassic/osxconfigurationprofiles`, `/proclassic/mobiledeviceconfigurationprofiles`) and the Blueprint endpoints.
+
+For each profile, the app:
+
+- **Plans the conversion first**: it sorts each payload into legacy-compatible, needing a native Blueprint component, or unverified, and holds back the last two instead of sending them blind
+- **Filters disabled payloads** with a bundled helper built from jamf-cli's `internal/profileconvert` package, which strips payload types Blueprints refuses and lists what it removed
+- **Carries scope across**: reads targets, limitations, exclusions and direct device assignments, and preselects Platform device groups whose names match
+- **Deploys and unscopes in order**: creates and deploys the Blueprint, then clears the source profile's scope and reads the profile back to confirm the scope is empty before it reports success
+
+It can download and manage its own jamf-cli binary, and it passes credentials to a jamf-cli subprocess through the environment rather than its arguments. Operational events go to Apple Unified Logging under `com.jawheelr.blueprintcreator`. MIT licensed; builds an `.app`, `.pkg` and `.dmg` from source.

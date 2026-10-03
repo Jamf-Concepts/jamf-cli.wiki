@@ -63,7 +63,7 @@ The URL is printed rather than launched under any of `--print`, `--no-input`, `-
 
 ## Devices (`dev`)
 
-Devices are resolved by name, serial number, or UDID.
+The CLI resolves a device by exact UDID, then serial number, then name. Since v1.32.0 it refuses a value that matches two devices and names each candidate; before, it picked one. A confirmation names the device it resolved by name, serial and UDID. The other School commands that take a name (users, profiles, apps, classes, groups, device groups, locations, iBeacons) refuse a name two records share.
 
 ```bash
 # List all devices

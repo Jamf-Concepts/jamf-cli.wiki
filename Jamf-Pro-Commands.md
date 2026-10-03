@@ -773,6 +773,20 @@ hint:    pass a name as --name "Deploy Chrome" — the positional argument used 
 
 A `--name` matching more than one record is refused rather than resolved to the first in document order. Classic names are not unique; a live tenant carried two ebooks sharing one.
 
+### `--computer` and `--mobile-device` resolve to an ID first (v1.32.0+)
+
+`--computer` and `--mobile-device` take an ID, name, UDID or serial number. The CLI looks the value up in inventory and sends the device's `<id>` alone, the one form both Classic matchers accept. Before v1.32.0, `scope add --computer <UDID>` answered `409 Unable to match computer`. Two things change for a script:
+
+- **The API client needs Read Computers or Read Mobile Devices** for the lookup. Without it, a numeric ID that used to work fails with a 403 (exit 5), and the hint names the privilege.
+- **The CLI refuses a name two devices share** and names their IDs:
+
+```
+$ jamf-cli pro classic-policies scope add 8027 --computer FVFZCAK0LYWH
+message: --computer: "FVFZCAK0LYWH" matches 2 computers: id 4 (name), id 31 (name); pass the numeric ID of the one you mean
+```
+
+`scope remove` by serial number works now; the scope GET carries no serial, so it never matched before. A value that no longer names any device still removes a member listed under that ID or name.
+
 ### Categories, per resource
 
 Each `scope` command registers only the categories its own resource can hold, so a cross-family flag no longer exists on it. It arrives as cobra's unknown-flag error, and the hint names what the resource does accept:
@@ -1167,8 +1181,12 @@ jamf-cli pro computers restart --serial C02X1234 --yes
 # Shut down a computer
 jamf-cli pro computers shutdown --serial C02X1234 --yes
 
-# Set or clear the Recovery Lock password (Apple Silicon / T2)
+# Set the Recovery Lock password (Apple Silicon / T2): prompts without a file
 jamf-cli pro computers set-recovery-lock --serial C02X1234 --yes
+jamf-cli pro computers set-recovery-lock --serial C02X1234 --new-password-file ./recovery.txt --yes
+
+# Clear the Recovery Lock password
+jamf-cli pro computers set-recovery-lock --serial C02X1234 --clear --yes
 
 # Flush failed MDM commands (default: leaves pending commands in the queue)
 jamf-cli pro computers flush-commands --serial C02X1234 --yes
@@ -1201,11 +1219,12 @@ jamf-cli pro mobile-devices shutdown --serial F4K3SER1AL --yes
 # Request an inventory update (Classic API; no modern equivalent)
 jamf-cli pro mobile-devices update-inventory --serial F4K3SER1AL --yes
 
-# Lock a mobile device (destructive)
+# Lock a mobile device (destructive), optionally with an unlock PIN from a file
 jamf-cli pro mobile-devices lock --serial F4K3SER1AL --yes --confirm-destructive
+jamf-cli pro mobile-devices lock --serial F4K3SER1AL --pin-file ./pin.txt --yes --confirm-destructive
 
-# Clear the passcode
-jamf-cli pro mobile-devices clear-passcode --serial F4K3SER1AL --yes
+# Clear the passcode (a supervised device needs its unlock token, from a file)
+jamf-cli pro mobile-devices clear-passcode --serial F4K3SER1AL --unlock-token-file ./unlock-token.txt --yes
 
 # Enable/disable Lost Mode
 jamf-cli pro mobile-devices enable-lost-mode --serial F4K3SER1AL --yes
@@ -1229,6 +1248,25 @@ jamf-cli pro mobile-devices flush-commands --group "Problem iPads" --yes
 # Preview without executing
 jamf-cli pro mobile-devices flush-commands --serial F4GH5678 --dry-run
 ```
+
+### Device secrets come from a file (v1.32.0+)
+
+A Recovery Lock password, an unlock PIN and an unlock token each live in a file you name, so `ps`, shell history and a CI log never see them. v1.32.0 removed the old value flags with no alias, and the old spelling exits 2 naming the new one:
+
+```
+$ jamf-cli pro computers set-recovery-lock --serial C02X1234 --new-password x --yes
+message: unknown flag: --new-password
+hint:    did you mean --new-password-file?
+```
+
+| Command | Removed | Use |
+|---|---|---|
+| `pro computers set-recovery-lock` | `--new-password <pw>` | `--new-password-file <path>`, or the no-echo prompt |
+| `pro computers set-recovery-lock` | no flag, to clear | `--clear` |
+| `pro mobile-devices lock` | `--pin <pin>` | `--pin-file <path>` |
+| `pro mobile-devices clear-passcode` | `--unlock-token <token>` | `--unlock-token-file <path>` |
+
+Before v1.32.0, `set-recovery-lock` with no password flag cleared the password. Now it prompts on a terminal and, under `--no-input`, refuses with `--new-password-file is required when --no-input is set`. Pass `--clear` to clear. The CLI refuses an empty file or an empty prompt, and refuses `-` with exit 2, because none of the three flags reads stdin. It drops a trailing line ending from the file.
 
 ### Targeting flags
 
@@ -1255,6 +1293,8 @@ jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 ```
 
 > A `--from-file` line resolving to no device is named on stderr, skipped, and counted as a failure in the summary and the exit code; `--allow-partial-failure` downgrades that to a warning. A file where *nothing* resolves fails. Lookups batch at roughly one request per 100 entries.
+
+> **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device; before, it picked one. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule. `--group` takes a name, not an ID.
 
 ### Safety gates for destructive bulk operations
 

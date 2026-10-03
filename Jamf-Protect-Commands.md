@@ -220,7 +220,7 @@ jamf-cli protect plans config-profile "Default Plan" -O /tmp/protect.mobileconfi
 
 | Flag | Description |
 |------|-------------|
-| `-O`, `--output` | Output file path (default: `<plan-name>.mobileconfig`) |
+| `-O`, `--output` | Output file path (default: `<plan-name>.mobileconfig` in the working directory). Since v1.32.0 the default refuses a plan name containing `/` or `\`, or one that is empty, `.` or `..`; pass `-O` for that plan |
 | `--sign` | Cryptographically sign the profile |
 | `--no-pppc` | Exclude Privacy Preferences (PPPC) payload |
 | `--no-token` | Exclude bootstrap token payload |
@@ -241,9 +241,10 @@ jamf-cli protect computers list
 # List computers in table format
 jamf-cli protect computers list -o table
 
-# Get a computer by hostname or serial number
+# Get a computer by UUID (v1.32.0+), serial number or hostname, matched in that order
 jamf-cli protect computers get "MacBook-Pro.local"
 jamf-cli protect computers get "C02X1234ABCD"
+# get, delete, set-plan and update refuse a value that matches two computers
 
 # Get full computer detail in JSON
 jamf-cli protect computers get "MacBook-Pro.local" -o json

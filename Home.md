@@ -2,8 +2,9 @@
 
 `jamf-cli` is a command-line interface for the Jamf platform, covering Jamf Pro, the Jamf Platform API, Jamf Protect, Jamf School and Jamf Security Cloud. That spans 200+ Jamf Pro API resources, Platform API resources (blueprints, compliance benchmarks, DDM reports), the Jamf Platform's own surfaces (AI Governance, Jamf Account, audit), Jamf Protect configuration management, Jamf School device and user administration, and Jamf Security Cloud risk, DNS, ZTNA and UEM Connect. You drive all of it from the terminal instead of writing REST calls by hand, and `open` takes you to the web interface for the work that belongs there.
 
-> **Check these three before you upgrade.**
+> **Check these four before you upgrade.**
 >
+> - **v1.32.0 reads device secrets from files.** It removed `--new-password`, `--pin` and `--unlock-token` from the device actions; use `--new-password-file`, `--pin-file` and `--unlock-token-file`. `set-recovery-lock` clears a password only with `--clear`. `--set` refuses a credential field on every product. `scope add --computer` and `--mobile-device` now need Read Computers or Read Mobile Devices, and an MCP `run_command` can read a local file only inside `mcp serve --input-dir`. See [[Jamf Pro Commands#Device Actions]], [[CLI Patterns]] and [[MCP Server]].
 > - **v1.30.0: the Classic `scope` subcommands take an id.** `scope get`, `scope add` and `scope remove` on the nine scopeable Classic resources now read `[<id>]`, with `--name` as the alternative. v1.29.0 took a bare name positional, so `scope add "Deploy Chrome" --computer-group X` exits 2 naming `--name`. See **[[Jamf Pro Commands]]**.
 > - **v1.29.0 renamed the `jamf-cli pro` resource commands.** 100 former names still work until 2027-03-09 and warn on stderr, 48 invocations refuse at exit 2, and three former leaves print help at exit 0 where they returned data. Check your `pro` scripts against **[[Pro Command Renames]]**.
 > - **The Platform API reached general availability on 2026-09-03.** Coming from the public beta, the gateway base URL, the credentials and the scoping model all changed. Read **[[Platform API GA Migration]]** before anything else.

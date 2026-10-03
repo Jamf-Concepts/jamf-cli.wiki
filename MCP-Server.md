@@ -17,17 +17,34 @@ The server speaks JSON-RPC over stdio and registers three tools:
 
 | Tool | Purpose |
 |---|---|
-| `list_commands` | Returns the full command catalog as JSON. The model calls this first to discover what it can run. It shells out to `jamf-cli commands -o json` on the same binary, so the client sees the **entire** catalog record, every field listed below. Takes no arguments. |
-| `run_command` | Executes any jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","classic-policies","get","--name","My Policy"]`. Output defaults to JSON. |
+| `list_commands` | Browses and searches the command catalog, one JSON object per line. The model calls this first to discover what it can run. Takes two optional arguments, `prefix` and `query` (v1.32.0+). See [Browsing the catalog](#browsing-the-catalog-v1320) below. |
+| `run_command` | Executes a jamf-cli command. The model passes the command and flags as an `args` array, e.g. `["pro","computers","list"]` or `["pro","classic-policies","get","--name","My Policy"]`. Output defaults to JSON. See [Security Model](#security-model) for what it refuses. |
 | `generate_report` (v1.31.0+) | Writes a shareable HTML fleet report into the configured report directory and returns its **path, size and warnings**, never the HTML. Takes `title`, `smart_groups` and `full`. See [Generating HTML reports](#generating-html-reports-v1310) below. |
 
 Each `run_command` call **re-invokes the same binary as a child process**, so auth, output formatting, gateway routing and version checks all run in the child's normal startup path.
 
 That also means the whole tree is exposed as it ships: the seven leaves new in v1.30.0 (`pro open`, `protect open`, `school open`, `security open`, and `pro sso-settings oidc-broker-config` with its `get` and `update`) need no MCP-side change. The child's stdout is a pipe, never a terminal, so `open` prints the console URL instead of launching a browser. A model calling `["pro","open","policies"]` gets the URL back as data, and `["pro","open","--list"]` returns all 139 named sections with no credentials at all.
 
+### Browsing the catalog (v1.32.0)
+
+Before v1.32.0, `list_commands` returned the whole catalog in one result. That ran past the 256 KiB cap on a child's output, so the model got invalid JSON cut off before the Protect, School and Security Cloud commands. Now the tool returns NDJSON, one row per line, each result under 40 KiB:
+
+| Arguments | Result |
+|---|---|
+| none | The top level: the five products and the core commands. A row with `"subcommands": N` has N commands under it |
+| `prefix` | One command path, e.g. `"pro"`, then `"pro computers"`. A runnable command carries `description`, `destructive` and `flags` |
+| `query` | The commands whose path, description or aliases contain every word, e.g. `"delete policy"`. Add `prefix` to search one product. Search rows carry no flags |
+
+```
+{"command":"completion","description":"Generate shell completion scripts","destructive":false,"flags":"","subcommands":5}
+{"command":"config","description":"Manage CLI configuration and profiles","destructive":false,"flags":"","subcommands":8}
+```
+
+A query that matches nothing answers `{"matches":0,"hint":"no command matches; use fewer or shorter words, or browse with prefix"}`. A last line carrying `"truncated": true` means the tool left rows out; narrow the query or add a prefix. `jamf-cli commands` takes the same selection as `--prefix`, `--children` and `--search` (see [[CLI Patterns]]).
+
 ### Catalog fields
 
-`list_commands` returns `commands -o json` verbatim, so an agent can settle these before running anything:
+`list_commands` rows carry `command`, `description`, `destructive`, `flags` and `subcommands` alone. The full record, with every field below, comes from the catalog command itself, which `run_command` runs: `["commands","--prefix","pro mobile-devices lock","-o","json"]`. An agent can settle these before running anything:
 
 | Field | Use |
 |---|---|
@@ -49,11 +66,13 @@ A refusal is also explained in the command's own `--help` and in the runtime err
 ## Security Model
 
 - **Credentials never cross the protocol.** The server captures the profile it was launched with (`-p/--profile` or `JAMF_PROFILE`) and injects it into every child invocation. The connecting model sees command output alone, never tokens or secrets.
-- **The server is pinned to its launch profile.** `run_command` rejects any model-supplied flag in `args` beginning with `--profile` (and with it any clustered short token carrying `p`, such as `-pProd` or `-np Prod`), `--include-profile`, `--url`, `--token`, `--tenant-id`, `--environment-id` or `--out-file`. Each would point the child at a different instance, swap the credentials, or write to an arbitrary host path. A rejected call fails with an error naming the disallowed flag.
-
-  Matching is by **prefix**. An exact-match list let through every later flag whose name starts with a blocked one, which is how `--profiles` on `multi` and `--include-profile` on `dashboard` were both once accepted. `--token` therefore covers `--token-file` and anything future, and `--profile` covers `--profiles`; `--include-profile` has to be named separately, being a suffix rather than a prefix of `--profile`.
-- **Some command paths are blocked**, since they resolve their own target or destination and no flag list can pin them: `multi` (which fans out across instances on its own `--profiles`), the config write subcommands `config set-default`, `config add-profile`, `config remove-profile` and `config set-report-dir` (each persists a new default profile, credential or report directory to disk, after which every later child is pointed somewhere the operator never chose), and `pro backup` and `protect backup` (whose `--output` is a destination directory, not an output format). `run_command` also refuses `dashboard`; use `generate_report`.
-- **A deny-list is a floor, not the boundary.** 362 commands declare `--from-file` alone, so treat the credential layer as the security boundary (see [Is there a read-only mode?](#is-there-a-read-only-mode) below).
+- **The server judges the command cobra resolves (v1.32.0+).** Before, `run_command` compared the raw argument list against a deny-list, so an alias (`cfg`), a leading flag (`--no-color multi`) or a flag inside the path (`pro -q backup`) got past it. Now the server resolves `args` the way the CLI would, and the child checks again before it runs.
+- **The server is pinned to its launch profile.** `run_command` rejects any flag naming a profile, URL, token, tenant, environment or output file: `--profile` (and any clustered short token carrying `p`, such as `-pProd`), `--include-profile`, `--url`, `--token-file`, `--tenant-id`, `--environment-id` and `--out-file`. Each would point the child at a different instance, swap the credentials, or write to a host path. A rejected call fails with an error naming the flag.
+- **The server refuses local paths unless you allow them (v1.32.0+).** It refuses a flag that reads a local file (`--from-file`, `--file`, `--script-file`, `--mobileconfig-file`, `--body-file`, `--input` and the like) unless the path resolves inside the directory you pass to `mcp serve --input-dir <dir>`, symlinks followed. It always refuses `--password-file`, and every flag that writes a local path (`--save-to`, `--report-dir`, `--dir` on `sync`, a command's own `--output`); the `-o/--output` format flag stays available. `pro diff` accepts only this server's profile or a directory inside `--input-dir` as a side.
+- **The server refuses body logging.** `-vvv`, or any `--verbose` level of 3 or more, logs response bodies to stderr before redaction, and `run_command` returns stderr. Use `-vv` or less; its header log shows `Authorization`, `Cookie` and `Set-Cookie` as `[redacted]`.
+- **The server refuses some command paths**, since they pick their own instance, write where the model says, or print a credential: `multi`, `mcp`, `completion`, the config write subcommands, `config validate`, `doctor`, every `setup`, both `backup` commands and `jcds sync`; every `auth token`, `pro api-authentication token`, `oauth-token` and `keep-alive`; `pro sso-oauth-session-tokens`; the commands that mint and print a secret (`pro api-integrations client-credentials`, `protect api-clients apply`); `pro cloud-distribution-point create` and `patch`; the commands that set a Jamf Pro login password (`pro jamf-pro-user-account-settings change-password`, `pro accounts create`, `update`, `apply`); `protect downloads csr` and `websocket-auth`; and `protect action-configs export`. `run_command` also refuses `dashboard`; use `generate_report`. `jamf-cli mcp serve --help` carries the full list.
+- **The server redacts some output.** `config show` runs with each token, client ID and client secret shown as `<redacted>`. Every Classic `get` and `list` shows each field Classic `--set` refuses as a credential as `<redacted>`, so a Classic `-o raw` over MCP is not the wire bytes. It redacts configuration profile payloads by key name, and the third-party secret in `protect action-configs get`, `protect data-forwarding get`, `protect api-clients get` and `pro cloud-distribution-point list`. The pinned tenant's own device secrets (the LAPS password, the Recovery Lock password, the FileVault personal recovery key) and blueprint configuration stay visible.
+- **The credential layer is the boundary.** These refusals narrow what a model can reach, and a Jamf API role still decides what it can change (see [Is there a read-only mode?](#is-there-a-read-only-mode) below).
 - **Children run with `--no-input`.** Commands that would prompt (`setup`, unconfirmed destructive operations) fail fast instead of hanging. The server strips any model-supplied `--no-input` from `args` and re-applies it itself.
 - **Destructive commands require explicit `--yes`.** The model passes `--yes` in the args array to confirm a `delete` or other destructive operation, or the command refuses to run. `list_commands` marks each one `"destructive": true`, so the model can tell which commands need it.
 
@@ -188,10 +207,11 @@ Once connected, the client:
 
 Output comes back as text (JSON by default). A non-zero exit reaches the model as an error result with the captured output, so the model can react to failures.
 
-Launched against a **platform gateway** profile, the server refuses a Jamf Pro or Classic command outside the gateway's published API before it is sent, with exit code 8 and a message explaining why (see [[Error Handling & Exit Codes#Refused by Policy (exit 8)]]). The refusal covers everyday device actions, so a model driving MDM commands over MCP wants either an instance profile or a `list_commands` check on the `gateway` field first:
+Launched against a **platform gateway** profile, the server refuses a Jamf Pro or Classic command outside the gateway's published API before it is sent, with exit code 8 and a message explaining why (see [[Error Handling & Exit Codes#Refused by Policy (exit 8)]]). The refusal covers everyday device actions, so a model driving MDM commands over MCP wants either an instance profile or a check on the catalog's `gateway` field first:
 
 ```
-list_commands  →  select rows where gateway == "unserved"  →  don't call those
+run_command ["commands","--prefix","pro mobile-devices","-o","json","--select","command,gateway"]
+  →  skip rows where gateway == "unserved"
 ```
 
 ## Troubleshooting
@@ -201,6 +221,14 @@ list_commands  →  select rows where gateway == "unserved"  →  don't call tho
 **Commands fail with an auth error.** The profile passed in `args` must exist and resolve. Test it in your terminal first: `jamf-cli -p my-profile pro computers list`.
 
 **A command "refuses to run".** Destructive commands need an explicit `--yes` in the args array. Setup commands cannot run over MCP, since they require interactive prompts (see the [Credential Input Policy](https://github.com/Jamf-Concepts/jamf-cli)).
+
+**`flag --from-file is not available over MCP` (v1.32.0+).** The server has no input directory, or the model named a file outside it (the message then quotes the path and the directory). Start it with one and keep the files the model may read there, using absolute paths, since a relative one resolves from the server's working directory:
+
+```json
+"args": ["-p", "my-profile", "mcp", "serve", "--input-dir", "/Users/me/jamf-mcp-inputs"]
+```
+
+The directory must exist, and `--input-dir ""` (an unset variable, say) stops the server from starting.
 
 **Model passes a command as one string.** Each command and flag is a separate array element: `["pro","computers","list"]`, and not `["pro computers list"]`.
 
@@ -216,7 +244,7 @@ warning: `icons` is a deprecated name for `icon` and stops working after 2027-03
 
 Neither `--quiet` nor `--no-hints` suppresses that line, so use the current name. `list_commands` carries the current spelling for every resource, which is one more reason for the model to call it before composing anything. Full tables: [[Pro Command Renames]].
 
-**A command fails with `"exitCodeName": "unsupported"` (exit 8).** The launch profile's credentials cannot reach the API that serves the command. Point the server at a profile that can (an instance profile for Jamf Pro and Classic endpoints outside the gateway's published API; a platform profile for Platform API commands), or have the model skip those commands using the `gateway` and `api` fields from `list_commands`.
+**A command fails with `"exitCodeName": "unsupported"` (exit 8).** The launch profile's credentials cannot reach the API that serves the command. Point the server at a profile that can (an instance profile for Jamf Pro and Classic endpoints outside the gateway's published API; a platform profile for Platform API commands), or have the model skip those commands using the `gateway` and `api` fields from `run_command ["commands", …, "-o", "json"]`.
 
 ## See Also
 
