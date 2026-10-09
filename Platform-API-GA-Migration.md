@@ -231,14 +231,14 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 59 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
+A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 53 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
 
-**59 entries** in this build (one of them a bare group node for a resource refused in full, so 58 runnable commands):
+**53 entries** in this build (one of them a bare group node for a resource refused in full, so 52 runnable commands):
 
 | Refused | Subcommands | Count |
 |---|---|---|
-| `pro mobile-devices` | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `restart`, `settings`, `shutdown`, `stop-mirroring`, `unlock-user-account` | 16 |
-| `pro computer-inventory` | `disable-remote-desktop`, `enable-remote-desktop`, `lock`, `restart`, `set-auto-admin-password`, `set-recovery-lock`, `settings`, `shutdown` | 8 |
+| `pro mobile-devices` | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `settings`, `stop-mirroring`, `unlock-user-account` | 14 |
+| `pro computer-inventory` | `lock`, `set-auto-admin-password`, `set-recovery-lock`, `settings` | 4 |
 | `pro api-integrations` | `apply`, `client-credentials`, `create`, `delete`, `get`, `list`, `update` | 7 |
 | `pro classic-computer-configs` | the group itself, plus `apply`, `create`, `delete`, `get`, `list`, `update` | 7 |
 | `pro api-authentication` | `current`, `invalidate-token`, `keep-alive`, `list`, `oauth-token`, `token` | 6 |
@@ -264,18 +264,26 @@ The gateway carries the mobile-device and computer resources without the write m
 The gateway's Jamf Pro API 11.32.0 declares GET on this path but not POST.
 ```
 
-**So 24 device actions are refused on a gateway profile:**
+**So 18 device actions are refused on a gateway profile:**
 
 | Product | Lost on a gateway profile |
 |---|---|
-| Mobile devices | lock, restart, shutdown, enable/disable lost mode, play lost mode sound, clear passcode, clear restrictions password, unlock user account, log out user, delete user, apply redemption code, refresh cellular plans, request/stop mirroring, send settings |
-| Computers | lock, restart, shutdown, enable/disable remote desktop, set recovery lock, set auto admin password, send settings |
+| Mobile devices | lock, enable/disable lost mode, play lost mode sound, clear passcode, clear restrictions password, unlock user account, log out user, delete user, apply redemption code, refresh cellular plans, request/stop mirroring, send settings |
+| Computers | lock, set recovery lock, set auto admin password, send settings |
 
 Move a workflow to a gateway profile and you lose all of them, with no sign of it until you run the command. Keep an `oauth2` profile against the instance for anything that locks, wipes, restarts or unlocks a device.
 
-Two exceptions:
+Three exceptions:
 
 - **`pro computer-inventory erase` and `pro computer-inventory remove-mdm` work on a gateway profile.** They send a different, published path. Their targeting, confirmation, `-n, --dry-run` support and Find My PIN body are unchanged.
+- **Six MDM actions take another route since v1.33.0.** They were refused in earlier releases:
+
+  | Command | Sent on a gateway profile as |
+  |---|---|
+  | `pro computer-inventory enable-remote-desktop` / `disable-remote-desktop` | The Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` computer command |
+  | `pro computer-inventory restart` / `shutdown`, `pro mobile-devices restart` / `shutdown` | The Platform API `restart` / `shutdown` device action, by management ID |
+
+  `pro computer-inventory restart --rebuild-kernel-cache` is refused there (exit 8), because the Platform action takes no options. The Platform device actions need the matching Platform API permission in Jamf Account. Jamf Pro 11.32 queues only the remote-desktop pair through the Classic computer API, so nothing else has a route.
 - `pro mdm commands`, the generated command that posts to that path, is refused for the same reason and has its own row in the table.
 
 ### A withdrawal can take part of a command group
@@ -373,7 +381,7 @@ Terms:
 
 - **It is a stopgap.** Once a route is withdrawn, the command fails with a bare `403 BAD_PERMISSIONS` and the variable makes no difference.
 - **The warning reaches stderr on every affected invocation.** Neither `--quiet` nor `--no-hints` suppresses it.
-- **It covers `unpublished` refusals**, which is all 59 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
+- **It covers `unpublished` refusals**, which is all 53 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
 - **It is value-parsed**, like `JAMF_CLI_NO_HINTS`, so `JAMF_CLI_ALLOW_UNPUBLISHED=0` leaves the refusal in place and a runner that exports it can turn it off without unsetting it.
 - **It changes nothing about the endpoint.** Use a second `oauth2` profile for anything scheduled, and the variable for a one-off job you are already migrating.
 

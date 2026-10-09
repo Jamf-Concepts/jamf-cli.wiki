@@ -357,6 +357,10 @@ cat policy.xml | jamf-cli pro classic-policies apply --yes
 jamf-cli pro classic-printers apply --from-file printer.xml
 ```
 
+### Generated Jamf Pro writes take `--from-file` (v1.33.0+)
+
+Every generated Pro `create`, `update` and body-carrying action read its body from stdin only, so `pro categories create --from-file body.json` answered `unknown flag`. They now take `--from-file`, as the Classic, Platform and Security Cloud writes already did, and stdin still works. On `update`, `--from-file` and `--set` are mutually exclusive (`if any flags in the group [set from-file] are set none of the others can be`, exit 2). Wire-checked with `-n`: `pro categories create --from-file body.json` previews `POST /v1/categories` with the file's body. Not changed: `patch` (its `--from-file` already was the body), the destructive commands whose `--from-file` is a list of IDs or names, and the multipart uploads (`--file`).
+
 ### Apply flags
 
 | Flag | Description |
@@ -513,7 +517,7 @@ Stored groups carry an `id` and resolve as normal.
 
 | Family | What `--set` does | Interaction with a file body |
 |---|---|---|
-| Modern Pro `update` | Fetches the record, merges your changes, drops read-only fields, writes the whole record back (fetch-merge-replace) | Alternative to piping a full body on stdin |
+| Modern Pro `update` | Fetches the record, merges your changes, drops read-only fields, writes the whole record back (fetch-merge-replace) | Mutually exclusive with `--from-file` (v1.33.0+); an alternative to piping a full body on stdin |
 | Modern Pro `patch` | Builds a JSON Merge Patch body (RFC 7386); sends only what you name | Alternative to `--from-file` |
 | Classic (`pro classic-*`) | **Builds the whole XML body from scratch** | **Mutually exclusive with `--from-file`** |
 | Platform and Security Cloud | **Overlays onto the `--from-file` body** | Composes with `--from-file`; `--from-file` accepts JSON *or* YAML |
@@ -579,7 +583,7 @@ $ jamf-cli pro computer-prestages update 80 --set recoveryLockPassword=hunter2
 message: --set recoveryLockPassword: recoveryLockPassword is a credential and cannot be passed as a flag value, where it would land in shell history, ps output and CI logs; put it in a JSON body and pipe it on stdin, or pass the file with --from-file where the command takes one
 ```
 
-Put the secret in the body. On Platform and Security Cloud, pass it with `--from-file` and keep using `--set` for the other fields. A modern Pro `update` reads its body from stdin only, so pipe the whole record, secret included. Pro `--help` and shell completion no longer list credential fields.
+Put the secret in the body. On Platform and Security Cloud, pass it with `--from-file` and keep using `--set` for the other fields. A modern Pro `update` takes `--from-file` or stdin, and `--from-file` cannot be combined with `--set` there, so put the whole record, secret included, in the file or the pipe. Pro `--help` and shell completion no longer list credential fields.
 
 ## Update with `--set` (fetch-merge-replace)
 
@@ -592,7 +596,8 @@ jamf-cli pro buildings update 1 --set name="HQ West"
 # Multiple fields at once
 jamf-cli pro buildings update --name "HQ" --set city="London" --set zipPostalCode="EC1A 1BB"
 
-# Without --set, pipe a full JSON document to stdin to replace the whole record
+# Without --set, replace the whole record from a file (v1.33.0+) or stdin
+jamf-cli pro buildings update 1 --from-file building.json
 echo '{"name":"HQ West"}' | jamf-cli pro buildings update 1
 ```
 
@@ -753,7 +758,7 @@ Name→ID resolution runs **ahead** of the preview, so `-n --name "macOS Standar
 
 ### Hand-written Platform writes under `-n`
 
-`blueprints apply` / `clone` / `deploy` / `import-profile` and friends orchestrate several SDK calls and carry no per-command preview. Under `-n` the CLI **refuses** a mutating request from one of these: nothing is sent, the command exits 1, and the message names the blocked request.
+`blueprints apply` / `clone` / `deploy` and friends orchestrate several SDK calls and carry no per-command preview. Under `-n` the CLI **refuses** a mutating request from one of these: nothing is sent, the command exits 1, and the message names the blocked request. `blueprints import-profile` is the exception since v1.33.0: it previews under `-n` (`[dry-run] Would create blueprint "<name>" (takeover supported)`), and `--all -n` prints the outcome table without creating anything. The preview cannot say whether the API will accept a profile as installed.
 
 ```
 [DRY_RUN] refused POST /blueprints/v1/blueprints: --dry-run is set and this command has no preview mode. Re-run without -n to apply.

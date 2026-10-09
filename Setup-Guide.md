@@ -190,10 +190,21 @@ jamf-cli pro computers list
 | Scope | Privileges granted |
 |-------|----------------|
 | `read-only` | Read and view access to all resources |
-| `standard` (default) | All operations except delete, flush, dismiss, and remote wipe/lock commands |
+| `standard` (default) | All operations except delete, flush, dismiss, remote wipe/lock, and the privileges that grant privileges or logins (v1.33.0+, see below) |
 | `full-admin` | All privileges |
 
 Omit `--scope` on the `create` branch and the wizard offers the same three as a numbered menu, defaulting to Standard.
+
+**`standard` withholds the privileges that change privileges or logins (v1.33.0+).** Earlier releases granted every privilege the tier did not name, including `Create` and `Update` on API Roles, API Integrations and Accounts. A `standard` client could rewrite its own role to hold the privileges the tier withholds, attach a broader role, or create an administrator account. The tier now also withholds:
+
+- `Create` and `Update` on API Roles, API Integrations, Accounts, Account Groups and LDAP Servers (which also governs cloud identity providers)
+- `Update SSO Settings` and `Update SMTP Server`
+- unmanaging a computer or mobile device (`Send Computer Unmanage Command`, `Unmanage Mobile Devices`) and the delete-user device command
+- `Update Retention Policy`, which alone is enough to queue a log flushing task
+
+Their `Read` privileges stay. To manage roles, accounts or sign-in from the CLI, use `--scope full-admin`.
+
+> **A `jamf-cli-standard` role that an earlier setup created keeps its old privileges.** Run `jamf-cli pro setup --credentials create --scope standard` again to rewrite it. Every `jamf-cli [<user>]` integration on the instance shares that one role, so the re-run narrows it for all of them. It changes only that role: review the instance's API roles, API integrations and accounts for any a `standard` client created.
 
 > **SSO or no local accounts?** `--credentials create` needs a local username and password to bootstrap credentials, so it will not work on an instance using SSO with local admin accounts disabled. Use `--credentials existing` for that case: create the API client in the console, then hand its ID and secret to setup. See [SSO / No local accounts](#sso--no-local-accounts) below.
 

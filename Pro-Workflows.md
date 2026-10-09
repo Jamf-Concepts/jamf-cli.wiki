@@ -526,7 +526,7 @@ fi
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
 
-> **On a gateway profile, most MDM actions are refused** (`lock`, `restart`, `shutdown`, remote desktop and recovery lock on computers, and sixteen `pro mobile-devices` actions) because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
+> **On a gateway profile, most MDM actions are refused** (`lock` and recovery lock on computers, and fourteen `pro mobile-devices` actions; `restart`, `shutdown` and remote desktop work since v1.33.0, through another route) because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
 
 ### Single device (Modern API)
 

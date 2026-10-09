@@ -10,7 +10,7 @@ jamf-cli pro <resource> <action> [flags]
 
 > **`pro` resource names come from the API's own tags and URL paths**: 38 resources renamed, 24 merged, 13 split. 100 former names resolve to their replacement until **2027-03-09**, printing a warning that neither `--quiet` nor `--no-hints` silences. Three refuse, their endpoints no longer being ingested. Another 48 invocations moved their *operation*, so the alias resolves and the subcommand does not; each refuses and names the replacement. Full table: [[Pro Command Renames]]; this page uses the new names.
 
-> **On a platform gateway profile (`auth-method: platform`), 59 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. Among them: `pro computers lock`/`restart`/`shutdown` and sixteen `pro mobile-devices` actions. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) and [[Platform API GA Migration]].
+> **On a platform gateway profile (`auth-method: platform`), 53 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. Among them: `pro computers lock` and fourteen `pro mobile-devices` actions. v1.33.0 serves `restart`, `shutdown` and remote desktop on a gateway profile through another route. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) and [[Platform API GA Migration]].
 
 > **Platform API commands are reached through this same `pro` namespace**: blueprints, compliance benchmarks, platform devices, DDM reports. See [[Platform API Commands]]. **Jamf AI Governance, Jamf Account and platform audit** live under a top-level `platform` namespace instead. See [[Jamf Platform Commands]].
 
@@ -444,6 +444,16 @@ No flag changes that warning. Storage behaviour is **per payload type**: `com.ap
 
 > **Note:** The escaping and verification cover configuration profiles only. AppConfig is spec-compliant, so `classic-mobile-apps --appconfig-file` gets no escaping (it would corrupt values: `A & B` stored as `A &amp; B`); the signed, binary and `]]>` handling above still applies. `classic-mac-apps --appconfig-file` is accepted and then discarded, a following `get` returning no `app_configuration`: Mac App Store AppConfig is deprecated server-side.
 
+### These flags edit the element the server reads (v1.33.0+)
+
+`--mobileconfig-file`, `--custom-payload-file`, `--appconfig-file` and `apply --name` put your value into the `--from-file` document. They used to find the target by the first matching text, so a `<payloads>` or `<name>` inside a comment, inside CDATA, or under another parent (such as `<general><category><name>`) took the value, and Jamf Pro stored the document's own element. A shared or vendor document could keep its own payload, or make `apply --name` overwrite a different existing profile.
+
+They now parse the document and edit only `<general><payloads>`, `<app_configuration><preferences>` or `<general><name>`. The rest of the document is sent byte for byte, and `apply --name` looks the record up by the name you gave it, not by a `<name>` elsewhere in the document. Everything below fails before any write is sent, and the same under `--dry-run`:
+
+- **A document the XML parser cannot read** fails every configuration-profile `create`, `update` and `apply`, and an app write with `--appconfig-file`, with the parser's error. That includes a document that declares an encoding other than UTF-8. Wire-checked: `parsing the XML body: XML syntax error on line 1: element <name> closed by </general>`.
+- **A second `<general><payloads>` or `<app_configuration><preferences>`** is refused, because the CLI cannot know which one the server reads. Wire-checked: `the XML body has 2 <general/payloads> elements; it must have at most one`. A profile `update`, an `apply` that replaces a profile, and `apply --name` also refuse a second `<general>`, and `apply --name` a second `<general><name>`.
+- **A Classic `apply` document carrying two different names**, root-level `<name>` and `<general><name>`, is refused, because the record lookup and the server could read different ones.
+
 ## Packages (Classic API)
 
 ```bash
@@ -492,6 +502,8 @@ jamf-cli pro classic-mobile-device-groups apply --from-file ipads.xml --yes
 ```
 
 > Four Modern API equivalents return JSON: `computer-groups-smart-groups` (alias `smart-computer-groups`), `computer-groups-static-groups`, `mobile-device-groups-smart-groups` and `mobile-device-groups-static-groups`. Use the Classic commands for the XML group payload (smart-group criteria), or alongside other Classic resources.
+>
+> **Static-group writes fill what the help documents as optional (v1.33.0+).** `pro computer-groups-static-groups create`, `update` and `apply` without `assignments` returned 500, as did `pro mobile-device-groups-static-groups create`, `patch` and `apply` without `groupName`, `siteId` and `assignments`. The CLI now fills those fields when you leave them out; wire-checked, `echo '{"name":"x"}' | jamf-cli pro computer-groups-static-groups create -n` previews a body of `{"assignments":[],"name":"x"}`. An `update` that names no members keeps the current ones, because that PUT replaces the member list. To change membership, use the `add-members` / `remove-members` commands above.
 >
 > `pro static-computer-groups` is a retiring alias of `pro computer-groups-static-groups` (the v3 endpoint the gateway publishes) and is **not refused** on a gateway profile: `pro static-computer-groups list` warns about the name and returns the groups.
 
@@ -1136,10 +1148,12 @@ Device action commands live under `pro computers` (the `computer-inventory` reso
 >
 > | | Refused on a gateway profile | Still served |
 > |---|---|---|
-> | `pro computers` | `lock`, `restart`, `shutdown`, `enable-remote-desktop`, `disable-remote-desktop`, `set-recovery-lock`, `set-auto-admin-password`, `settings` | `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `remove-mdm`, `erase`, `flush-commands` |
-> | `pro mobile-devices` | `lock`, `restart`, `shutdown`, `enable-lost-mode`, `disable-lost-mode`, `play-lost-mode-sound`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `log-out-user`, `unlock-user-account`, `apply-redemption-code`, `refresh-cellular-plans`, `request-mirroring`, `stop-mirroring`, `settings` | `erase`, `unmanage`, `update-inventory`, `flush-commands` |
+> | `pro computers` | `lock`, `set-recovery-lock`, `set-auto-admin-password`, `settings` | `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `remove-mdm`, `erase`, `flush-commands`, and from v1.33.0 `restart`, `shutdown`, `enable-remote-desktop`, `disable-remote-desktop` |
+> | `pro mobile-devices` | `lock`, `enable-lost-mode`, `disable-lost-mode`, `play-lost-mode-sound`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `log-out-user`, `unlock-user-account`, `apply-redemption-code`, `refresh-cellular-plans`, `request-mirroring`, `stop-mirroring`, `settings` | `erase`, `unmanage`, `update-inventory`, `flush-commands`, and from v1.33.0 `restart`, `shutdown` |
 >
 > `erase` and `remove-mdm` on computers are hand-written commands on a published path, so they survive. `pro mdm commands`, the generic command-issuing endpoint, is refused.
+>
+> **Since v1.33.0, `restart`, `shutdown` and remote desktop have a route on a gateway profile.** `restart` and `shutdown` (both resources) send the Platform API device action by management ID, which needs the matching Platform API permission in Jamf Account; `restart --rebuild-kernel-cache` is refused there (exit 8) because that action takes no options. `enable-remote-desktop` and `disable-remote-desktop` send the Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` command. Nothing else has a route: Jamf Pro 11.32 answers `Invalid command` through the Classic mobile API for lock, restart, shutdown, passcode and lost-mode commands, except `EnableLostMode`, and that one has no gateway route back out of lost mode, so the CLI does not offer it.
 
 ### Computer actions
 
@@ -1278,7 +1292,7 @@ Exactly one targeting flag is required. They are mutually exclusive.
 | `--name` | Target a single device by name |
 | `--id` | Target a single device by Jamf Pro ID |
 | `--group` | Target all members of a smart or static group |
-| `--from-file` | Target multiple devices from a file (one serial or ID per line; blank lines and `#` comments ignored) |
+| `--from-file` | Target multiple devices from a file (one identifier per line: ID, serial number, UDID, management ID or name; blank lines and `#` comments ignored) |
 
 ### Bulk targeting
 
@@ -1294,7 +1308,19 @@ jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 
 > A `--from-file` line resolving to no device is named on stderr, skipped, and counted as a failure in the summary and the exit code; `--allow-partial-failure` downgrades that to a warning. A file where *nothing* resolves fails. Lookups batch at roughly one request per 100 entries.
 
-> **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device; before, it picked one. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule. `--group` takes a name, not an ID.
+#### Device lists take UDIDs, management IDs and names (v1.33.0+)
+
+Every `--from-file` device list (the `computer-inventory` and `mobile-devices` actions, `pro bulk send-command` and the `add-members` / `remove-members` commands) resolves each line as a numeric ID, a UUID (a UDID or a management ID), a mobile UDID, a serial number or a name. A UUID used to be looked up as a serial number and never matched.
+
+- **A line that matches no serial number is now tried as a name.** An entry skipped before can resolve to a device now, and stderr notes each one that did.
+- **A line matching more than one device is refused**, naming the matches.
+- **Names are looked up in batches**, spaces and punctuation included: one request per 100 names rather than one per name.
+
+#### Exit code 7 for a partial failure (v1.33.0+)
+
+The `computer-inventory` and `mobile-devices` actions (`lock`, `restart`, `blank-push`, `erase` and the rest) exited 1 when some devices succeeded and some failed, or when `--from-file` lines did not resolve, the same code as a total failure. They also ignored `--allow-partial-failure`. They now exit **7** for a partial failure, as the group, policy and `bulk` commands do, and `--allow-partial-failure` turns that into a warning with exit 0. A total failure keeps the exit code of the error that caused it. A script that tested for exit 1 after a bulk device action needs to test for 7 as well.
+
+> **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device; before, it picked one. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule; so do `add-members`/`remove-members --from-group`, which also take a name and refuse an ID (wire-checked: `group "6899" not found as smart group … or static group …`). `--group` takes a name, not an ID.
 
 ### Safety gates for destructive bulk operations
 
@@ -1575,44 +1601,63 @@ For the full flag reference, see [[CLI Patterns#Bulk delete (--from-file and --g
 
 ## Bulk Operations
 
-`pro bulk` performs bulk mutations across policies, computer groups and MDM commands. It defaults to dry-run: nothing changes without `--yes`.
+> **`pro bulk` is deprecated (v1.33.0).** Every subcommand moved to the resource it acts on. The old commands still run, are hidden from help, and print a deprecation warning on stderr; they will be removed in a future release, and `pro bulk` with them.
+>
+> | Deprecated | Use instead |
+> |---|---|
+> | `pro bulk add-to-group` | `pro classic-computer-groups add-members` |
+> | `pro bulk remove-from-group` | `pro classic-computer-groups remove-members` |
+> | none | `pro classic-mobile-device-groups add-members` / `remove-members` (new) |
+> | `pro bulk enable-policies` | `pro classic-policies enable` |
+> | `pro bulk disable-policies` | `pro classic-policies disable` |
+> | `pro bulk send-command` | the MDM commands under `pro computer-inventory` |
 
-### Enable/disable policies
+Changes write only with `--yes` when the target is a list, a group or a filter. `-n` previews every form.
 
-Filters are combined with AND logic. Within a repeatable flag, values use OR logic.
+### Enable/disable policies (v1.33.0+)
+
+`pro classic-policies enable` and `disable` take one policy (`<id>` or `--name`), a list (`--from-file`, one ID or name per line, `#` comments ignored) or a set of filters. The write is a minimal Classic PUT carrying only `<general><enabled>`; no other field of the policy is sent. A policy already in the requested state is reported and left alone. A name matching no policy, or more than one, is reported and skipped, counts as a failure, and exits 7 (or 1 when nothing succeeded); `--allow-partial-failure` turns it into a warning. A filter run that matches nothing says so.
 
 ```bash
-# Preview which policies match the filter
-jamf-cli pro bulk enable-policies --category Security
+# One policy, written at once
+jamf-cli pro classic-policies enable --name "Deploy Chrome"
 
-# Enable matching policies
-jamf-cli pro bulk enable-policies --category Security --yes
+# Filters preview until --yes. Combined with AND; a repeatable flag's values with OR
+jamf-cli pro classic-policies enable --category Security
+jamf-cli pro classic-policies enable --category Security --yes
 
 # Disable policies matching a name pattern
-jamf-cli pro bulk disable-policies --name-pattern "Legacy*" --yes
+jamf-cli pro classic-policies disable --name-pattern "Legacy*" --yes
 
 # Filter by target scope (group, building, department, or all-computers)
-jamf-cli pro bulk disable-policies --scope-group "Test Machines" --yes
-jamf-cli pro bulk disable-policies --scope-building "London" --yes
-jamf-cli pro bulk disable-policies --scope-department "IT" --yes
-jamf-cli pro bulk enable-policies --all-computers --yes
+jamf-cli pro classic-policies disable --scope-group "Test Machines" --yes
+jamf-cli pro classic-policies disable --scope-building "London" --yes
+jamf-cli pro classic-policies disable --scope-department "IT" --yes
+jamf-cli pro classic-policies enable --all-computers --yes
 
 # Filter by limitation or exclusion scope
-jamf-cli pro bulk enable-policies --limit-network-segment "Corporate" --yes
-jamf-cli pro bulk disable-policies --exclude-group "Dev Macs" --yes
+jamf-cli pro classic-policies enable --limit-network-segment "Corporate" --yes
+jamf-cli pro classic-policies disable --exclude-group "Dev Macs" --yes
 
-# Combine filters: AND logic (must match all)
-jamf-cli pro bulk disable-policies \
-  --category "Legacy" \
-  --scope-group "Test Machines" \
-  --exclude-group "Exclude Always" \
-  --yes
+# A list of policies
+jamf-cli pro classic-policies disable --from-file policies.txt --yes
 ```
+
+The preview of a filtered run, wire-checked on v1.33.0 against a platform gateway profile:
+
+```
+2 policies already disabled; left alone.
+[dry-run] Would disable 1 policy (use --yes to apply):
+```
+
+> **A policy the command could not read is a failure.** `pro bulk enable-policies` / `disable-policies` used to warn and exit 0 though the policy might have matched. `classic-policies enable` / `disable` count it as a failure. The deprecated `bulk` forms now honour `-n` too; before, `-n` together with `--yes` wrote the change.
 
 #### Scope filter flags
 
 | Flag | Section | Description |
 |------|---------|-------------|
+| `--name-pattern` | Identity | Glob on the policy name (e.g. `"Deploy *"`) |
+| `--category` | Identity | Category name, case-insensitive |
 | `--scope-group` | Target | Computer group in targets (repeatable) |
 | `--scope-building` | Target | Building in targets (repeatable) |
 | `--scope-department` | Target | Department in targets (repeatable) |
@@ -1623,37 +1668,59 @@ jamf-cli pro bulk disable-policies \
 | `--exclude-building` | Exclusions | Building in exclusions (repeatable) |
 | `--exclude-department` | Exclusions | Department in exclusions (repeatable) |
 
-### Add/remove from groups
+### Add/remove group members (v1.33.0+)
 
-`--target-group` names the **static** group to modify. The targets come from either `--from-file` (one computer ID or serial per line) or `--group` (the members of another computer group). The two are mutually exclusive.
+`pro classic-computer-groups add-members` / `remove-members` and `pro classic-mobile-device-groups add-members` / `remove-members` change a **static** group. Name the group with the positional `<id>` or `--name`. The members come from one of:
+
+| Flag | Members |
+|------|---------|
+| `--computer` / `--mobile-device` | A device: ID, serial number, UDID, management ID or name (repeatable) |
+| `--from-file` | A file listing one of those per line (`#` comments ignored) |
+| `--from-group` | Every member of another group, smart or static |
 
 ```bash
-# Add a list of computers to a static group (dry-run)
-jamf-cli pro bulk add-to-group --target-group "Quarantine" --from-file serials.txt
+# One-off edit: written at once, no --yes
+jamf-cli pro classic-computer-groups add-members 42 --computer C02X1234 --computer 117
 
-# Execute
-jamf-cli pro bulk add-to-group --target-group "Quarantine" --from-file serials.txt --yes
-
-# Use another group's members as the targets
-jamf-cli pro bulk add-to-group --target-group "Quarantine" --group "Failed Patch Macs" --yes
+# A list or another group previews until --yes
+jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-file serials.txt
+jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-file serials.txt --yes
+jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-group "Failed Patch Macs" --yes
 
 # Remove from a static group
-jamf-cli pro bulk remove-from-group --target-group "Quarantine" --from-file serials.txt --yes
+jamf-cli pro classic-computer-groups remove-members --name "Quarantine" --from-file serials.txt --yes
+
+# Mobile devices
+jamf-cli pro classic-mobile-device-groups add-members --name "Loaners" --mobile-device F9FX1234 --yes
 ```
 
-> Serials in `--from-file` resolve to computer IDs first. Unresolved lines behave as under [Bulk targeting](#bulk-targeting): named on stderr, skipped, counted as failures, tolerated with `--allow-partial-failure`. When nothing resolves, or the file is empty, the command fails and changes nothing. `send-command` behaves the same.
+What differs from `pro bulk add-to-group` / `remove-from-group` (which took `--target-group` and `--group`):
+
+- **One request per 250 members**, not one per member. The group is read back afterwards to confirm each change landed.
+- **A device already in the requested state is reported and left alone.** Removing a computer that is not a member used to fail the whole request with a 409.
+- **An unmanaged device is refused before anything is sent.** Jamf Pro rejects it as a static group member, and because the request is atomic it fails every managed member sent with it.
+- **A smart group is refused**: its membership is computed from criteria. Wire-checked: `computer group "<name>" (id N) is a smart group; its membership is computed from criteria and cannot be edited`.
+- **A change that cannot be confirmed is a failure.** When the group cannot be read back after the write, each change it carried is reported `unverified` and the command exits non-zero.
+- **An entry that matches nothing, or more than one device, is reported and skipped**, and counts as a failure. When nothing resolves, the command fails and changes nothing. `--allow-partial-failure` tolerates the skips.
+- **Names with spaces and punctuation resolve in batches**: one request per 100 names rather than one per name (see [Device lists](#device-lists-take-udids-management-ids-and-names-v1330)).
 
 ### Send MDM command to a group
 
+`pro bulk send-command` is deprecated and now **refuses ten of its twelve commands before sending anything**. Jamf Pro 11.32 no longer queues them through the Classic API. Wire-checked direct and through the gateway: `BlankPush`, `DeleteUser`, `DeviceLock` and `ScheduleOSUpdate` answer `400 No command was queued`; `UpdateInventory`, `DeviceInformation`, `Settings` and `RedeployJamfManagementFramework` answer 500 through the gateway and 401 direct; `UnlockUserAccount` needs a `user_name` that `send-command` cannot pass; `EraseDevice` is no longer documented. The refusal exits 8 and names the replacement where one exists. `EnableRemoteDesktop` and `DisableRemoteDesktop` still work. `--confirm-destructive` is accepted and has no effect. `send-command` honours `-n`.
+
+Six MDM commands now work through a **platform gateway profile**, where the modern MDM endpoint they use is not published:
+
+| Command | Sent as |
+|---|---|
+| `pro computer-inventory enable-remote-desktop` / `disable-remote-desktop` | The Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` command. Takes `--serial`, `--id`, `--name`, `--group` or `--from-file` |
+| `pro computer-inventory restart` / `shutdown` | The Platform API device action, by management ID |
+| `pro mobile-devices restart` / `shutdown` | The Platform API device action, by management ID |
+
+`restart --rebuild-kernel-cache` is refused there (exit 8), because the Platform action takes no options. The other modern MDM commands (`lock`, lost mode, `settings` and the rest) are still refused on a gateway profile, because no Classic or Platform command does the same.
+
 ```bash
-# Preview: no changes
-jamf-cli pro bulk send-command --command BlankPush --group "All Macs"
-
-# Execute
-jamf-cli pro bulk send-command --command BlankPush --group "All Macs" --yes
-
-# Destructive command (requires --confirm-destructive)
-jamf-cli pro bulk send-command --command EraseDevice --group "Decommissioned" --yes --confirm-destructive
+jamf-cli pro computer-inventory enable-remote-desktop --serial C02X1234
+jamf-cli pro computer-inventory restart --group "Lab Macs" --yes
 ```
 
 ## File Uploads
@@ -1727,7 +1794,9 @@ jamf-cli pro classic-mac-apps apply \
 
 Resources with a dedicated upload endpoint expose an `upload` subcommand, which sends a binary file to a separate upload URL.
 
-> **A `.pkg` upload through a platform gateway profile is refused.** The gateway sits behind a CDN/WAF that inspects `.pkg` content and blocks it before it reaches Jamf Pro. Upload through an instance profile (`auth-method: oauth2` or `token`). The CLI reports it as:
+> **A `.pkg` upload through a platform gateway profile works on v1.33.0.** The gateway's CDN/WAF was documented as blocking `.pkg` content, with no client-side fix. On v1.33.0 `pro packages upload` against a gateway profile created the record (`201`), uploaded the file and verified it: a 195 KB test file here, and a 385 MB package in the release's own verification, where the server's SHA3-512, SHA-256, MD5 and size all matched. A gateway upload now goes out over **HTTP/1.1, chunked, with no declared `Content-Length`**, which is how the Platform SDK frames it. CloudFront's 64 KiB per-stream HTTP/2 window caps one upload near 4 MiB/s, and a declared length was refused with a 502 at about 1.04 GiB where the same 1.43 GiB file uploaded whole without one. `-vv` shows the framing. A direct instance connection is unmeasured and keeps HTTP/2 and the declared length.
+>
+> The SDK's 2 GiB ceiling applies, and the 120 second response-header timeout runs after the last chunk. A gateway upload that hits the CDN/WAF is reported as below. The response is CloudFront's own error page, names no rule and carries no trace ID. Retry a single request cold and report it to Jamf, or upload through an instance profile (`auth-method: oauth2` or `token`).
 >
 > ```
 > This is the gateway's CDN/WAF, not Jamf and not your API privileges, so no role change
@@ -1736,8 +1805,6 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 > say which one fired. There is no client-side fix — retry a single request cold, and
 > report it to Jamf.
 > ```
->
-> The response is CloudFront's own error page: it names no rule and carries no trace ID. There is no client-side workaround.
 
 ```bash
 # Upload a package file
@@ -1997,7 +2064,7 @@ With `--auth-method token` (pre-existing bearer token) the CLI omits `expires_at
 
 ## Gateway Profiles: Refused Commands
 
-On a platform gateway profile (`auth-method: platform`), **59 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They sit outside the gateway's published Jamf Pro or Classic API. Several still answer today, on transitional routes.
+On a platform gateway profile (`auth-method: platform`), **53 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They sit outside the gateway's published Jamf Pro or Classic API. Several still answer today, on transitional routes.
 
 List them from the binary in hand:
 
@@ -2042,16 +2109,16 @@ token).
 
 **No refused command names a successor today**, so no refusal or `--help` line carries a *use this instead* sentence, and no refused row in `commands -o json` carries a `gatewaySuccessor` key.
 
-The families affected, all 59:
+The families affected, all 53:
 
 | Refused | Count | Notes |
 |---------|-------|-------|
-| `pro mobile-devices` MDM actions | 16 | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `restart`, `settings`, `shutdown`, `stop-mirroring`, `unlock-user-account`. See [Device Actions](#device-actions) |
+| `pro mobile-devices` MDM actions | 14 | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `settings`, `stop-mirroring`, `unlock-user-account`. `restart` and `shutdown` are served since v1.33.0. See [Device Actions](#device-actions) |
 | `pro api-integrations` | 7 | `apply`, `client-credentials`, `create`, `delete`, `get`, `list`, `update` |
 | `pro classic-computer-configs` | 7 | The resource and its six verbs. Dead resource; the instance 404s it too |
 | `pro api-authentication` | 6 | `current`, `invalidate-token`, `keep-alive`, `list`, `oauth-token`, `token`. The instance's own `/v1/auth` endpoints |
 | `pro api-roles` | 6 | `apply`, `create`, `delete`, `get`, `list`, `update`. Use Jamf Pro's own UI or an instance profile |
-| `pro computer-inventory` MDM actions | 8 | `disable-remote-desktop`, `enable-remote-desktop`, `lock`, `restart`, `set-auto-admin-password`, `set-recovery-lock`, `settings`, `shutdown`. `erase`, `remove-mdm` and `flush-commands` still work |
+| `pro computer-inventory` MDM actions | 4 | `lock`, `set-auto-admin-password`, `set-recovery-lock`, `settings`. `erase`, `remove-mdm` and `flush-commands` still work, and since v1.33.0 so do `restart`, `shutdown`, `enable-remote-desktop` and `disable-remote-desktop` (see [Send MDM command to a group](#send-mdm-command-to-a-group)) |
 | `pro jamf-pro-initialization` | 3 | `initialize`, `initialize-database-connection`, `platform-initialize`. Bootstraps an on-prem Jamf Pro from an activation code; not applicable to a cloud tenant |
 | `pro api-role-privileges` | 2 | `list`, `search` |
 | `pro environment-type get` | 1 | |
@@ -2061,7 +2128,7 @@ The families affected, all 59:
 
 `pro auth token` and `platform auth token` are hand-written and are **not** refused; use those to print a token.
 
-Seven of the 59 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"not declared by the gateway's Classic API 11.32.0"*. The gateway's published Classic API is now at the same version as its Jamf Pro API, so the resource is absent at the current version rather than a stale one: it is dead, not pending. The instance 404s it too.
+Seven of the 53 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"not declared by the gateway's Classic API 11.32.0"*. The gateway's published Classic API is now at the same version as its Jamf Pro API, so the resource is absent at the current version rather than a stale one: it is dead, not pending. The instance 404s it too.
 
 Keep the gateway profile for Platform API work and add an `oauth2` profile pointed at the Jamf Pro instance for the refused commands:
 
@@ -2136,7 +2203,7 @@ jamf-cli version -o json                   # Structured version report
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--credentials` | `existing` | `existing`: you supply the client ID and secret for an API client you already created in Jamf Pro (Settings > API roles and clients); its own API role decides what the CLI can do. `create`: authenticates with a Jamf Pro account, creates an API role and client, and generates credentials. The username and password are never stored. |
-| `--scope` | `standard` | `read-only`, `standard` or `full-admin`. Scopes the role `--credentials create` builds. Refused with `existing`. |
+| `--scope` | `standard` | `read-only`, `standard` or `full-admin`. Scopes the role `--credentials create` builds. Refused with `existing`. Since v1.33.0 `standard` withholds the privileges that change privileges or logins; see [[Setup Guide]]. |
 | `--rotate-credentials` | false | Regenerate client credentials for an existing integration. `--credentials create` only. |
 | `--profile-name` | `default` | Profile name to write. Ignored with `--from-file`. |
 | `--url` | | Jamf Pro server URL |

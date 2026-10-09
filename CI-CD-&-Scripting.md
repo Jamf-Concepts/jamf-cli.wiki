@@ -608,7 +608,7 @@ Audit the whole surface up front. `commands` needs no auth, so this runs in any 
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-`POST /v2/mdm/commands` is unpublished, so all 24 MDM device actions under `pro mobile-devices` (16) and `pro computer-inventory` (8) are refused on a gateway profile, 24 of the 59 refused entries in this binary. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
+`POST /v2/mdm/commands` is unpublished, so 18 MDM device actions under `pro mobile-devices` (14) and `pro computer-inventory` (4) are refused on a gateway profile, 18 of the 53 refused entries in this binary. `restart`, `shutdown` and, on computers, remote desktop work there since v1.33.0, sent through the Platform API or the Classic API. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
 
 `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request. Treat it as a stopgap for one job. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` instead of unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning.** Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
 
@@ -637,16 +637,16 @@ This bites hardest through `JAMF_CLI_ARGS`, which is prepended to *every* invoca
 
 ### Handling partial batch failures (exit 7)
 
-Since v1.19.0, batch commands return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure: `pro bulk *`, generated `bulk-delete`, `pro backup`, `protect backup` and `protect restore`.
+Since v1.19.0, batch commands return exit code **7** (`partial_failure`) when some items succeed and some fail, distinct from a total failure: the policy and group-member commands (`pro classic-policies enable` / `disable`, `pro classic-computer-groups add-members` and the like; v1.33.0 moved them off `pro bulk`), the `pro computer-inventory` and `pro mobile-devices` device actions (v1.33.0; they exited 1 before), generated `bulk-delete`, `pro backup`, `protect backup` and `protect restore`.
 
 The three backup/restore commands **exit non-zero by default**: a backup that exits 0 with a resource missing looks the same as a good one to the job that scheduled it. `--allow-partial-failure` (a global flag) downgrades it to a warning and exit 0. In CI you can treat 7 as a hard failure or tolerate it:
 
 ```bash
 # Fail the job on any partial failure (default: exit 7 is non-zero)
-jamf-cli pro bulk enable-policies --category "Onboarding" --yes -o json
+jamf-cli pro classic-policies enable --category "Onboarding" --yes -o json
 
 # Best-effort: keep going and exit 0 even if a few items failed
-jamf-cli pro bulk enable-policies --category "Onboarding" --yes \
+jamf-cli pro classic-policies enable --category "Onboarding" --yes \
   --allow-partial-failure -o json
 
 # Or branch on the code explicitly

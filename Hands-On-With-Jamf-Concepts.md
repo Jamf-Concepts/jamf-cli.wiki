@@ -1,6 +1,6 @@
 A guided walk through `jamf-cli`, run against a shared sandbox, then a buffet to pick from. No prior `jamf-cli` experience needed.
 
-The machine in front of you already holds `jamf-cli` and a saved sandbox profile. We checked every command below against that sandbox on **v1.31.1**. Each snippet is one command — use the copy button and paste into Terminal.
+The machine in front of you already holds `jamf-cli` and a saved sandbox profile. We checked every command below against that sandbox on **v1.31.1**, and the bulk-operation and profile-conversion commands again on **v1.33.0**. Each snippet is one command — use the copy button and paste into Terminal.
 
 > **Already know the CLI?** Skip to [Buffet](#buffet) and pick what interests you. Ask Keaton or Neil anything.
 
@@ -391,36 +391,36 @@ jamf-cli pro classic-computer-groups create --scaffold
 
 ### Bulk operations
 
-Every bulk command prints a preview first and changes nothing until you pass `--yes`.
+A list, a group or a filter prints a preview first and changes nothing until you pass `--yes`.
 
 Preview adding one group's members to the static group:
 
 ```bash
-jamf-cli pro bulk add-to-group --target-group "JNUC Lab - Rotation" --group "JNUC Lab - macOS 26"
+jamf-cli pro classic-computer-groups add-members --name "JNUC Lab - Rotation" --from-group "JNUC Lab - macOS 26"
 ```
 
 Now add them:
 
 ```bash
-jamf-cli pro bulk add-to-group --target-group "JNUC Lab - Rotation" --group "JNUC Lab - macOS 26" --yes
+jamf-cli pro classic-computer-groups add-members --name "JNUC Lab - Rotation" --from-group "JNUC Lab - macOS 26" --yes
 ```
 
 Remove them again:
 
 ```bash
-jamf-cli pro bulk remove-from-group --target-group "JNUC Lab - Rotation" --group "JNUC Lab - macOS 26" --yes
+jamf-cli pro classic-computer-groups remove-members --name "JNUC Lab - Rotation" --from-group "JNUC Lab - macOS 26" --yes
 ```
 
 Preview an MDM command to 12 devices:
 
 ```bash
-jamf-cli pro bulk send-command --command BlankPush --group "JNUC Lab - macOS 26"
+jamf-cli pro computer-inventory blank-push --group "JNUC Lab - macOS 26" --dry-run
 ```
 
 A destructive command needs two flags, not one:
 
 ```bash
-jamf-cli pro bulk send-command --command EraseDevice --group "JNUC Lab - macOS 26" --yes
+jamf-cli pro computer-inventory erase --group "JNUC Lab - macOS 26" --yes --confirm-destructive
 ```
 
 ### Blueprints (Platform API)
@@ -484,7 +484,7 @@ jamf-cli pro classic-macos-config-profiles list -o table
 Convert it, with your initials in the name:
 
 ```bash
-jamf-cli pro blueprints import-profile 9650 --blueprint-name "zz-$ME-ddm"
+jamf-cli pro blueprints import-profile 9650 --convert --blueprint-name "zz-$ME-ddm"
 ```
 
 The output names each payload, says which native DDM component it maps to, and warns about the keys that have no DDM equivalent.
@@ -612,7 +612,7 @@ The MCP server gives a connected model three tools: `list_commands`, `run_comman
 | 45 computers, 60 mobile devices, 192 users | simulated inventory |
 | `JNUC Lab - MacBook Fleet` | smart group, 30 members, criterion `Model like MacBook` |
 | `JNUC Lab - macOS 26` | smart group, 12 members, criterion `Operating System Version like 26.` |
-| `JNUC Lab - Rotation` | static group, empty — the target for `bulk add-to-group` |
+| `JNUC Lab - Rotation` | static group, empty: the target for `add-members` |
 | `JNUC Lab - Playground` | disabled policy, scoped to `JNUC Lab - MacBook Fleet` |
 | `JNUC Lab - Math Settings` | blueprint with one DDM math-settings component |
 | `JNUC Lab - CIS Level 1 (Monitor)` | compliance benchmark, 104 rules, monitor mode |

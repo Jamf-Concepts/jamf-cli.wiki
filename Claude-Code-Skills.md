@@ -54,9 +54,11 @@ The agent works through `jamf-cli` and calls no Jamf API itself.
 2. Runs `--scaffold` for the exact JSON template from the installed binary
 3. Constructs the body from those two sources, never from memory
 
-A `PreToolUse` hook fires as the agent is about to run a mutating command, reminding it to complete these steps.
+A `PreToolUse` hook fires as the agent is about to run a mutating command, reminding it to complete these steps. **Since v1.33.0 the reminder reaches the model.** Earlier versions of the hook printed it to stderr and exited 0, which Claude Code sends only to the debug log, so no model ever read it. The hook now returns the text as `hookSpecificOutput.additionalContext` on stdout. It still exits 0 and sets no permission decision, so it never blocks or approves a command.
 
 `--scaffold` is the source that cannot go stale: the binary you are about to run renders it from the spec it was built from. Step 1 depends on a repository layout, and v1.29.0 moved it: the Jamf Pro API is one normalised document, `specs/JamfProAPI.yaml`, in place of 165 per-resource `specs/<ResourceName>.yaml` files. A plugin copy installed before then asks for a path that no longer exists, so re-run `/plugin install jamf-cli-skills@jamf-cli` and read a 404 on a spec fetch as a stale plugin.
+
+**The spec filenames the skill and hook named were wrong until v1.33.0.** They told the agent to fetch `specs/<ResourceName>.yaml` and Platform files such as `blueprints-api.json`; none of those exist. They now name `specs/JamfProAPI.yaml`, `specs/AppInstallers.yaml` and the real `specs/platform/` filenames (`blueprints_api.json`, `compliance_benchmark_engine.json`, `device_inventory_api.json`, `device_group_inventory_api.json`, `declaration_reporting_service.json`). `JamfProAPI.yaml` is 1.6 MB and WebFetch truncates it before `paths:`, so for a Jamf Pro resource the skill shows the agent how to find the path key with `grep` and print that one operation with `awk`. Classic bodies come from `specs/classic/schemas.json`. Update the plugin to get the corrected text.
 
 The layout is unchanged in v1.30.0, and `specs/` still holds exactly two Jamf Pro documents. The second one is the trap: App Installers is described by `specs/AppInstallers.yaml` and is absent from `JamfProAPI.yaml`, so an agent fetching the normalised document for `pro app-installers*` gets a 200 and no schema, which is harder to notice than a 404. Fall back to `--scaffold` and `create --help` there.
 

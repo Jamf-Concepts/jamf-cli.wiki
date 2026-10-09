@@ -28,7 +28,7 @@ Color is gated on the terminal too: the CLI disables ANSI color whenever stdout 
 - A job that passes `--out-file` and reads stdout reads **nothing**, because the payload goes to the file it asked for.
 - A job that passes `--select` or `--compact` and parses whole rows receives narrowed rows.
 
-Two previews are exempt. The `--yes` confirmation tables on `pro bulk` and on the bulk-targeting device actions stay a **table whatever `-o` says**, and stay out of the `--out-file` data file: their contract is a preview on stdout with the mutation log on stderr, so a format switch meant for the payload leaves the thing you are confirming alone.
+Two previews are exempt. The `--yes` confirmation tables on `pro bulk`, on the bulk-targeting device actions and (v1.33.0+) on the `classic-policies enable` / `disable` and group `add-members` / `remove-members` previews stay a **table whatever `-o` says** (wire-checked: `-o json` on a `--from-group` preview still prints the table), and stay out of the `--out-file` data file: their contract is a preview on stdout with the mutation log on stderr, so a format switch meant for the payload leaves the thing you are confirming alone.
 
 `pro group-tools export` renders through its own `--format` (`yaml` or `json`), and a `multi` aggregation captures each profile's output and re-renders it one section per merged key. Both sit outside the global `-o` and both honour the projection flags, `multi` applying `--field` per section as a `pro report` section does.
 
@@ -382,8 +382,25 @@ Verbose is a **count flag**: repeat to add detail. Three levels (added in v1.14.
 
 ```
 --> GET https://jamf.company.com/api/preview/computers
-<-- 200 200 OK
+<-- HTTP/2.0 200 OK
 ```
+
+**`-v` works for every product (v1.33.0+).** The flag is documented as "show HTTP requests/responses", but Jamf Protect, Jamf School and Jamf Security Cloud logged nothing. They now share the Jamf Pro and Platform transport, wrapped below the retry loop. Protect carries no retry labels, because every call is a POST to one GraphQL URL. Security Cloud is covered by unit tests only, with no live profile behind the claim.
+
+**`-vv` shows the headers the request was written with (v1.33.0+).** It used to dump the request's header map, which holds no `Host`, `Content-Length`, `Transfer-Encoding` or HTTP/2 pseudo-headers, so a trace could not tell you how a request was framed. Request headers are now traced from the wire, and the `<--` line names the protocol; it used to print the status code twice (`<-- 200 200 OK`). Wire-checked through a platform gateway profile:
+
+```
+--> GET https://eu.api.jamfcloud.com/pro/v1/categories?page=0&page-size=2000
+    :authority: eu.api.jamfcloud.com
+    :method: GET
+    :path: /pro/v1/categories?page=0&page-size=2000
+    :scheme: https
+    x-environment-id: 6e852884-...
+    authorization: [redacted]
+<-- HTTP/2.0 200 OK
+```
+
+An upload shows its framing: `--> POST .../packages/447/upload (200250 bytes, chunked, attempt 1/3)` with `Transfer-Encoding: chunked`, answered `<-- HTTP/1.1 201 Created`. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
 
 ### Retries are labelled
 

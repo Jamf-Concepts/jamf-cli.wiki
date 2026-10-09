@@ -20,7 +20,8 @@ Since v1.19.0, a batch operation where some items succeed and some fail returns 
 
 Commands that emit exit 7:
 
-- `pro bulk` operations (group membership, policy enable/disable, MDM send-command)
+- `pro classic-computer-groups` / `classic-mobile-device-groups` `add-members` and `remove-members`, `pro classic-policies enable` and `disable`, and the deprecated `pro bulk` operations they replace
+- the `pro computer-inventory` and `pro mobile-devices` device actions (v1.33.0+), when some devices succeed and some fail or some `--from-file` lines do not resolve; they exited 1 before
 - `pro backup` (some objects export, some fail)
 - generated `bulk-delete` (`--from-file` / `--group`), which continues past per-item failures, tallies results, then returns 7
 - `dashboard` (v1.31.0+), where some report sections collected and some failed. The report is still written, and carries an in-HTML banner naming what is missing. A product the credential cannot reach at all is omitted rather than failed, and exits 0. See [[Fleet Dashboard]]
@@ -45,7 +46,7 @@ The CLI refuses both directions **before sending a request**, including before t
 
 Both checks key on the **resolved auth method**, so env-var credentials in CI behave as a named profile does. See [[CI/CD & Scripting#Authentication in CI]].
 
-The refusal reaches everyday device actions. `POST /v2/mdm/commands` is absent from the published surface, so all 16 MDM subcommands under `pro mobile-devices` (`lock`, `restart`, `shutdown`, `enable-lost-mode`, `clear-passcode`, …) and 8 under `pro computer-inventory` (`lock`, `restart`, `set-recovery-lock`, …) are refused on a gateway profile: 24 of the 59 refused entries in this binary. For those, keep a second `oauth2` or `token` profile pointed at the Jamf Pro instance.
+The refusal reaches everyday device actions. `POST /v2/mdm/commands` is absent from the published surface, so 14 MDM subcommands under `pro mobile-devices` (`lock`, `enable-lost-mode`, `clear-passcode`, …) and 4 under `pro computer-inventory` (`lock`, `set-recovery-lock`, `set-auto-admin-password`, `settings`) are refused on a gateway profile: 18 of the 53 refused entries in this binary. Since v1.33.0, `restart` and `shutdown` on both resources, and remote desktop on computers, go through the Platform API or the Classic API instead of being refused. For those, keep a second `oauth2` or `token` profile pointed at the Jamf Pro instance.
 
 A refusal names its replacement where one ships in the same binary: in the runtime message, in that command's `--help`, and as `gatewaySuccessor` in the catalog. No refused command names a successor today, so each refusal points at an instance profile.
 

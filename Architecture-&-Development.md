@@ -99,7 +99,7 @@ Two optional interfaces, both implemented by `OAuth2Provider` and `PlatformOAuth
 - **Authentication**: injects `Authorization: Bearer <token>` from the active provider
 - **Retry**: 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` on a 429.
 - **Error mapping**: HTTP 401 to exit 3, 403 to exit 5, 404 to exit 4, 429 to exit 6
-- **Verbose logging**: `-->` / `<--` lines on **stderr** under `--verbose`. Count flag: `-v` request/response lines, `-vv` adds headers, `-vvv` adds bodies (v1.14.0+)
+- **Verbose logging**: `-->` / `<--` lines on **stderr** under `--verbose`. Count flag: `-v` request/response lines, `-vv` adds headers (traced from the wire since v1.33.0), `-vvv` adds bodies (v1.14.0+). Protect, School and Security Cloud log under it too since v1.33.0, through the shared `verboseTransport`
 - **Path normalization**: prepends `/api` to OpenAPI paths that lack it
 
 ### Client Middleware Chain (`root.go`)
@@ -600,23 +600,20 @@ make generate
 # Verify generated code is up to date (same check CI runs)
 make verify-generated
 
-# Sync specs from jamf/jss repo (see docs/sync-specs.md for full process)
-make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server
-
-# OR sync from a consolidated /api/schema/ monolith (v1.14.0+)
-make sync-spec JAMF_MONOLITH_SPEC=./monolith.json
+# Sync from a consolidated /api/schema/ monolith (v1.14.0+), the only route
+make sync-spec JAMF_MONOLITH_SPEC=./monolith.json JAMF_PRO_VERSION=11.32.0
 ```
 
-Two sync pipelines:
+One sync pipeline:
 
 - **A consolidated document** (`make sync-spec`, the route to use): takes a single OpenAPI document, the `/api/schema/` endpoint on any Jamf Pro instance or any local or URL-hosted bundle. `monolith.Normalise` writes it to `specs/JamfProAPI.yaml`, `ExtractSubtree` derives `specs/AppInstallers.yaml` from the SDK's `pro_api.json` (`AppInstallerSubtree` / `AppInstallerSpecs` in `generator/monolith/overrides.go`), and `PruneStaleSpecs` removes anything a previous per-resource split left behind. The normalisation is deterministic, so re-ingesting the same document is a no-op, and a document with no paths is refused instead of emptying the command tree.
-- **Per-resource specs** (`make sync-specs`): copies `**/swagger_docs/uapi/*.yaml` from a `jamf/jss` checkout. **This route has not been updated for the one-document layout and will not work as written.** It opens with `rm -f specs/*.yaml`, deleting the normalised document and `AppInstallers.yaml`. Use `make sync-spec`.
+**`make sync-specs` is retired (v1.33.0).** It copied specs out of a `jamf/jss` checkout and opened with `rm -f specs/*.yaml`, so a run deleted `specs/JamfProAPI.yaml` and `specs/AppInstallers.yaml`, and with them every `pro app-installers*` command. It carried no endpoint that an instance's `/api/schema/` lacks, by method and path, at build `11.32.0-t1787580540993`. The target now refuses and names `make sync-spec`, and `.github/workflows/sync-specs.yaml` is deleted.
 
 **`PruneStaleSpecs` exempts the App Installer specs.** `ExtractSubtree` only runs when the coverage sync is pointed at an SDK drop, so a plain `make sync-spec` derives `specs/AppInstallers.yaml` from nothing and it never enters the keep list. It was pruned as stale, taking all four App Installer commands with it, reported as a routine prune, on a route that drops private endpoints by design. The exemption is now every filename in `AppInstallerSpecs` (`generator/monolith/overrides.go`), derived from the route table rather than a second list, so a family added there is protected without a matching edit in `PruneStaleSpecs`. The keep list no longer decides the fate of a spec the run could not have produced.
 
 `TagFilenameOverrides`, `DroppedTags`, `PreservedSpecs` and `monolith.Split` went with the split layout; the naming-knob table above names their replacements.
 
-`specs/.spec-version` tracks the current Jamf Pro spec version and the Makefile bakes it into the binary, so both sync targets require `JAMF_PRO_VERSION`.
+`specs/.spec-version` tracks the current Jamf Pro spec version and the Makefile bakes it into the binary, so `make sync-spec` requires `JAMF_PRO_VERSION`.
 
 ### Classic API generator
 
@@ -675,7 +672,6 @@ Endpoints whose shape the manifest cannot express are hand-written. `computerapp
 
 | Target | Description |
 |--------|-------------|
-| `make sync-specs JAMF_SERVER_PATH=… JAMF_PRO_VERSION=…` | Per-resource Jamf Pro specs from a `jamf/jss` checkout, then regenerate |
 | `make sync-spec JAMF_MONOLITH_SPEC=… JAMF_PRO_VERSION=…` | Split a consolidated `/api/schema/` monolith into `specs/`, then regenerate |
 | `make sync-platform-specs-from-sdk` | Fetch the SDK's `api/` specs (its `main` by default) and regenerate; also refreshes gateway coverage |
 | `make sync-platform-specs` | Copy from an existing `specs/.platform-source/` drop and regenerate |
@@ -696,11 +692,11 @@ Endpoints whose shape the manifest cannot express are hand-written. `computerapp
 
 ## Building from Source: Go 1.27
 
-`go.mod` declares `go 1.27.0`. The default `GOTOOLCHAIN=auto` fetches it, so a normal `go build` or `go install` works; a **pinned older toolchain fails**. Binary releases are unaffected, this concerning a build from source alone.
+`go.mod` declares `go 1.27.2` (v1.33.0 moved it from 1.27.0, because the Platform SDK v1.3.0 requires 1.27.2). The default `GOTOOLCHAIN=auto` fetches it, so a normal `go build` or `go install` works; a **pinned older toolchain fails**. Binary releases are unaffected, this concerning a build from source alone.
 
 The toolchain is pinned in three places:
 
-1. `go.mod`, at `go 1.27.0`
+1. `go.mod`, at `go 1.27.2`
 2. CI, via `actions/setup-go` with `go-version-file: go.mod`
 3. `make generate` and `make fmt`, which both export `GOTOOLCHAIN=$(GO_PINNED_TOOLCHAIN)`, derived from that same `go.mod` line
 
@@ -725,15 +721,7 @@ The toolchain is pinned in three places:
 
 ### Syncing specs for a new Jamf Pro version
 
-Two pipelines. Pick whichever source is available.
-
-**A. Monorepo checkout (per-resource specs):**
-
-1. `make sync-specs JAMF_SERVER_PATH=/path/to/jamf-pro-server JAMF_PRO_VERSION=11.32.0`
-2. Review: `git diff --stat -- internal/commands/pro/generated/`
-3. Run: `make test`
-
-**B. Consolidated `/api/schema/` monolith (v1.14.0+):**
+One pipeline, from a consolidated `/api/schema/` document. The per-resource route from a `jamf/jss` checkout (`make sync-specs`) is retired.
 
 1. Fetch the monolith (needs auth):
    `curl -H "Authorization: Bearer $JAMF_TOKEN" https://<instance>/api/schema/ -o monolith.json`
@@ -741,11 +729,11 @@ Two pipelines. Pick whichever source is available.
 3. Review: `git diff --stat -- specs/ internal/commands/pro/generated/`
 4. Run: `make test`
 
-Both routes require `JAMF_PRO_VERSION`. It is written to `specs/.spec-version`, which the Makefile bakes into the binary.
+The target requires `JAMF_PRO_VERSION`. It is written to `specs/.spec-version`, which the Makefile bakes into the binary.
 
-Route B is the one the 11.32.0 ingest used, against a live instance's `/api/schema/` reporting `11.32.0-t1787580540993`: **551 paths, 823 operations**. That is wider than the gateway's published view of the same API (478 paths, 704 operations) and is meant to be: route B carries the instance's own complete surface, where the gateway's copy is version-filtered down to what it publishes.
+The 11.32.0 ingest used it against a live instance's `/api/schema/` reporting `11.32.0-t1787580540993`: **551 paths, 823 operations**. That is wider than the gateway's published view of the same API (478 paths, 704 operations) and is meant to be: the instance's own document carries its complete surface, where the gateway's copy is version-filtered down to what it publishes.
 
-After either ingest, a **new tag** surfaces as a new resource command and trips `TestApplyProGroups_AllCommandsGrouped`. Wire the command into the correct `proGroupMap` entry in `internal/commands/groups.go`.
+After an ingest, a **new tag** surfaces as a new resource command and trips `TestApplyProGroups_AllCommandsGrouped`. Wire the command into the correct `proGroupMap` entry in `internal/commands/groups.go`.
 
 ### Adding a new Jamf Pro hand-written command
 

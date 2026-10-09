@@ -9,7 +9,7 @@ The **[[Setup Guide]]** takes you from installation to your first command.
 For Jamf Pro, **platform gateway setup (`jamf-cli platform setup`) is the recommended path**. It routes Pro API traffic through the Jamf Platform Gateway and enables the Platform API commands (blueprints, compliance benchmarks, DDM reports), the Jamf Platform namespace and the gateway-served half of Jamf Security Cloud. Two things to know before you commit to it:
 
 - A gateway credential is created at one of **three scope levels** (organization, platform environment or tenant) and only works with the level it was created at. Prefer a **platform environment**. See [[Configuration & Profiles]].
-- Some Jamf Pro and Classic commands sit outside the gateway's published API and are **refused on a gateway profile** with exit code 8, including MDM device actions such as `lock`, `restart` and lost mode. Keep a second `oauth2` profile against the instance for those. The full list and the reasoning are in [[Platform API GA Migration]].
+- Some Jamf Pro and Classic commands sit outside the gateway's published API and are **refused on a gateway profile** with exit code 8, including MDM device actions such as `lock` and lost mode. Keep a second `oauth2` profile against the instance for those. The full list and the reasoning are in [[Platform API GA Migration]].
 
 For installation and releases, see the [GitHub repository](https://github.com/Jamf-Concepts/jamf-cli).
 
@@ -34,6 +34,11 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.33.0** narrows `pro setup --scope standard`, replaces `import-profile --legacy` with `--convert`, deprecates `pro bulk`, and refuses more writes over MCP.
+  - **`standard` no longer grants privileges that change privileges or logins** (API roles, integrations, accounts, LDAP, SSO, SMTP). A role an earlier setup created keeps its old privileges until you re-run `pro setup --credentials create --scope standard`. See [[Setup Guide#Scope options]].
+  - **`pro blueprints import-profile` keeps the profile as installed** and takes over the installed copy where it can. `--legacy` is gone; scripts that relied on native DDM conversion add `--convert`. See [[Platform API Commands#Import Classic Profile as Blueprint]].
+  - **`pro bulk` moved to the resources it acts on**: `classic-policies enable` / `disable`, `classic-computer-groups` and `classic-mobile-device-groups` `add-members` / `remove-members`. `bulk send-command` now refuses ten of its twelve commands (exit 8). Device actions exit 7, not 1, on a partial failure. See [[Jamf Pro Commands#Bulk Operations]].
+  - **MCP `run_command` refuses the writes that change who can log in** to a Jamf product. See [[MCP Server]].
 - **v1.32.0** reads device secrets from files (`--new-password-file`, `--pin-file`, `--unlock-token-file`) and refuses a credential field in `--set`. See [[Jamf Pro Commands#Device Actions]].
 - **v1.30.0** gives the Classic `scope` subcommands an ID positional, with `--name` for a name. See [[Jamf Pro Commands]].
 - **v1.29.0** renamed the `pro` resource commands. The old names warn on stderr and stop working after 2027-03-09. See [[Pro Command Renames]].
