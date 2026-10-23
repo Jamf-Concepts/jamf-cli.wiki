@@ -23,7 +23,7 @@ profiles:
     client-secret: keychain:jamf-cli/prod/client-secret
 ```
 
-The values live in macOS Keychain (or Linux `secret-service`).
+The values live in macOS Keychain (or Linux `secret-service`). On macOS the item's access rule trusts the jamf-cli binary that wrote it (v1.34.0+; see [Keychain items trust jamf-cli](#keychain-items-trust-jamf-cli)).
 
 ## Credential Input Policy
 
@@ -138,7 +138,23 @@ Profile "prod" removed.
 
 On headless systems, use `config add-profile` with `env:` or `file:` instead.
 
-**Validating:** run `config validate` to check that every secret resolves before you deploy.
+**Validating:** run `config validate` to check that every secret resolves before you deploy. A resolved credential reports `set`, which does not prove the server still accepts it; `config validate --auth` does (v1.34.0, see [[Configuration & Profiles#Validate]]).
+
+### Keychain items trust jamf-cli
+
+**Since v1.34.0, jamf-cli on macOS writes a keychain item through Security.framework in its own process, so the item's access rule trusts the signed jamf-cli binary.** Earlier releases wrote through `/usr/bin/security`. An item written that way trusted Apple's tool, and any process running as you could read the credential back with `security find-generic-password -w` while the login keychain was unlocked, with no prompt (#430).
+
+This is a breaking change, and the release notes record what it asks of you:
+
+- **The first read of each `jamf-cli` item re-creates it.** The signed release reads it without a prompt afterwards. Items under another service name, from `keychain:<service>/...` references you wrote yourself, are read as before and left alone.
+- **Downgrading to 1.33 or earlier after the migration** breaks those items for the older release. It reads through `/usr/bin/security`, which the item no longer trusts, so it asks for the login keychain password and fails where no dialog can show: SSH, CI, a launch daemon. Answering "Always Allow" in that dialog puts `/usr/bin/security` back on that item's access list.
+- **A binary you built from source** (`go install ...@latest`) is trusted by its code hash alone, so every rebuild prompts once per item and fails headless. Use a signed release, or store the secret as an `env:` or `file:` reference.
+- **A migration killed midway** (a cancelled `jamf-cli mcp` tool call, for example) can lose the item. Security.framework refuses a second item while the old one exists, so the old one has to be deleted first. Store the credential again with the `setup` command of the product that owns the profile (`pro setup`, `platform setup` and so on).
+- **Concurrent jamf-cli processes** take a lock on `<user cache dir>/jamf-cli/keychain.lock` during migration, so a process that reads mid-migration waits for the result instead of reporting a stored credential missing.
+
+When macOS refuses a read, the error names both causes, a locked keychain (with the unlock command) and an item written by another build, and the remedy for each. Linux and Windows are unchanged and keep using the system credential store through go-keyring.
+
+The access-rule details above are from the v1.34.0 release notes, which recorded them with `security dump-keychain -a` on macOS Tahoe.
 
 ### Keychain write failures
 

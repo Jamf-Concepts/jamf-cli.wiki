@@ -125,6 +125,19 @@ Read a token from a mounted secret file:
 jamf-cli pro computers list --token-file /run/secrets/jamf-token --no-input -o json
 ```
 
+### Check a credential before the job runs
+
+`config validate` reads the config file and ignores the `JAMF_*` variables. A credential row reports `set` when its `env:`, `file:` or `keychain:` reference resolves, which does not prove the server accepts it, so a job that guards on a rotated secret needs `--auth` (v1.34.0+), which does one token exchange per `oauth2` and `platform` profile and skips the token cache:
+
+```bash
+# Exit status is the gate: any fail row exits 1
+jamf-cli config validate --auth -o table
+```
+
+A script written for v1.33.0 that matches `"status": "pass"` on the `client-id`, `client-secret` or `token` rows has to accept `set` as well. A `fail` row makes `validate` exit 1.
+
+On macOS a `keychain:` secret is readable without a prompt only by the signed release that wrote it (v1.34.0+). A runner that downgrades jamf-cli, or builds it from source, gets a password prompt that cannot show headless. Use `env:` or `file:` references in CI. See [[Secrets & Keychain#Keychain items trust jamf-cli]].
+
 ### Config file with env references
 
 Create a config file that references CI environment variables:
@@ -608,7 +621,7 @@ Audit the whole surface up front. `commands` needs no auth, so this runs in any 
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-`POST /v2/mdm/commands` is unpublished, so 18 MDM device actions under `pro mobile-devices` (14) and `pro computer-inventory` (4) are refused on a gateway profile, 18 of the 53 refused entries in this binary. `restart`, `shutdown` and, on computers, remote desktop work there since v1.33.0, sent through the Platform API or the Classic API. A job that issues device commands needs a second `oauth2` profile pointed at the instance.
+This binary refuses 36 `pro` entries on a gateway profile. Since v1.34.0 the MDM device actions are not among them: the gateway publishes `POST /pro/v2/mdm/commands`, so `lock`, `restart`, `unlock-user-account`, lost mode and the rest of `pro mobile-devices` and `pro computer-inventory` work on a gateway credential. A job that sends them needs `destructive-device-actions:execute`, `device-actions:execute`, `local-admin-passwords:execute` and `recovery-lock:execute` on its integration, and gets `403 BAD_PERMISSIONS` without them. v1.33.0 and earlier refuse them with exit 8.
 
 `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an **unpublished** refusal to a stderr warning and sends the request. Treat it as a stopgap for one job. It is value-parsed with Go's `strconv.ParseBool`, so a runner that exports it can turn it off with `JAMF_CLI_ALLOW_UNPUBLISHED=0` instead of unsetting it. **Neither `--quiet` nor `--no-hints` silences the warning.** Full detail in [[Error Handling & Exit Codes#Refused by Policy (exit 8)]] and [[Platform API GA Migration]].
 

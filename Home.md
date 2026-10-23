@@ -34,6 +34,12 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.34.0** moves macOS keychain items to a rule that trusts jamf-cli, changes what `config validate` reports, and serves the MDM device actions on a gateway profile.
+  - **macOS keychain items trust jamf-cli, not `/usr/bin/security`.** The first read of each item an earlier release wrote re-creates it. Downgrading to 1.33 or earlier afterwards makes those releases prompt, and fail where no dialog can show. A binary built from source prompts once per item per rebuild. See [[Secrets & Keychain#Keychain items trust jamf-cli]].
+  - **`config validate` reports credentials as `set`, not `pass`.** A script that matches `"status": "pass"` on the `client-id`, `client-secret` and `token` rows needs to accept `set`. The new `--auth` flag sends the credentials to the server. See [[Configuration & Profiles#Validate]].
+  - **`pro packages upload` fails on a transfer that ends in `ERROR`** and on a hash mismatch against any of the three hashes, where it used to wait out a timeout and exit 0. See [[Jamf Pro Commands#File Uploads]].
+  - **`unlock-user-account` exits 1** when Jamf Pro queued no unlock, and `pro computers unlock-user-account` is new. See [[Jamf Pro Commands#Device Actions]].
+  - **`pro environment-type` is gone** (Jamf Pro 11.33.0 dropped the endpoint). On a gateway profile 36 `pro` entries are now refused, down from 53, because the MDM device actions work. See [[Platform API GA Migration]].
 - **v1.33.0** narrows `pro setup --scope standard`, replaces `import-profile --legacy` with `--convert`, deprecates `pro bulk`, and refuses more writes over MCP.
   - **`standard` no longer grants privileges that change privileges or logins** (API roles, integrations, accounts, LDAP, SSO, SMTP). A role an earlier setup created keeps its old privileges until you re-run `pro setup --credentials create --scope standard`. See [[Setup Guide#Scope options]].
   - **`pro blueprints import-profile` keeps the profile as installed** and takes over the installed copy where it can. `--legacy` is gone; scripts that relied on native DDM conversion add `--convert`. See [[Platform API Commands#Import Classic Profile as Blueprint]].
@@ -65,7 +71,7 @@ The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md
 ### Product Commands
 - **[[Jamf Pro Commands]]**: Fleet inventory, device actions, App Installers, reports, audit, backup, bulk ops, Classic API, scope management
 - **[[Platform API Commands]]**: Blueprints, compliance benchmarks, DDM reports, platform devices and groups
-- **[[Jamf Platform Commands]]**: AI Governance, Jamf Account (licensing, partners, SSO) and platform audit, in the `platform` namespace rather than `pro`
+- **[[Jamf Platform Commands]]**: AI Governance, Jamf Account (licensing, partners, environments, tenants, SSO) and platform audit, in the `platform` namespace rather than `pro`
 - **[[Jamf Protect Commands]]**: Plans, analytics and overrides, detection sets, exception sets, USB control, alerts, insights, audit logs, downloads, tenant backup and restore
 - **[[Jamf School Commands]]**: Devices, device groups, users, classes, apps, profiles, locations, iBeacons, DEP devices
 - **[[Jamf Security Cloud Commands]]**: Device risk, device lifecycle, SSE; plus DNS, ZTNA, content categories, device groups, UEM Connect and enrollment through the platform gateway

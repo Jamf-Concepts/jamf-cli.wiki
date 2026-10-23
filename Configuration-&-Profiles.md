@@ -475,7 +475,8 @@ Cleans up any associated keychain items (see [[Secrets & Keychain]]).
 ### Validate
 
 ```bash
-jamf-cli config validate              # structure + secret resolution
+jamf-cli config validate                 # structure + secret resolution, no requests
+jamf-cli config validate --auth          # also exchange each profile's credentials for a token (v1.34.0+)
 jamf-cli config validate --connectivity  # also test server reachability
 
 # Structured output: rows of { scope, name, status, message }
@@ -483,7 +484,38 @@ jamf-cli config validate -o json
 jamf-cli config validate -o table
 ```
 
-`validate` returns exit code 0 when every check passes and non-zero on the first failure. The structured output wires into CI: fail a pipeline when any row has `status: error`.
+Each row reports `pass`, `set` or `fail`. Any `fail` row makes `validate` exit **1**, and it prints `config validation failed`. Without `--auth` and `--connectivity` it sends no requests.
+
+**A credential row reports `set`, not `pass` (v1.34.0).** The `client-id`, `client-secret` and `token` rows, and a Security Cloud profile's `credentials` row, say `set` when the value is present and its `keychain:`, `env:` or `file:` reference resolves. `validate` does not send the credential anywhere, so a secret you rotated in Jamf Pro or Jamf Account still reports `set` and your next command fails with `invalid client credentials`. Earlier releases reported `pass` there. A script that matches `"status": "pass"` on those rows has to accept `set` too. The `fail` rows and the exit code are unchanged.
+
+**`--auth` proves the pair (v1.34.0).** It exchanges each `oauth2` and `platform` profile's client credentials for a token and reports the result on an `auth` row: `pass` with `token issued`, or `fail` with the server's answer. It skips the token cache, so a cached token cannot hide a rotated secret. A `pass` proves the pair is valid and says nothing about the integration's privileges or scope level. `token` and Security Cloud profiles get no `auth` row, because a bearer token can only be tested by spending it on a real request.
+
+Wire-checked on v1.34.0 with four `platform` profiles built from `env:` references:
+
+| Profile | `auth` row |
+|---|---|
+| organization-scoped credential, US gateway | `pass`, `token issued` |
+| environment-scoped credential, EU gateway | `pass`, `token issued` |
+| the same environment credential against the US gateway | `fail` |
+| right ID, wrong secret, EU gateway | `fail` |
+
+Both failures print the same message, because the gateway gives one answer for a wrong region and a wrong secret:
+
+```
+the gateway refused this client ID and secret. Check that you entered the integration's client ID and not an environment or tenant ID, and that the gateway URL is in the region where you registered the integration. Jamf revoked public-beta credentials at GA, so a beta integration needs a replacement in Jamf Account
+```
+
+**Table, CSV and plain output carry a `MESSAGE` column (v1.34.0).** The formatter takes its columns from the first row, which never has a message, so a `fail` row in a table never said why it failed. JSON and YAML are unchanged: a row with no message has no `message` key.
+
+`validate` reads the config file and nothing else. `JAMF_URL`, `JAMF_TOKEN`, `JAMF_CLIENT_ID` and `JAMF_CLIENT_SECRET` override a profile when a command runs, and `validate` ignores them. Run `jamf-cli doctor` to see which of them you have set.
+
+The structured output wires into CI: fail a pipeline when any row has `status: fail`.
+
+```bash
+jamf-cli config validate --auth -o json | jq '.[] | select(.status == "fail")'
+```
+
+With `-o json`, a run that fails prints the error object after the rows on stdout (see [[Error Handling & Exit Codes#Structured JSON Errors]]), so a strict single-document parser sees two documents.
 
 ## Active Profile Resolution
 

@@ -98,6 +98,7 @@ Two optional interfaces, both implemented by `OAuth2Provider` and `PlatformOAuth
 
 - **Authentication**: injects `Authorization: Bearer <token>` from the active provider
 - **Retry**: 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` on a 429.
+- **Gateway pacing (v1.34.0)**: requests on a gateway profile pace themselves in `internal/client/ratelimit.go`, copied from the Platform SDK. The gateway limits per client ID and answers an exhausted budget with a 429 that carries **no** `Retry-After`; its only timing signal is `x-ratelimit-reset`. The client spreads the budget the headers say is left across the time to reset, never waits more than 60 seconds on a header, and on a 429 holds every goroutine until the window ends. A ceiling read from `x-ratelimit-limit` sits on top, because the budget gate alone let a 60-worker burst put 149 requests into one second. Until a response has carried the headers it does nothing, so an instance profile is unaffected.
 - **Error mapping**: HTTP 401 to exit 3, 403 to exit 5, 404 to exit 4, 429 to exit 6
 - **Verbose logging**: `-->` / `<--` lines on **stderr** under `--verbose`. Count flag: `-v` request/response lines, `-vv` adds headers (traced from the wire since v1.33.0), `-vvv` adds bodies (v1.14.0+). Protect, School and Security Cloud log under it too since v1.33.0, through the shared `verboseTransport`
 - **Path normalization**: prepends `/api` to OpenAPI paths that lack it
@@ -158,7 +159,14 @@ Table output shows `id` and `name` first, then status-like columns and key ident
 
 ### Keychain (`internal/keychain/`)
 
-The package uses `go-keyring` for cross-platform keychain access. The `Store` interface has `Get`, `Set` and `Delete`. Reference format: `keychain:service/profile/field`.
+The `Store` interface has `Get`, `Set` and `Delete`. Reference format: `keychain:service/profile/field`. Linux and Windows use `go-keyring` (`zalandoStore`). **On macOS since v1.34.0 an item is written in-process through Security.framework, never through `/usr/bin/security`**, so its access rule trusts the signed jamf-cli binary instead of Apple's tool.
+
+- `securityFramework` (`security_darwin.go`) calls the framework through **purego, not cgo**. The release pipeline builds with `CGO_ENABLED=0` and cross-compiles amd64 on an arm64 runner, and cgo would break both.
+- Each new item carries the description `jamf-cli credential`. That marker tells an in-process item from a legacy one **without decrypting anything**, so the check never shows a prompt.
+- `migratingStore` (`migrate.go`) re-creates a legacy `jamf-cli`-service item the first time it is read. It reads and deletes the legacy item through `/usr/bin/security`, the program that item trusts, and then adds it in-process. Migration, `Set` and `Delete` run under `lockItem`, an in-process mutex plus an `flock` on `<user cache dir>/jamf-cli/keychain.lock`. If the add fails, the legacy item is restored and a warning prints. A kill between the delete and the add loses the item, because `SecItemAdd` refuses a second item while the legacy one exists.
+- An item under any other service name is the user's own and is never rewritten.
+
+See [[Secrets & Keychain#Keychain items trust jamf-cli]] for what this means for users.
 
 ### Overview Command (`internal/commands/pro_overview.go`)
 

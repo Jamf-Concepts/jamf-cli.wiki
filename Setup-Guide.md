@@ -55,13 +55,15 @@ jamf-cli platform setup
 The wizard asks for:
 1. **Profile name** (default: `platform`)
 2. **Region**: US, EU, APAC, or a custom gateway URL
-3. **Client ID and Client Secret**: hidden input, stored in the system keychain
+3. **Client ID and Client Secret**: hidden input, stored in the system keychain. Since v1.34.0 a line above the prompt says where the pair comes from: a Jamf Account Platform API integration, and not the platform environment ID or a tenant ID
 4. **Scope**: the platform environment ID, or a tenant ID, or neither for an organization-scoped integration
 
 It then runs two checks, in this order:
 
 1. **The credentials**, against the gateway's token endpoint. A failure here is fatal: nothing works without them.
 2. **The scope ID**, by sending the header on one request. The token exchange sends no scope header, so working credentials say nothing about the ID you pasted, and a mis-paste saves without complaint and then refuses every command. The gateway resolves the scope at the edge, ahead of routing and any permission check, so this check judges the ID alone.
+
+**A refused credential exits 3 with a hint (v1.34.0).** When the gateway answers the token exchange with `invalid_client` or a bare 401, `platform setup` and `config add-profile --auth-method platform` stop and name the usual causes: an environment or tenant ID entered as the client ID, a gateway URL in another region than the one the integration was registered in, or a revoked public-beta credential. The gateway gives the same answer for a wrong region and a wrong secret, so the message lists all of them. A Jamf Pro instance credential keeps its own message. Every `setup` and `add-profile` prompt for a client pair now says which kind of credential it wants: a Jamf Pro API client (Settings > API roles and clients) for an instance, or a Jamf Account Platform API integration for the gateway.
 
 Two answers reject an ID. An `X-Environment-Id` the gateway does not know (an unknown UUID, or a tenant ID pasted at the environment prompt) answers `404 ENVIRONMENT_NOT_FOUND`. An `X-Tenant-Id` it will not accept answers `403 OWNERSHIP_FORBIDDEN`, which covers an unknown UUID and an environment or organization ID pasted at the tenant prompt. Any other answer leaves the ID unjudged, and the wizard says so.
 
@@ -102,7 +104,7 @@ You create a Jamf Platform API integration at **one of three levels** in Jamf Ac
 
 | Level | Profile key | Header sent | Reaches |
 |---|---|---|---|
-| Organization | *neither key* | *none* (resolved from the access token) | Jamf Account only (`platform account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`, US-only) |
+| Organization | *neither key* | *none* (resolved from the access token) | Jamf Account only (`platform account-licenses`, `deal-registrations`, `distributor-*`, `environments`, `tenants`, `sso-*`, US-only) |
 | Platform environment | `environment-id` | `X-Environment-Id` | a group of tenants across product types; **the level to prefer**, and the only level `platform audit` and AI Governance (`platform ai-policies`, `ai-tools`) accept |
 | Tenant | `tenant-id` | `X-Tenant-Id` | one Jamf Pro / School / Protect / Security Cloud tenant (the legacy level) |
 
@@ -574,8 +576,11 @@ Run `config validate` to check the config file structure and secret resolution, 
 
 ```bash
 jamf-cli config validate
+jamf-cli config validate --auth
 jamf-cli config validate --connectivity
 ```
+
+Without a flag, `validate` sends no request. A credential row reports **`set`** when its reference resolves, which says nothing about whether the server still accepts the secret. **`--auth`** (v1.34.0) exchanges each `oauth2` and `platform` profile's credentials for a token, skipping the token cache, and reports `pass` or `fail` on an `auth` row: run it after you rotate a secret. See [[Configuration & Profiles#Validate]].
 
 `validate` also finds platform profiles left over from the beta. It reports the retired `{region}.apigw.jamf.com` host for each profile naming it, with the GA replacement URL, and it fails a profile that sets both `environment-id` and `tenant-id`:
 

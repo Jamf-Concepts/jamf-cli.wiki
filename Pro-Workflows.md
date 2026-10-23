@@ -526,7 +526,7 @@ fi
 
 Target devices by serial number, name, ID, group, or file. Destructive operations have safety gates.
 
-> **On a gateway profile, most MDM actions are refused** (`lock` and recovery lock on computers, and fourteen `pro mobile-devices` actions; `restart`, `shutdown` and remote desktop work since v1.33.0, through another route) because `POST /v2/mdm/commands` is not in the gateway's published API. `blank-push`, `redeploy-framework`, `ddm-sync`, `renew-mdm`, `erase`, `remove-mdm`/`unmanage` and `flush-commands` still work. Keep an `oauth2` profile against the instance for the rest, and select it with `-p`. Full table: [[Jamf Pro Commands#Device Actions]].
+> **On a gateway profile, the MDM actions work since v1.34.0.** The gateway publishes `POST /v2/mdm/commands`, so `lock`, recovery lock, lost mode, `restart`, `shutdown` and the rest go out as on a direct profile. The integration needs `destructive-device-actions:execute`, `device-actions:execute`, `local-admin-passwords:execute` and `recovery-lock:execute`, and answers `403 BAD_PERMISSIONS` without them. v1.33.0 and earlier refuse most of them with exit 8. Details: [[Jamf Pro Commands#Device Actions]] and [[Platform API GA Migration]].
 
 ### Single device (Modern API)
 

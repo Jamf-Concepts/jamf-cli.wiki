@@ -46,7 +46,7 @@ The CLI refuses both directions **before sending a request**, including before t
 
 Both checks key on the **resolved auth method**, so env-var credentials in CI behave as a named profile does. See [[CI/CD & Scripting#Authentication in CI]].
 
-The refusal reaches everyday device actions. `POST /v2/mdm/commands` is absent from the published surface, so 14 MDM subcommands under `pro mobile-devices` (`lock`, `enable-lost-mode`, `clear-passcode`, …) and 4 under `pro computer-inventory` (`lock`, `set-recovery-lock`, `set-auto-admin-password`, `settings`) are refused on a gateway profile: 18 of the 53 refused entries in this binary. Since v1.33.0, `restart` and `shutdown` on both resources, and remote desktop on computers, go through the Platform API or the Classic API instead of being refused. For those, keep a second `oauth2` or `token` profile pointed at the Jamf Pro instance.
+In v1.33.0 the refusal reached everyday device actions, because `POST /v2/mdm/commands` was absent from the published surface: 18 MDM subcommands under `pro mobile-devices` and `pro computer-inventory`, of 53 refused entries. **v1.34.0 serves them all**, since the gateway now publishes that path, and refuses 36 entries. Against a gateway credential the device actions need `destructive-device-actions:execute`, `device-actions:execute`, `local-admin-passwords:execute` and `recovery-lock:execute`, and answer 403 `BAD_PERMISSIONS` without them. What is still refused is mostly the API-role, API-integration and authentication endpoints, for which you keep a second `oauth2` or `token` profile pointed at the Jamf Pro instance. See [[Platform API GA Migration]].
 
 A refusal names its replacement where one ships in the same binary: in the runtime message, in that command's `--help`, and as `gatewaySuccessor` in the catalog. No refused command names a successor today, so each refusal points at an instance profile.
 
@@ -62,7 +62,7 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 jamf-cli commands -o json | jq '[.[] | select(.gateway=="unserved")] | length'
 ```
 
-`gatewayBasis` is `unpublished` (absent from the gateway's published API, though it may still answer today, in transition) or `probe` (a recorded wire probe found no route at all). `gatewayDetail` spells out which published spec version declared what, and is derived from the two recorded versions rather than written by hand: in this build the gateway publishes **Jamf Pro API 11.32.0 and Classic API 11.32.0**, so a Classic refusal no longer carries the "which trails the Pro API's version" caveat that was true while the two were four minor versions apart. See [[Platform API GA Migration]] for the full refused-command list.
+`gatewayBasis` is `unpublished` (absent from the gateway's published API, though it may still answer today, in transition) or `probe` (a recorded wire probe found no route at all). `gatewayDetail` spells out which published spec version declared what, and is derived from the two recorded versions rather than written by hand: in this build the gateway publishes **Jamf Pro API 11.33.0 and Classic API 11.32.0**, so a Classic refusal carries the "which trails the Pro API's version" caveat again, as in `Not declared by the gateway's Jamf Pro Classic 11.32.0, which trails the Pro API's version.` The two matched in v1.33.0. See [[Platform API GA Migration]] for the full refused-command list.
 
 ### `JAMF_CLI_ALLOW_UNPUBLISHED`
 
@@ -77,7 +77,7 @@ The warning names the endpoint, the published version that omits it, and what ha
 ```
 warning: jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published API, and
 JAMF_CLI_ALLOW_UNPUBLISHED is set — sending it anyway.
-Not declared by the gateway's Jamf Pro API 11.32.0.
+Not declared by the gateway's Jamf Pro 11.33.0.
 The gateway routes it today; that is transitional and it will stop answering without notice, at which
 point the failure arrives as a bare 403 BAD_PERMISSIONS. This is a stopgap, not a supported mode —
 move the workflow onto a Jamf Pro instance profile.
@@ -321,7 +321,7 @@ Since v1.32.0 the CLI retries a Jamf Pro request according to whether it reached
 | Never sent (connection refused, DNS, TLS, a dead pooled connection) | Yes, any method |
 | Sent, then timed out | No, any method: the server is still working, and the same request times out the same way |
 | Sent, then failed otherwise (connection reset) | `GET`, `HEAD` and `OPTIONS` only |
-| **429 Too Many Requests** | Yes; respects the `Retry-After` header when present |
+| **429 Too Many Requests** | Yes; respects the `Retry-After` header when present. The gateway sends none, so on a gateway profile the client waits for `x-ratelimit-reset` and paces its own requests (v1.34.0) |
 
 A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). The response-header timeout is 120 seconds, above the gateway edge's 90.
 
@@ -369,6 +369,7 @@ Error messages include actionable suggestions where possible:
 | Error | Suggestion |
 |-------|-----------|
 | `authentication failed (HTTP 401)` | `run 'jamf-cli config validate', or check JAMF_TOKEN / client credentials` |
+| `the gateway refused this client ID and secret ...` | Exit 3, from `platform setup`, `config add-profile --auth-method platform` and `config validate --auth` (v1.34.0+). Names the usual causes: an environment or tenant ID entered as the client ID, a gateway URL in another region than the integration's, a revoked public-beta credential |
 | `permission denied (HTTP 403)` | On an instance: the API-role privileges the request needed, by name. On a gateway profile: the Jamf Account permissions, in the picker's own words |
 | `request blocked at the Jamf gateway edge (HTTP 403)` | Names the known CDN/WAF triggers and says no role change will help |
 | `... is not part of the Jamf Platform gateway's published API` | Exit 8. Names the replacement command where one ships, otherwise an instance profile |

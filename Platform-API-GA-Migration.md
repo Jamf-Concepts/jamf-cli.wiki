@@ -231,60 +231,57 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 53 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
+A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 36 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
 
-**53 entries** in this build (one of them a bare group node for a resource refused in full, so 52 runnable commands):
+**36 entries** in this build (one of them a bare group node for a resource refused in full, so 35 runnable commands). v1.33.0 refused 53: v1.34.0 serves the 19 MDM refusals below, drops `pro environment-type` with Jamf Pro 11.33.0, and refuses three commands the gateway stopped declaring:
 
 | Refused | Subcommands | Count |
 |---|---|---|
-| `pro mobile-devices` | `apply-redemption-code`, `clear-passcode`, `clear-restrictions-password`, `delete-user`, `disable-lost-mode`, `enable-lost-mode`, `lock`, `log-out-user`, `play-lost-mode-sound`, `refresh-cellular-plans`, `request-mirroring`, `settings`, `stop-mirroring`, `unlock-user-account` | 14 |
-| `pro computer-inventory` | `lock`, `set-auto-admin-password`, `set-recovery-lock`, `settings` | 4 |
 | `pro api-integrations` | `apply`, `client-credentials`, `create`, `delete`, `get`, `list`, `update` | 7 |
 | `pro classic-computer-configs` | the group itself, plus `apply`, `create`, `delete`, `get`, `list`, `update` | 7 |
 | `pro api-authentication` | `current`, `invalidate-token`, `keep-alive`, `list`, `oauth-token`, `token` | 6 |
 | `pro api-roles` | `apply`, `create`, `delete`, `get`, `list`, `update` | 6 |
-| `pro jamf-pro-initialization` | `initialize`, `initialize-database-connection`, `platform-initialize` | 3 |
+| `pro jamf-pro-initialization` | `fedramp-initialize` (new in 11.33.0), `initialize`, `initialize-database-connection`, `platform-initialize` | 4 |
 | `pro api-role-privileges` | `list`, `search` | 2 |
-| `pro environment-type` | `get` | 1 |
+| `pro sso-settings oidc-broker-config` | `get`, `update`: the gateway no longer declares `/pro/v3/sso/oidc-broker-config` | 2 |
 | `pro macos-managed-software-updates` | `list` | 1 |
-| `pro mdm` | `commands` | 1 |
 | `pro sso-oauth-session-tokens` | `list` | 1 |
 
 The other ~1,700 commands are unaffected. Pro and Classic still route through the gateway.
 
-The gateway's two published specs now sit at the **same version**: Jamf Pro API 11.32.0 (478 paths, 704 operations) and Classic API 11.32.0 (270 paths, 589 operations). That settles `pro classic-computer-configs`: it is the one Classic resource the published spec omits, and it is omitted at the current version, not a stale one, so the resource is dead rather than awaiting publication. Your Jamf Pro instance 404s `/computerconfigurations` too. Earlier builds published Classic 11.28.0 against Pro 11.31.0 and said so in the refusal, which left the absence ambiguous.
+The gateway publishes Jamf Pro API **11.33.0** and Classic API **11.32.0**. The two were at the same version in v1.33.0 and are one apart again, so a Classic refusal says `Not declared by the gateway's Jamf Pro Classic 11.32.0, which trails the Pro API's version.` That does not change `pro classic-computer-configs`: it is the one Classic resource the published spec omits, it was omitted at the matching version too, so the resource is dead rather than awaiting publication. Your Jamf Pro instance 404s `/computerconfigurations` as well.
+
+**`pro environment-type` is not on the list any more because it is gone.** Jamf Pro 11.33.0 stopped serving `/v2/environment-type`, so the command answers `` `pro environment-type` no longer exists: `/v2/environment-type` is not in the Jamf Pro 11.33.0 API schema; there is no replacement `` and exits 1, on every profile type. There is no successor.
+
+**`pro sso-settings oidc-broker-config get` and `update` are refused** (exit 8) where they were served in v1.33.0, because the gateway's Jamf Pro 11.33.0 spec no longer declares `/pro/v3/sso/oidc-broker-config`. They work on an instance profile. `pro jamf-pro-initialization fedramp-initialize`, new in 11.33.0, is refused like the rest of that group.
 
 **The remedy for each is a second profile.** These endpoints exist on your Jamf Pro instance, so keep an `oauth2` profile alongside the platform one and select it with `-p` for the affected commands (see [[Configuration & Profiles]]). No refused command in this build has a successor that ships in the same binary, so the instance profile is the whole of the answer.
 
-### MDM device actions are refused
+### MDM device actions work on a gateway profile (v1.34.0)
 
-The gateway carries the mobile-device and computer resources without the write method those actions need, and `gatewayDetail` says so:
+In v1.33.0 the gateway declared `GET` but not `POST` on `/pro/v2/mdm/commands`, so 18 device actions were refused (14 on `pro mobile-devices`, 4 on `pro computer-inventory`), plus `pro mdm commands` itself. **The gateway publishes `POST /pro/v2/mdm/commands` since jamfplatform-go-sdk v1.9.0, and v1.34.0 serves them all.** That is 19 refusals fewer: 14 on `pro mobile-devices`, 4 on `pro computer-inventory` and 1 on `pro mdm commands`. `pro computer-inventory unlock-user-account` is new in v1.34.0 and is served from the start.
 
-```
-The gateway's Jamf Pro API 11.32.0 declares GET on this path but not POST.
-```
+Every one of them now sends the same modern MDM command on a gateway profile as on a direct one: `lock`, `set-recovery-lock`, `set-auto-admin-password`, `settings`, `unlock-user-account`, lost mode, `clear-passcode`, `restart`, `shutdown` and the rest. The two detours v1.33.0 used while the endpoint was missing are gone:
 
-**So 18 device actions are refused on a gateway profile:**
+| Command | v1.33.0 on a gateway profile | v1.34.0 |
+|---|---|---|
+| `pro computer-inventory enable-remote-desktop` / `disable-remote-desktop` | the Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` computer command | the modern MDM command |
+| `pro computer-inventory restart` / `shutdown`, `pro mobile-devices restart` / `shutdown` | the Platform API device action, by management ID | the modern MDM command |
+| `pro computer-inventory restart --rebuild-kernel-cache` | refused (exit 8) | accepted |
 
-| Product | Lost on a gateway profile |
-|---|---|
-| Mobile devices | lock, enable/disable lost mode, play lost mode sound, clear passcode, clear restrictions password, unlock user account, log out user, delete user, apply redemption code, refresh cellular plans, request/stop mirroring, send settings |
-| Computers | lock, set recovery lock, set auto admin password, send settings |
+The credential needs four Platform API permissions in Jamf Account, and the gateway answers `403 BAD_PERMISSIONS` without them: `destructive-device-actions:execute`, `device-actions:execute`, `local-admin-passwords:execute` and `recovery-lock:execute`. Add them to an existing integration before you move a workflow that locks, restarts or sets a recovery lock.
 
-Move a workflow to a gateway profile and you lose all of them, with no sign of it until you run the command. Keep an `oauth2` profile against the instance for anything that locks, wipes, restarts or unlocks a device.
+Wire-checked on v1.34.0 against an environment-scoped EU credential, with `-n` (nothing was sent to a device). On v1.33.0 the same commands behave as the table says:
 
-Three exceptions:
+| Command | v1.33.0 | v1.34.0 |
+|---|---|---|
+| `pro computer-inventory lock --serial <serial> -n` | exit **8**, *"declares GET on this path but not POST"* | `[dry-run] Would lock computer "<name>" (serial: <serial>, id: <id>)` |
+| `pro computer-inventory restart --serial <serial> --rebuild-kernel-cache -n` | exit **8** | `[dry-run] Would restart computer ...` |
+| `pro computer-inventory unlock-user-account --serial <serial> --user-name <name> -n` | not a command (`unknown flag: --serial`) | `[dry-run] Would unlock-user-account computer ...` |
 
-- **`pro computer-inventory erase` and `pro computer-inventory remove-mdm` work on a gateway profile.** They send a different, published path. Their targeting, confirmation, `-n, --dry-run` support and Find My PIN body are unchanged.
-- **Six MDM actions take another route since v1.33.0.** They were refused in earlier releases:
+Not exercised: a live send of any of them, which needs a managed device and the four permissions. The deprecated `pro bulk send-command` still refuses the ten Classic computer commands that Jamf Pro no longer queues.
 
-  | Command | Sent on a gateway profile as |
-  |---|---|
-  | `pro computer-inventory enable-remote-desktop` / `disable-remote-desktop` | The Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` computer command |
-  | `pro computer-inventory restart` / `shutdown`, `pro mobile-devices restart` / `shutdown` | The Platform API `restart` / `shutdown` device action, by management ID |
-
-  `pro computer-inventory restart --rebuild-kernel-cache` is refused there (exit 8), because the Platform action takes no options. The Platform device actions need the matching Platform API permission in Jamf Account. Jamf Pro 11.32 queues only the remote-desktop pair through the Classic computer API, so nothing else has a route.
-- `pro mdm commands`, the generated command that posts to that path, is refused for the same reason and has its own row in the table.
+`pro computer-inventory erase`, `remove-mdm` and `flush-commands` were never refused: they send a different, published path.
 
 ### A withdrawal can take part of a command group
 
@@ -298,7 +295,7 @@ An endpoint on the list may still answer today. The route is transitional, and t
 $ jamf-cli -p platform-prod pro api-roles list
 jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published API
 
-Not declared by the gateway's Jamf Pro API 11.32.0.
+Not declared by the gateway's Jamf Pro 11.33.0.
 
 The gateway still routes some endpoints its published API omits, so this one may answer
 today — that is transitional, and a workflow built on it will break without notice. It is
@@ -308,7 +305,7 @@ indistinguishable from a missing API-role privilege.
 Run it against a Jamf Pro instance directly — a profile whose url is your instance and whose
 auth-method is oauth2 or token.
 
-Published surface: Jamf Pro API 11.32.0, Classic API 11.32.0.
+Published surface: Jamf Pro API 11.33.0, Classic API 11.32.0.
 hint: auth-method platform against the gateway, from profile "platform-prod"
 $ echo $?
 8
@@ -321,7 +318,7 @@ $ jamf-cli pro api-roles list --help
 Get roles with Search Criteria
 
 Through the Jamf Platform gateway: outside the published API and refused. Not declared by
-the gateway's Jamf Pro API 11.32.0. The gateway may still route it today, but that is
+the gateway's Jamf Pro 11.33.0. The gateway may still route it today, but that is
 transitional. Requires a profile pointed at a Jamf Pro instance (auth-method oauth2 or
 token).
 ```
@@ -369,7 +366,7 @@ Setting `JAMF_CLI_ALLOW_UNPUBLISHED=1` downgrades an `unpublished` refusal to a 
 $ JAMF_CLI_ALLOW_UNPUBLISHED=1 jamf-cli -p platform-prod pro api-roles list
 warning: jamf-cli pro api-roles list is not part of the Jamf Platform gateway's published
 API, and JAMF_CLI_ALLOW_UNPUBLISHED is set — sending it anyway.
-Not declared by the gateway's Jamf Pro API 11.32.0.
+Not declared by the gateway's Jamf Pro 11.33.0.
 The gateway routes it today; that is transitional and it will stop answering without notice,
 at which point the failure arrives as a bare 403 BAD_PERMISSIONS. This is a stopgap, not a
 supported mode — move the workflow onto a Jamf Pro instance profile.
@@ -381,7 +378,7 @@ Terms:
 
 - **It is a stopgap.** Once a route is withdrawn, the command fails with a bare `403 BAD_PERMISSIONS` and the variable makes no difference.
 - **The warning reaches stderr on every affected invocation.** Neither `--quiet` nor `--no-hints` suppresses it.
-- **It covers `unpublished` refusals**, which is all 53 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
+- **It covers `unpublished` refusals**, which is all 36 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
 - **It is value-parsed**, like `JAMF_CLI_NO_HINTS`, so `JAMF_CLI_ALLOW_UNPUBLISHED=0` leaves the refusal in place and a runner that exports it can turn it off without unsetting it.
 - **It changes nothing about the endpoint.** Use a second `oauth2` profile for anything scheduled, and the variable for a one-off job you are already migrating.
 
@@ -389,7 +386,7 @@ Terms:
 
 Additive, and live now.
 
-- **A new `platform` top-level namespace**, for surfaces that are not Jamf Pro surfaces: Jamf AI Governance (`platform ai-policies`, `platform ai-tools`), Jamf Account (`platform account-licenses`, `platform deal-registrations`, `platform distributor-configuration`, `platform distributor-purchase-orders`, `platform distributor-quotes`, `platform sso-connections`, `platform sso-domains`) and the platform audit event log (`platform audit`). Jamf Account is organization-scoped and **US-only**, which is a property of the API and not a rollout gap; the CLI refuses a non-US profile before sending. `platform audit` accepts environment scope only. See [[Jamf Platform Commands]].
+- **A new `platform` top-level namespace**, for surfaces that are not Jamf Pro surfaces: Jamf AI Governance (`platform ai-policies`, `platform ai-tools`), Jamf Account (`platform account-licenses`, `platform deal-registrations`, `platform distributor-configuration`, `platform distributor-purchase-orders`, `platform distributor-quotes`, `platform environments`, `platform tenants`, `platform sso-connections`, `platform sso-domains`) and the platform audit event log (`platform audit`). Jamf Account is organization-scoped and **US-only**, which is a property of the API and not a rollout gap; the CLI refuses a non-US profile before sending. `platform audit` accepts environment scope only. See [[Jamf Platform Commands]].
 - **App Installers on the gateway:** 23 commands under `pro app-installers-titles`, `pro app-installers-deployments`, `pro app-installers global-settings` and `pro app-installers get` (whether the feature is available, and which features the Cloud Services Connection enables).
 - **Jamf Security Cloud through the gateway:** `security dns-zones`, `dns-search-domains`, `dns-custom-hostname-mappings`, the `ztna-*` family, `content-categories`, `device-groups`, the `uem-*` family and `enrollment-activation-profiles`. These take gateway credentials, not the Radar application pairs. Every `security` command names the API that serves it in its short description, as `(Security Cloud · platform gateway)` or `(Security Cloud · Radar API)`, so `security <TAB>` shows it. See [[Jamf Security Cloud Commands]].
 - **Platform API commands under `pro`** keep their names: `pro blueprints`, `pro compliance-benchmarks`, `pro platform-devices`, `pro platform-device-groups`, `pro ddm-reports`. See [[Platform API Commands]].
@@ -412,6 +409,7 @@ Additive, and live now.
 | `… is served by the Jamf Platform API, which the active credentials do not reach` (exit 8) | A platform command on an instance profile. Use `-p <platform profile>`. |
 | `--environment-id and --tenant-id are mutually exclusive` (exit 2) | Both levels supplied. Pass only the one this credential was created for. The message names the flags even when the pair came from `JAMF_ENVIRONMENT_ID` / `JAMF_TENANT_ID`. |
 | Authentication fails outright with credentials that used to work | Beta credentials, revoked at GA. Register a replacement integration in Jamf Account and re-run `jamf-cli platform setup`. |
+| `oauth2: "invalid_client"` from `platform setup` or `config add-profile` (exit 3, v1.34.0+) | The gateway refused the client ID and secret. Enter the integration's client ID from Jamf Account's Platform API integrations page, not an environment or tenant ID. Check the gateway URL is in the region where you registered the integration, because a credential works in that region alone. A public-beta credential needs a replacement. `jamf-cli config validate --auth` re-runs the same exchange against a saved profile. |
 
 ## See also
 

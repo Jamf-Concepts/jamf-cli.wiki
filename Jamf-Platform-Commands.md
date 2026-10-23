@@ -1,6 +1,6 @@
 # Jamf Platform Commands
 
-`jamf-cli platform` is the namespace for Jamf Platform services that are separate from Jamf Pro: Jamf AI Governance, Jamf Account (licensing, partners, SSO) and the platform audit event log. Thirty-five commands across ten resource groups. Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro`; see [[Platform API Commands]].
+`jamf-cli platform` is the namespace for Jamf Platform services that are separate from Jamf Pro: Jamf AI Governance, Jamf Account (licensing, partners, environments, tenants, SSO) and the platform audit event log. Forty-four commands across twelve resource groups. Platform API commands that manage Jamf Pro resources (blueprints, compliance benchmarks, platform devices and device groups, DDM reports) live under `pro`; see [[Platform API Commands]].
 
 The Jamf Platform Gateway serves everything under `platform`, and every command needs a platform-auth profile. See [[Platform API GA Migration]] for the GA base URL and credentials, and [[Setup Guide]] for `platform setup`.
 
@@ -10,7 +10,7 @@ An API integration is created at **one** of three levels in the Jamf Account por
 
 | Level | Header sent | What it reaches on this page |
 |---|---|---|
-| organization | *none* (resolved from the access token) | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `sso-*`) |
+| organization | *none* (resolved from the access token) | Jamf Account (`account-licenses`, `deal-registrations`, `distributor-*`, `environments`, `tenants`, `sso-*`) |
 | platform environment | `X-Environment-Id` | AI Governance, `platform audit` (**the level to prefer**) |
 | tenant | `X-Tenant-Id` | the legacy level; nothing on this page accepts it |
 
@@ -41,10 +41,11 @@ Environment and tenant are mutually exclusive; supplying both (on the profile, a
 | `distributor-configuration` | `dcfg` |
 | `distributor-purchase-orders` | `dpo` |
 | `distributor-quotes` | `dq` |
+| `environments` | `envs` |
 | `sso-connections` | `ssoc` |
 | `sso-domains` | `ssod` |
 
-`platform audit` has no alias.
+`platform audit` and `platform tenants` have no alias.
 
 > **Identifiers.** Like every Platform API command, these take the resource **ID** positionally and resolve names through `--name`. A name passed positionally goes to the API as an ID. Two exceptions: `platform sso-domains allocation`, whose path parameter *is* the domain name and which therefore has no `--name` (see [SSO domains](#sso-domains-ssod)), and `platform ai-policies apply`, which takes no identifier and reads the name out of the body.
 >
@@ -224,9 +225,9 @@ A non-UUID `policyId` answers 404.
 
 ---
 
-## Jamf Account (`lic`, `deals`, `dcfg`, `dpo`, `dq`, `ssoc`, `ssod`)
+## Jamf Account (`lic`, `deals`, `envs`, `dcfg`, `dpo`, `dq`, `ssoc`, `ssod`)
 
-Eighteen commands covering organization-level licensing, partner deal registration, the distributor purchase-order surface, and SSO connection and domain configuration.
+Twenty-seven commands covering organization-level licensing, partner deal registration, environments and the tenants assigned to them, the distributor purchase-order surface, and SSO connection and domain configuration.
 
 > **US-only and organization-scoped.** These organization-level services are served from one region by design, so re-probing EU or APAC buys nothing: both answer a bare `404 page not found` for these paths, which reads like a wrong path, and the CLI therefore **refuses a non-US gateway profile before sending anything**. The credential must be created at the organization level in Jamf Account, with neither a tenant ID nor an environment ID on the profile. The gateway resolves the organization from the access token and no scope header is sent.
 
@@ -246,13 +247,68 @@ jamf-cli platform account-licenses list -o table
 # Every deal registration submitted by the partner organization,
 # including ones since denied or expired
 jamf-cli platform deal-registrations list
+
+# One registration, with its current status and, once approved, its expiry
+jamf-cli platform deal-registrations get <partnerRegistrationId>
 ```
 
-Neither endpoint paginates: the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
+`deal-registrations create` (v1.34.0) submits a registration for a prospective end customer. Jamf creates it in `PENDING` status and reviews it. `--scaffold` prints a full body, and `businessType` takes `Commercial`, `Government`, `Education-K12`, `Education-High Ed` or `Education-Intl Ed`.
+
+```bash
+jamf-cli platform deal-registrations create --scaffold > deal.json
+jamf-cli platform deal-registrations create --from-file deal.json --dry-run
+```
+
+Neither list endpoint paginates: the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
 
 The v1.30.0 spec ingest narrowed the licensing server's own region enum to **`us` alone**, where it previously listed several, which is the upstream confirmation of the US-only rule above. The same ingest dropped the deprecated `License.type`; `licenseType` is the field to read, and was already the one the CLI printed.
 
 > The licence **activation code** is not a column in table output, being the value that entitles an installation. Use `-o json` (or `--select`) when you need it.
+
+### Environments and tenants (`envs`)
+
+Added in v1.34.0. An **environment** groups tenants, and a **tenant** is one Jamf Pro, Protect, School or Security Cloud instance. Both commands are organization-scoped and US-only, like the rest of this section.
+
+```bash
+jamf-cli platform environments list
+jamf-cli platform tenants list -o table
+```
+
+`environments list` returns `id`, `name`, `label` and `metaRegion` for each environment. `tenants list` returns every tenant Jamf holds for the organization, assigned or not, with `product`, `type`, `metaRegion`, `url` and the `environmentId` it belongs to. **A `null` `environmentId` marks a tenant that can still be assigned.** The `id` of an environment is the value `platform setup` and `--environment-id` ask for, so these two commands are how you find it:
+
+```bash
+# Environments with their IDs, as a profile's environment-id wants them
+jamf-cli platform environments list --select id,name,metaRegion -o table
+
+# Tenants not yet in any environment
+jamf-cli platform tenants list -o json | jq '.[] | select(.environmentId == null) | {id, name, product, url}'
+```
+
+Wire-checked on v1.34.0 against an organization-scoped US credential: 9 environments and 40 tenants, 14 of the tenants unassigned.
+
+| Command | Does |
+|---|---|
+| `environments list` | List environments |
+| `environments create` | Create one. `label` is `BETA`, `NFR`, `PRODUCTION`, `SANDBOX` or `TRIAL`; `metaRegion` is `US`, `EU`, `APAC`, `HIGH_COMPLIANCE` or `FEDRAMP` |
+| `environments update <id>` | Replace `name` and `label` (its body takes no `metaRegion`) |
+| `environments apply` | Create or update by the `name` in the body. The update is a `PUT`, so omitted fields are cleared |
+| `environments delete <id>` | Delete one. Confirms first unless `--yes` |
+| `environments tenants <id>` | Assign tenants to the environment, from a `tenantIds` list in the body |
+
+```bash
+jamf-cli platform environments create --set name="Lab" --set label=SANDBOX --set metaRegion=US
+
+# Assign tenants (--scaffold prints the body)
+jamf-cli platform environments tenants <environment-id> \
+  --set 'tenantIds=["<tenant-id>"]'
+
+# Preview any of them: nothing is sent
+jamf-cli platform environments tenants --name "Lab" --set 'tenantIds=["<tenant-id>"]' --dry-run
+```
+
+`--name` resolves an environment by name on `update`, `delete` and `tenants`. `-n` prints the method, path and body, for example `PUT /organization/v1/environments/<id>/tenants`. `tenants` is a write that moves a tenant between scopes, so preview it first. `tenants list` is read-only: a tenant is assigned from the environment side, with `environments tenants`.
+
+The catalog carries no capability names for these commands, since upstream strips them from the Jamf Account specs. A 403 names the grant the integration is missing.
 
 ### Distributor operations
 
@@ -460,7 +516,8 @@ The **Jamf Account commands report no privileges in the catalog**, because upstr
 | Commands | Capability | Jamf Account picker |
 |---|---|---|
 | `account-licenses list` | `licensing:read` | Licensing: Read |
-| `deal-registrations list` | `deal-registration:read` | Partner deal registration: Read |
+| `deal-registrations list`, `get` | `deal-registration:read` | Partner deal registration: Read |
+| `deal-registrations create` | not verified | A 403 names it |
 | `distributor-*` | `distributor-actions:read` / `:create` / `:update` | Distributor actions |
 | `sso-connections *` | `sso-connections:read` / `:create` / `:update` / `:delete` | SSO connections |
 | `sso-domains *` | `sso-domains:read` / `:create` / `:update` / `:delete` | SSO domains |
