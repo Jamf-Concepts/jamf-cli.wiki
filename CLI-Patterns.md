@@ -756,6 +756,22 @@ $ jamf-cli -p my-platform pro blueprints delete <id> -n --yes
 
 Name→ID resolution runs **ahead** of the preview, so `-n --name "macOS Standard"` reports the resolved path in place of the name you typed. A validation that would make the request unbuildable runs first too. The preview also prints ahead of any confirmation prompt, so `--no-input -n <destructive command>` previews the request without needing `--yes`.
 
+### Protect and School under `-n` (v1.35.0)
+
+Before v1.35.0, `-n` sent real Protect and School writes: `protect api-clients apply -n` created the API client and printed its secret. Reads still go out under `-n`, so name lookups work. A write is reported on stderr and refused, and the command exits 1:
+
+```
+$ jamf-cli -p my-protect protect api-clients apply -n --from-file client.json
+[dry-run] POST /app (mutation createApiClient)
+CreateApiClient: graphql request returned 412: ... "code":"DRY_RUN","description":"refused POST /app (mutation createApiClient): --dry-run is set and this command has no preview mode. Re-run without -n to apply."
+```
+
+School classifies a request by its method. Protect sends every call as a GraphQL POST, so it classifies by whether the document holds a `mutation`, and treats anything it cannot read as a write. A delete, replace or device-action prompt keeps its own `[dry-run] Would …` preview and exits 0.
+
+### Pro uploads under `-n` (v1.35.0)
+
+`-n` on `packages upload` and every multipart upload (`icon upload`, `inventory-preload upload` and the rest) prints the upload on stderr, exits 0 and sends nothing. `inventory-preload csv-validate` stores nothing, so it is still sent. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
+
 ### Hand-written Platform writes under `-n`
 
 `blueprints apply` / `clone` / `deploy` and friends orchestrate several SDK calls and carry no per-command preview. Under `-n` the CLI **refuses** a mutating request from one of these: nothing is sent, the command exits 1, and the message names the blocked request. `blueprints import-profile` is the exception since v1.33.0: it previews under `-n` (`[dry-run] Would create blueprint "<name>" (takeover supported)`), and `--all -n` prints the outcome table without creating anything. The preview cannot say whether the API will accept a profile as installed.
@@ -784,6 +800,8 @@ All generated `delete` commands support bulk mode via two mutually exclusive fla
 |------|-------------|
 | `--from-file` | Path to a file listing IDs, names, or alternate identifiers to delete (one per line; blank lines and `#` comments ignored) |
 | `--group` | Delete all members of a computer or mobile device group (available on `computer-inventory` and `mobile-devices`) |
+
+**jamf-cli checks a list file before any request (v1.35.0).** `--from-file` on the bulk `delete` commands, `pro classic-policies enable` and `disable`, and the device commands refuses the whole file when a line holds a control character, is not valid UTF-8 or is longer than 255 characters, the longest name the Jamf Pro API declares. The error names the line number and not its content. A leading UTF-8 byte order mark is ignored, so a numeric first line in a file saved as "UTF-8 with BOM" reads as an ID.
 
 Both flags take the standard lookup identifiers: numeric IDs, names, serial numbers, UDIDs and MAC addresses. The CLI resolves non-numeric entries through the resource's name-lookup path and reports the ones it cannot find as errors.
 

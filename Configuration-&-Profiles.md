@@ -540,7 +540,7 @@ These flags are available on every command.
 | `--wide` | `-w` | Show all columns in table output |
 | `--field` | | Extract a single field from JSON response (e.g., `--field id`) |
 | `--compact` | | Keep only high-signal scalar fields: identity, plus the fields common across rows (smaller payloads for agents; ignored when `--field` is set) |
-| `--select` | | Project output to these dot-path fields only, e.g., `--select id,general.name,udid`; shows a named field without `--wide` (ignored when `--field` is set) |
+| `--select` | | Project output to these dot-path fields only, e.g., `--select id,general.name,udid`; shows a named field without `--wide` and adds a column for a field the summary lacks, in the order given (v1.35.0; ignored when `--field` is set) |
 | `--out-file` | | Write output to file instead of stdout |
 | `--quiet` | `-q` | Suppress non-error output |
 | `--verbose` | `-v` | Show HTTP requests/responses (`-vv` adds headers, `-vvv` adds bodies) |
@@ -549,7 +549,7 @@ These flags are available on every command.
 | `--no-hints` | | Suppress advisory hints (e.g. large-result narrowing tips); keeps spinner and progress output (or `JAMF_CLI_NO_HINTS` env) |
 | `--no-version-check` | | Skip the tenant version compatibility probe (or `JAMF_NO_VERSION_CHECK` env) |
 | `--no-update-check` | | Skip the daily check for a newer jamf-cli release (or `JAMF_CLI_NO_UPDATE_CHECK` env, or `update-check: false` in config) |
-| `--dry-run` | `-n` | Preview changes without executing. Honoured on Platform and Security Cloud writes as well as Jamf Pro ones: the generated commands print the method, resolved path and body to stderr and return |
+| `--dry-run` | `-n` | Preview changes without executing. Honoured on every product (v1.35.0): Platform and Security Cloud writes print the method, resolved path and body to stderr and return; Protect and School writes print `[dry-run] <method> <path>` and exit non-zero; Pro file uploads print a preview and send nothing. See [[CLI Patterns#Dry-Run Mode]] |
 | `--allow-partial-failure` | | Downgrade a partial batch failure (some items succeeded, some failed) to a warning and exit 0 |
 
 Every command prints through one formatter, so `--out-file`, `--select`, `--compact`, `--quiet` and `--no-hints` apply everywhere, `pro overview`, `pro audit`, `pro diff`, `pro device`, `pro group-tools`, the fifteen `pro report` subcommands, `protect overview` and `school overview` included.

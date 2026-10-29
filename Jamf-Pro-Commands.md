@@ -1440,6 +1440,8 @@ jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance outp
 
 `pro backup` exports configuration objects from a Jamf Pro instance to a local directory, one YAML or JSON file per object, stripping server-generated fields (IDs, timestamps) by default for clean version-control diffs. On a partial failure it records the failed objects in `_failures.yaml` and carries on.
 
+**A backup is private to you (v1.35.0+).** Every file is written `0600` and every directory the run creates `0700`, because a backup holds cleartext credentials: SMTP and LDAP server passwords, distribution point passwords, policy account passwords and configuration profile payload secrets. A directory that already exists keeps its mode. Each file is written to a temporary file and renamed into place, so a symlink or hard link at the destination is replaced and an existing file's looser mode does not survive. The run ends with a stderr `WARNING:` naming each resource that carried a credential (also when the run stops on an error), and it reads credential-named fields and profile payloads only, not scripts or other free text. Nothing is redacted, so `pro diff` against a live tenant still works. If another account or a scheduled job reads the backup, give it access, and keep those resources out of git or encrypt the repository.
+
 ```bash
 # Export all resources to a directory
 jamf-cli pro backup --output ./jamf-backup
@@ -1798,7 +1800,7 @@ jamf-cli pro classic-mac-apps apply \
 
 Resources with a dedicated upload endpoint expose an `upload` subcommand, which sends a binary file to a separate upload URL.
 
-> **A `.pkg` upload through a platform gateway profile works on v1.33.0.** The gateway's CDN/WAF was documented as blocking `.pkg` content, with no client-side fix. On v1.33.0 `pro packages upload` against a gateway profile created the record (`201`), uploaded the file and verified it: a 195 KB test file here, and a 385 MB package in the release's own verification, where the server's SHA3-512, SHA-256, MD5 and size all matched. A gateway upload now goes out over **HTTP/1.1, chunked, with no declared `Content-Length`**, which is how the Platform SDK frames it. CloudFront's 64 KiB per-stream HTTP/2 window caps one upload near 4 MiB/s, and a declared length was refused with a 502 at about 1.04 GiB where the same 1.43 GiB file uploaded whole without one. `-vv` shows the framing. A direct instance connection is unmeasured and keeps HTTP/2 and the declared length.
+> **A `.pkg` upload through a platform gateway profile works on v1.33.0.** The gateway's CDN/WAF was documented as blocking `.pkg` content, with no client-side fix. On v1.33.0 `pro packages upload` against a gateway profile created the record (`201`), uploaded the file and verified it: a 195 KB test file here, and a 385 MB package in the release's own verification, where the server's SHA3-512, SHA-256, MD5 and size all matched. A gateway upload went out over HTTP/1.1 chunked on v1.33.0 and v1.34.0. **Since v1.35.0 it stays on HTTP/1.1 and declares its `Content-Length`**, as the Platform SDK's multipart uploads do. On the EU gateway (20 MiB bodies, 8 rounds) HTTP/1.1 with a length ran 8.1 to 9.1 MiB/s, where HTTP/2 ran 4.0 to 9.2 MiB/s and fell under 5 in 3 of 8 rounds. This covers every gateway upload: `packages`, `icon`, branding, enrollment-customization, extension-attribute, inventory-preload and prestage. `-vv` shows the framing; a caller that cannot give a length is still sent chunked and `-v` labels it so. A direct instance connection keeps HTTP/2 and the declared length.
 >
 > The SDK's 2 GiB ceiling applies, and the 120 second response-header timeout runs after the last chunk. A gateway upload that hits the CDN/WAF is reported as below. The response is CloudFront's own error page, names no rule and carries no trace ID. Retry a single request cold and report it to Jamf, or upload through an instance profile (`auth-method: oauth2` or `token`).
 >
@@ -1815,7 +1817,14 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 - **A transfer reported as `ERROR` now fails the command.** It used to wait out the timeout.
 - **A hash that differs from the local file fails on any of the three**, not only SHA3-512.
 
+**jamf-cli reports a package that never gets a hash as unverified (v1.35.0+).** Jamf Pro computes no hash for some large packages even after `cloudTransferStatus` is `READY`: on a tenant reporting MD5 only, a 300 MB package gained its `md5` within the first polls and a 2 GB one stayed empty. Once the package is `READY` at the new file's size with no matching hash, the command allows 20 seconds, then reports the upload as **unverified** and exits 0. It used to poll for the full ten minutes. The warning separates a create, a replace whose previous hash was cleared or left stale, and a replace where old and new sizes are identical, which size cannot confirm. A hash that differs still fails.
+
+**A gateway profile on a Jamf Cloud distribution point uploads straight to JCDS (v1.35.0+).** When `GET /cloud-distribution-point` answers `JAMF_CLOUD`, the binary goes to JCDS storage with `POST /pro/v1/jcds/files` and never through `POST /v1/packages/{id}/upload`, so the gateway's per-stream window no longer limits the transfer. Wire-checked on v1.35.0 against an EU sandbox with `-v`: `GET /packages?filter=…`, `GET /cloud-distribution-point`, `GET /packages/<id>`, `POST /jcds/files` (201), `refresh-inventory` (204), then `Verified: server hash matches local hash`. The route is taken only on a positive `JAMF_CLOUD` match. An instance profile, another distribution point type, an unknown type or a failed read of the distribution point keeps the API upload, because the direct route would leave the file in JCDS storage with no link from the record. A distribution point of `NONE` (or none at all) is refused **before** the package record is created, since the upload could never be verified.
+
+**`-n` previews an upload and sends nothing (v1.35.0+).** `packages upload -n` hashes the file, checks for an existing package and reports `[dry-run] Would create package "<name>" and upload <path>` (or replace it, before the replace prompt). Every other multipart upload (`icon upload` and the rest) prints `[dry-run] POST <path> (multipart upload of <file>)` on stderr and exits 0. `inventory-preload csv-validate` stores nothing, so `-n` still sends it.
+
 ```bash
+
 # Upload a package file
 jamf-cli pro packages upload --file /path/to/app.pkg
 

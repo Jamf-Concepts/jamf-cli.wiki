@@ -34,6 +34,12 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.35.0** makes `--dry-run` real for Protect, School and Pro uploads, stops re-sending writes, tightens `pro backup` file modes and prints server text safely.
+  - **`-n` refuses Protect and School writes and previews Pro uploads.** Before, `protect api-clients apply -n` created the client. Now each write prints `[dry-run] <method> <path>` on stderr and the command exits non-zero. See [[CLI Patterns#Dry-Run Mode]].
+  - **`pro backup` writes files `0600` and directories `0700`**, and ends with a `WARNING:` naming each resource that carries a credential. Grant another account or a scheduled job access. See [[Jamf Pro Commands#Backup]].
+  - **Server text is made safe for the terminal.** jamf-cli prints a control character in a name, id or error as `\xNN`, so a multi-line table cell shows `\x0a` (use `-o json` for the raw value). `-o csv` prefixes `'` to a cell a spreadsheet would read as a formula. See [[Output Formats#Terminal safety]].
+  - **`--select` columns follow the order you give** and can name fields outside the table's summary. A `--from-file` list refuses a line holding a control character or longer than 255 characters. See [[Output Formats#Field Projection]].
+  - **MCP `run_command` refuses `pro api-roles` and `pro api-integrations` writes** and `pro supervision-identities download`. See [[MCP Server]].
 - **v1.34.0** moves macOS keychain items to a rule that trusts jamf-cli, changes what `config validate` reports, and serves the MDM device actions on a gateway profile.
   - **macOS keychain items trust jamf-cli, not `/usr/bin/security`.** The first read of each item an earlier release wrote re-creates it. Downgrading to 1.33 or earlier afterwards makes those releases prompt, and fail where no dialog can show. A binary built from source prompts once per item per rebuild. See [[Secrets & Keychain#Keychain items trust jamf-cli]].
   - **`config validate` reports credentials as `set`, not `pass`.** A script that matches `"status": "pass"` on the `client-id`, `client-secret` and `token` rows needs to accept `set`. The new `--auth` flag sends the credentials to the server. See [[Configuration & Profiles#Validate]].

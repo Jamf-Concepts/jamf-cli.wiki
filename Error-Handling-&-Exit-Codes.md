@@ -323,6 +323,8 @@ Since v1.32.0 the CLI retries a Jamf Pro request according to whether it reached
 | Sent, then failed otherwise (connection reset) | `GET`, `HEAD` and `OPTIONS` only |
 | **429 Too Many Requests** | Yes; respects the `Retry-After` header when present. The gateway sends none, so on a gateway profile the client waits for `x-ratelimit-reset` and paces its own requests (v1.34.0) |
 
+Protect and School follow the same rule since v1.35.0. Before, one 502 on a create could make four objects. A School `POST`, `PUT` or `DELETE` and a Protect GraphQL `mutation` are sent once: after a 5xx the server's status and body come back, and after a connection reset the error says the write may have been applied. Reads are still retried, a 429 is retried for any request, and a timeout is never retried. A `Retry-After` wait is capped at 60 seconds on these clients and on the Jamf Pro client, and a negative value on the Pro client falls back to the normal backoff.
+
 A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). The response-header timeout is 120 seconds, above the gateway edge's 90.
 
 After 3 retries:

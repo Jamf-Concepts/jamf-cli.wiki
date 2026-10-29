@@ -172,6 +172,25 @@ jamf-cli pro computers list -o csv --out-file fleet-report.csv
 jamf-cli pro computers list -o csv | column -t -s,
 ```
 
+A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return and is not a number gets a leading `'` (v1.35.0), so a spreadsheet does not evaluate it as a formula. That is the one change CSV makes to a file or a pipe, so a script that reads such a cell strips the `'`.
+
+## Terminal safety
+
+A name, id or error body comes from a server, and a computer name a device user chose can carry an escape sequence that clears the screen, retitles the window or writes the clipboard. From v1.35.0 the CLI prints C0 control characters (except tab), DEL, C1 control characters and invalid UTF-8 as a visible `\xNN`:
+
+```
+"id" : "\u001B]0;x\u0007zz"      # -o json error body from the server
+```
+
+| Output | Sanitized |
+|---|---|
+| `table` and the single-object detail view | Always. A multi-line value, a script or a note, shows `\x0a` where it used to break the line. Use `-o json` to read the value unchanged |
+| `plain`, `csv`, `--field`, non-JSON response bodies | Only when stdout is a terminal. In a pipe or with `--out-file` the bytes are unchanged |
+| `json`, `ndjson` | On a terminal, DEL and C1 characters print as `\u00NN`, which is the same value in valid JSON. In a pipe, unchanged |
+| `-o raw` | Never touched |
+
+The error and its hint, the overview commands and the id-bearing progress and prompt lines are sanitized too. A tenant version that is not a version number is dropped instead of printed or cached.
+
 ## YAML
 
 2-space indented YAML output:
@@ -288,6 +307,16 @@ jamf-cli pro scripts list --select id,name,categoryId -o json
 
 Dot-path notation follows JSON key nesting (`general.name` → `{"general": {"name": "..."} }`). The CLI skips fields absent from an object. `--select` is ignored when `--field` is also set. A blank or whitespace-only path is dropped, so `--select "$FIELDS"` with `FIELDS` unset leaves the output unprojected.
 
+**Fields outside the table's summary become columns (v1.35.0).** A list prints a curated summary row, and a `--select` path the summary does not carry was dropped with no message. It now resolves against the full record and becomes a column headed by the path. An array of scalars is joined with `; `, and objects and arrays of objects stay compact JSON. Under `table`, `csv` and `plain` the columns follow the order you give; they were alphabetical before, so check any script that reads columns by position. Without `--select` nothing changes. Hand-written renderers (`pro report`, `pro overview`, `config list`) are not covered.
+
+```bash
+$ jamf-cli pro categories list --select priority,name,id -o csv
+priority,name,id
+9,Finance,2383
+```
+
+**`--select` and `--field` project the rows of a single `--page` (v1.35.0).** `--page` answers `{results, totalCount}`, and the projection used to read those two keys: `--page 0 --page-size 2 --select id -o json` printed `{}`. It now projects each row, the way `--all` does, and the output no longer carries `totalCount`.
+
 ### The two flags across formats
 
 `--select` and `--compact` keep the value's own structure under `json`, `yaml`, `ndjson`, `xml` and `raw`, and project it into columns for the rest. The CLI takes the `--output` value verbatim without normalising case, so `-o Table` is a value the renderer does not recognise and renders as a table, with the column shape that any unrecognised format gets.
@@ -400,7 +429,7 @@ Verbose is a **count flag**: repeat to add detail. Three levels (added in v1.14.
 <-- HTTP/2.0 200 OK
 ```
 
-An upload shows its framing: `--> POST .../packages/447/upload (200250 bytes, chunked, attempt 1/3)` with `Transfer-Encoding: chunked`, answered `<-- HTTP/1.1 201 Created`. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
+An upload shows its framing: since v1.35.0 a gateway upload declares its length, so the line reads `(200250 bytes, attempt 1/3)` with a `content-length` header and no `Transfer-Encoding`, answered `<-- HTTP/1.1 201 Created`. A body sent without a known length is labelled `chunked`. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
 
 ### Retries are labelled
 

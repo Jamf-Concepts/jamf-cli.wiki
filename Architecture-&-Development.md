@@ -97,7 +97,7 @@ Two optional interfaces, both implemented by `OAuth2Provider` and `PlatformOAuth
 `Client` wraps `http.Client` with:
 
 - **Authentication**: injects `Authorization: Bearer <token>` from the active provider
-- **Retry**: 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` on a 429.
+- **Retry**: 3 retries with exponential backoff (1s, 2s, 4s). Respects `Retry-After` on a 429, capped at 60 seconds (`client.RateLimitWaitMax`, v1.35.0). Protect and School clients come from one constructor, `newSDKRetryClient`, whose `sdkRetryPolicy` follows the same rule: a write that reached the server is not re-sent.
 - **Gateway pacing (v1.34.0)**: requests on a gateway profile pace themselves in `internal/client/ratelimit.go`, copied from the Platform SDK. The gateway limits per client ID and answers an exhausted budget with a 429 that carries **no** `Retry-After`; its only timing signal is `x-ratelimit-reset`. The client spreads the budget the headers say is left across the time to reset, never waits more than 60 seconds on a header, and on a 429 holds every goroutine until the window ends. A ceiling read from `x-ratelimit-limit` sits on top, because the budget gate alone let a 60-worker burst put 149 requests into one second. Until a response has carried the headers it does nothing, so an instance profile is unaffected.
 - **Error mapping**: HTTP 401 to exit 3, 403 to exit 5, 404 to exit 4, 429 to exit 6
 - **Verbose logging**: `-->` / `<--` lines on **stderr** under `--verbose`. Count flag: `-v` request/response lines, `-vv` adds headers (traced from the wire since v1.33.0), `-vvv` adds bodies (v1.14.0+). Protect, School and Security Cloud log under it too since v1.33.0, through the shared `verboseTransport`
@@ -112,7 +112,7 @@ cliClient (real HTTP) → dryRunClient (intercepts writes) → spinnerClient (sh
 ```
 
 - **`cliOutput`**: wraps `output.Formatter` with `--field` extraction. Under `--field`, `PrintRaw` parses JSON and extracts the named field from each object, one value per line. Otherwise it delegates to the standard formatter.
-- **`dryRunClient`**: active under `--dry-run`. GET and HEAD pass through; POST, PUT, PATCH and DELETE print `[dry-run]` to stderr and return `{}`.
+- **`dryRunClient`**: active under `--dry-run`. GET and HEAD pass through; POST, PUT, PATCH and DELETE print `[dry-run]` to stderr and return `{}`. Protect and School clients are guarded by `sendTracker` in `internal/commands/sdk_retry_client.go` (v1.35.0), which answers a write with the 412 `DRY_RUN` response; Pro uploads bypass `dryRunClient`, so the multipart branch and `dryRunUploader` guard them.
 - **`spinnerClient`**: active when neither `--quiet` nor `--verbose` is set. Braille spinner on stderr during requests.
 
 ### Release Update Notifier (`internal/commands/update_check.go`, v1.26.0+)
