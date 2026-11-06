@@ -42,6 +42,7 @@ Consequences:
 - **A credential is proved before it is written.** `pro setup --credentials existing` and `config add-profile` each do one client-credentials token exchange, and a failure writes nothing. `config add-profile --no-verify` skips it for offline pre-seeding; the check is skipped anyway for `token` auth (a bearer token is only testable by spending it) and for an `env:` or `file:` reference, often written on a machine that cannot reach the server it names.
 
   Verification says the pair is valid and nothing about whether its privileges reach any command. A 403 at the point of use answers that, in wording setup cannot produce.
+- **A file share account is saved by `pro packages smb-setup`.** It prompts, proves the account against the share, stores the password in the keychain and writes only a `keychain:` reference and the username to the profile (`smb-credentials`). CI sets `JAMFSMB_USERNAME` and `JAMFSMB_PASSWORD` instead. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
 - Some commands take a secret as payload data (`pro computer-inventory set-auto-admin-password`, for instance). Those read it from a file (`--password-file`) or prompt for it.
 
 ## Using Secrets in CI/CD and Containers

@@ -454,6 +454,28 @@ They now parse the document and edit only `<general><payloads>`, `<app_configura
 - **A second `<general><payloads>` or `<app_configuration><preferences>`** is refused, because the CLI cannot know which one the server reads. Wire-checked: `the XML body has 2 <general/payloads> elements; it must have at most one`. A profile `update`, an `apply` that replaces a profile, and `apply --name` also refuse a second `<general>`, and `apply --name` a second `<general><name>`.
 - **A Classic `apply` document carrying two different names**, root-level `<name>` and `<general><name>`, is refused, because the record lookup and the server could read different ones.
 
+## Flush Policy Logs (Classic API, v1.36.0+)
+
+`pro classic-logflush` flushes policy logs through the Classic API, so a policy set to "Once per computer" runs again on devices that already ran it. It is narrower than `pro log-flushing-task create`, which removes the logs of every policy older than a retention period.
+
+```bash
+# Every log of one policy, on every computer
+jamf-cli pro classic-logflush policy 42
+
+# Only logs older than 3 months, no prompt
+jamf-cli pro classic-logflush policy 42 --older-than 3 --unit MONTHS --yes
+
+# Every policy's logs on one or more computers
+jamf-cli pro classic-logflush computer 308 309 --older-than 1 --unit WEEKS --yes
+
+# Preview
+jamf-cli -n pro classic-logflush computer 308
+```
+
+- `--older-than` takes only **0, 1, 2, 3 or 6**, with `--unit` `DAYS` (default), `WEEKS`, `MONTHS` or `YEARS`. Anything else fails before a request is sent. `0`, the default, removes every log for the target.
+- **The target must exist.** The API answers success for an id that matches nothing, so the command looks it up first: an unknown id exits 4 (`not_found`), under `-n` as well.
+- The API does not report how many logs it removed. `--yes` skips the confirmation prompt.
+
 ## Packages (Classic API)
 
 ```bash
@@ -1822,6 +1844,35 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 **A gateway profile on a Jamf Cloud distribution point uploads straight to JCDS (v1.35.0+).** When `GET /cloud-distribution-point` answers `JAMF_CLOUD`, the binary goes to JCDS storage with `POST /pro/v1/jcds/files` and never through `POST /v1/packages/{id}/upload`, so the gateway's per-stream window no longer limits the transfer. Wire-checked on v1.35.0 against an EU sandbox with `-v`: `GET /packages?filter=…`, `GET /cloud-distribution-point`, `GET /packages/<id>`, `POST /jcds/files` (201), `refresh-inventory` (204), then `Verified: server hash matches local hash`. The route is taken only on a positive `JAMF_CLOUD` match. An instance profile, another distribution point type, an unknown type or a failed read of the distribution point keeps the API upload, because the direct route would leave the file in JCDS storage with no link from the record. A distribution point of `NONE` (or none at all) is refused **before** the package record is created, since the upload could never be verified.
 
 **`-n` previews an upload and sends nothing (v1.35.0+).** `packages upload -n` hashes the file, checks for an existing package and reports `[dry-run] Would create package "<name>" and upload <path>` (or replace it, before the replace prompt). Every other multipart upload (`icon upload` and the rest) prints `[dry-run] POST <path> (multipart upload of <file>)` on stderr and exits 0. `inventory-preload csv-validate` stores nothing, so `-n` still sends it.
+
+**`packages upload` writes to an SMB file share distribution point (v1.36.0+).** Jamf Pro's upload endpoint only reaches a cloud distribution point, so jamf-cli reaches a Classic SMB file share directly over SMB2/3. `--distribution-point <name>` names the share, by its Jamf Pro name. Without the flag, a tenant with **no cloud distribution point** uses its master SMB distribution point, where it used to be refused. A tenant that has JCDS **and** a master file share still uploads to JCDS, so name the share to override. AFP and any unrecognised connection type are refused, never selected.
+
+- **Where the file goes.** `<share>/Packages/<file>`, written under a temporary name and renamed into place. The `Packages` folder must already exist: a share without one is refused rather than given one.
+- **Verification is the file's size on the share.** Jamf Pro never sees the bytes, so it computes no hash.
+- **The server must be named by DNS name**, not an IP address.
+- **Account order.** `JAMFSMB_USERNAME` and `JAMFSMB_PASSWORD` (CI), then the account saved in the profile by `pro packages smb-setup`, then a Kerberos ticket (`KRB5CCNAME`, else `/tmp/krb5cc_<uid>`, else on macOS a private copy of the signed-in user's ticket, removed after the upload), then a prompt on a terminal. A supplied or saved account always wins over a ticket. Jamf Pro never returns the share account's password, and no flag accepts one.
+- **Account, share and `Packages` folder are checked before the package record is created**, so a wrong account leaves no record behind.
+- **Progress prints to stderr on every route** (SMB, JCDS, API): one line redrawn in place on a terminal, a line per quarter elsewhere, nothing under `--quiet`.
+- **`pro packages upload-multiple <file>...`** sends several files through the same route and verification. The share and account are resolved once. A name that appears twice (case-insensitive) is refused up front, a failed file does not stop the rest, and the run exits non-zero naming each failure (`--allow-partial-failure` downgrades it).
+- **`pro packages delete` and `delete-multiple` take `--distribution-point`** and, on an SMB share, remove the package file as well as the record. Without the flag, delete removes the record only, as before. The share is checked before any record is deleted, a file already absent is reported and not an error, and `-n` lists the files that would go.
+
+```bash
+# Save the account that writes to the master SMB distribution point (prompts; the password goes to the keychain)
+jamf-cli pro packages smb-setup
+jamf-cli pro packages smb-setup --distribution-point "Branch Office"
+jamf-cli pro packages smb-setup --distribution-point "Branch Office" --remove
+
+# Upload to a named SMB distribution point
+jamf-cli pro packages upload --file /path/to/app.pkg --distribution-point "Branch Office"
+
+# Several files at once
+jamf-cli pro packages upload-multiple ./a.pkg ./b.pkg --distribution-point "Branch Office"
+
+# Delete the record and the file on the share
+jamf-cli pro packages delete --name "My App 1.2" --distribution-point "Branch Office" --yes
+```
+
+`smb-setup` signs in to the share to prove the account before saving it (`--no-verify` skips that), accepts no password as a flag, environment variable or stdin, and refuses `--no-input`. For CI, set `JAMFSMB_USERNAME` and `JAMFSMB_PASSWORD`, which take priority over anything saved.
 
 ```bash
 

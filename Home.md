@@ -34,6 +34,10 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.36.0** makes `import-profile` takeover opt-in, uploads packages to SMB file shares and adds `classic-logflush`.
+  - **`pro blueprints import-profile` converts by default and takes over only with `--takeover`.** v1.33.0 to v1.35.0 took over by default, and unscoping the Classic profile of a taken-over blueprint made Jamf Pro retry failed `RemoveProfile` commands (over 100,000 on one fleet). A script that relied on takeover adds `--takeover`; `--takeover-only` implies it, and `--convert` is now the deprecated default. See [[Platform API Commands#Import Classic Profile as Blueprint]].
+  - **`pro packages upload` writes to an SMB file share distribution point**, with `--distribution-point`, `upload-multiple`, `smb-setup` and file removal on `delete`. A tenant with no cloud distribution point uses its master SMB share. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].
+  - **`pro classic-logflush policy` and `computer`** flush policy logs so a "Once per computer" policy runs again. See [[Jamf Pro Commands#Flush Policy Logs (Classic API, v1.36.0+)]].
 - **v1.35.0** makes `--dry-run` real for Protect, School and Pro uploads, stops re-sending writes, tightens `pro backup` file modes and prints server text safely.
   - **`-n` refuses Protect and School writes and previews Pro uploads.** Before, `protect api-clients apply -n` created the client. Now each write prints `[dry-run] <method> <path>` on stderr and the command exits non-zero. See [[CLI Patterns#Dry-Run Mode]].
   - **`pro backup` writes files `0600` and directories `0700`**, and ends with a `WARNING:` naming each resource that carries a credential. Grant another account or a scheduled job access. See [[Jamf Pro Commands#Backup]].

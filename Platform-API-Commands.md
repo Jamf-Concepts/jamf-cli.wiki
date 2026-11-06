@@ -187,11 +187,14 @@ jamf-cli pro blueprints components configuration-profile-plist \
 
 ### Import Classic Profile as Blueprint
 
-`import-profile` downloads a Classic API configuration profile from Jamf Pro and creates a blueprint from it. **Since v1.33.0 it keeps the profile as installed and takes over the copy already on devices wherever it can.** Native DDM conversion moved behind `--convert`, and `--legacy` is removed: a script still passing it exits 2 with `did you mean --convert?`.
+`import-profile` downloads a Classic API configuration profile from Jamf Pro and creates a blueprint from it. **Since v1.36.0 it converts the profile by default and takes over the installed copy only with `--takeover`.** v1.33.0 to v1.35.0 took over by default. `--legacy` was removed in v1.33.0: a script still passing it exits 2 with `did you mean --convert?`.
 
 ```bash
-# Import a macOS config profile, kept as installed so the blueprint can take it over
+# Import a macOS config profile, converted (the default since v1.36.0)
 jamf-cli pro blueprints import-profile "Passcode Policy"
+
+# Keep the profile as installed so the blueprint can take it over (read the large-fleet warning below first)
+jamf-cli pro blueprints import-profile "Passcode Policy" --takeover
 
 # Import a mobile device config profile
 jamf-cli pro blueprints import-profile "Managed Restrictions" --type mobile
@@ -202,10 +205,10 @@ jamf-cli pro blueprints import-profile "FileVault Settings" --blueprint-name "FV
 # Strip Apple defaults from payloads (useful for profiles with many UI-set keys)
 jamf-cli pro blueprints import-profile "My Restrictions" --strip-defaults
 
-# Convert to native DDM components and unwrap Custom Settings (MCX); cannot take over
+# Same as the default: convert to native DDM components and unwrap Custom Settings (MCX). Deprecated, still runs; cannot be combined with --takeover
 jamf-cli pro blueprints import-profile "Passcode Policy" --convert
 
-# Create nothing unless the blueprint can take over the installed profile
+# Implies --takeover. Create nothing unless the blueprint can take over the installed profile
 jamf-cli pro blueprints import-profile "My Restrictions" --takeover-only
 
 # Set (or override) the blueprint scope. Blueprints require at least one device group (repeatable)
@@ -226,9 +229,13 @@ jamf-cli pro blueprints import-profile --name "Passcode Policy"
 
 > **Disabled payload types are skipped.** Blueprints hard-disables a fixed set (certificates, VPN, SSO, web clips, fonts, and others), and those are dropped with a warning. `--include-unsupported` sends them anyway, and the API rejects them.
 
-#### Takeover (v1.33.0+)
+#### Takeover (v1.33.0+, opt-in since v1.36.0)
 
-A blueprint adopts the profile already installed on devices (Apple's legacy-profile declaration), without reinstalling it, so an existing deployment moves to a blueprint with no gap. `import-profile` carries the profile's own identifiers and UUIDs onto the blueprint whenever that lets it do so. Nothing needs a flag. Wire-checked on v1.33.0 against a platform gateway profile:
+A blueprint adopts the profile already installed on devices (Apple's legacy-profile declaration), without reinstalling it, so an existing deployment moves to a blueprint with no gap. **Since v1.36.0 this needs `--takeover`** (`--takeover-only` implies it). Without it the profile is converted, the blueprint carries none of the Classic profile's identity, and it installs beside the Classic profile: unscope the Classic profile when you deploy. The verdict for a default import is `not requested` in the blueprint description and the `--all` table's `takeover` column, not `not supported`.
+
+> **Large-fleet warning.** While a takeover blueprint is deployed, unscoping or deleting its Classic profile makes Jamf Pro send `RemoveProfile` commands the device refuses, because it holds the profile through the declaration, and Jamf Pro keeps retrying them. On one customer fleet that passed 100,000 failed commands and ran the Jamf Pro server out of memory. Try `--takeover` on a small group first, and do not unscope the Classic profile on a large one. The `--all --deploy` confirmation repeats the warning.
+
+With `--takeover`, `import-profile` carries the profile's own identifiers and UUIDs onto the blueprint whenever that lets it do so. Wire-checked on v1.33.0 against a platform gateway profile:
 
 ```
 Downloaded computer profile id 9640 from Jamf Pro
@@ -241,20 +248,20 @@ Takeover needs the blueprint to mirror the installed profile: same payloads, typ
 
 - a payload type is outside the set the API takes standalone, so it has to be delivered as Application & Custom Settings (MCX);
 - a payload is skipped, removed as empty or unwrapped from MCX;
-- payloads were promoted to native DDM components (`--convert`);
+- payloads were promoted to native DDM components (what the default conversion does);
 - a payload's `PayloadUUID` differs from its `PayloadIdentifier`. The blueprints API rewrites one to match the other, and a deployment that tried it on a device reported `failed`;
 - the profile has no identifiers.
 
-A line on stderr before anything is created says either `Takeover supported` or `Warning: takeover is not supported`, with each reason. A profile that cannot take over still imports, with that warning. Its blueprint installs **alongside** the Classic profile and both stay active, so deploying it can produce conflicting settings; the identifiers are not carried over then, because identity preserved with a payload changed made the device reject the declaration as invalid and apply nothing.
+With `--takeover`, a line on stderr before anything is created says either `Takeover supported` or `Warning: takeover is not supported`, with each reason. A profile that cannot take over still imports, with that warning. Its blueprint installs **alongside** the Classic profile and both stay active, so deploying it can produce conflicting settings; the identifiers are not carried over then, because identity preserved with a payload changed made the device reject the declaration as invalid and apply nothing.
 
 What a script sees:
 
-- **The blueprint description** is one short line: `Imported from computer profile "<name>" (ID <id>) by jamf-cli. Takeover supported.` or `... Takeover not supported: <first reason> (+N more).`
+- **The blueprint description** is one short line: `Imported from computer profile "<name>" (ID <id>) by jamf-cli. Takeover supported.` or `... Takeover not supported: <first reason> (+N more).` Without `--takeover` the verdict is `not requested`.
 - **The profile is sent as installed first.** If the API refuses it (HTTP 400 `Failed to validate configuration.` on a component, and nothing else), or takeover is not possible for it anyway, the converted profile is sent instead, with the types the API does not take standalone delivered as Custom Settings (MCX), and no takeover. The reported verdict, and the `--all` table's `takeover` column, is the fallback's. The same profile can produce a different blueprint on a different server version. If the API accepts a type jamf-cli lists as unsupported, takeover works for it and the command notes that `profileconvert.SupportedPayloadTypes` is out of date. Any other failure is returned without a retry.
 - **A blueprint name already in use is a skip, not a second blueprint.** `create` is not idempotent and Classic display names are not unique, so a re-run after a partial failure used to duplicate every blueprint it had made. The skip names the existing blueprint's ID.
 - **Payloads are validated against Apple's schema.** A payload missing a required key (a screensaver with no `moduleName`) is dropped with a message, where it used to make the API refuse the whole blueprint.
 - **After creating the blueprint the command reads it back** and warns about keys the API dropped because Apple's schema does not define them. Once a blueprint has taken over a profile, those keys stop being enforced on devices.
-- **`--takeover-only`** imports a profile only if its blueprint can take over. Otherwise no blueprint is created and the command exits with an error: the reasons when takeover is impossible offline, or the API's rejection when it refuses the profile as installed (the converted profile is never sent). It cannot be combined with `--convert`: the CLI answers `--takeover-only cannot be combined with --convert: a converted blueprint cannot take over the installed profile`.
+- **`--takeover-only`** (implies `--takeover`) imports a profile only if its blueprint can take over. Otherwise no blueprint is created and the command exits with an error: the reasons when takeover is impossible offline, or the API's rejection when it refuses the profile as installed (the converted profile is never sent). It implies `--takeover`, and it cannot be combined with `--convert`: the CLI answers `--takeover-only cannot be combined with --convert: a converted blueprint cannot take over the installed profile`.
 
 #### Scope exclusions and limitations (v1.33.0+)
 
@@ -270,7 +277,7 @@ Blueprints are created undeployed. `--deploy` deploys each one after it is creat
 50 profile(s): 46 would be created, 4 skipped, 0 failed (dry run: whether the API accepts each profile as installed is not tested)
 ```
 
-The safe way to move the profiles that can take over, and only those:
+The safe way to move the profiles that can take over, and only those. Since v1.36.0 `--takeover-only` is what asks for takeover, and the large-fleet warning above applies, so use it on a fleet small enough that unscoping the Classic profiles does not matter:
 
 ```bash
 jamf-cli pro blueprints import-profile --all --type computer --takeover-only \
@@ -283,7 +290,7 @@ While it is deployed, the blueprint owns the profile on the device, so editing t
 
 When the blueprint carries excluded groups, remove the same exclusions from the Classic profile. While both exclude a group, Jamf Pro removes and reinstalls the Classic profile out-of-band and the blueprint can be left failed. With the exclusion on the blueprint alone, a device that leaves the group gets the profile back from the blueprint within seconds. A takeover blueprint whose device leaves its target or joins an excluded group can stay `failed` once the device returns. Undeploy it and deploy it again: the undeploy removes the profile from the device and the deploy installs it from the blueprint.
 
-#### Supported DDM conversions with `--convert`
+#### Supported DDM conversions (the default; `--convert` is deprecated)
 
 | Legacy Payload | DDM Component |
 |---|---|
@@ -309,9 +316,9 @@ Wire-probing every payload type Apple publishes, plus Jamf Pro's own spellings, 
 
 `import-profile` and `components configuration-profile` model that:
 
-- **An out-of-registry type is wrapped.** With `--convert`, and in the fallback the CLI sends when the API refuses the profile as installed, `import-profile` delivers a payload whose type the registry does not know as `com.apple.ManagedClient.preferences` (Application & Custom Settings), which the API accepts for every domain probed, third-party ones like `com.microsoft.Word` included, and which is the correct legacy delivery for those domains. No settings are lost.
+- **An out-of-registry type is wrapped.** With the default conversion (`--convert`), and in the fallback the CLI sends when the API refuses the profile as installed, `import-profile` delivers a payload whose type the registry does not know as `com.apple.ManagedClient.preferences` (Application & Custom Settings), which the API accepts for every domain probed, third-party ones like `com.microsoft.Word` included, and which is the correct legacy delivery for those domains. No settings are lost.
 - **Jamf Pro's non-canonical spelling is rewritten.** Jamf Pro writes its User Preferences payload as `com.apple.preferences.users` (Apple's *filename*), and the registry knows `com.apple.preference.users`. One character fails a whole profile.
-- **MCX unwrapping is offline and narrow, and since v1.33.0 only with `--convert`.** `import-profile --convert` unwraps an Application & Custom Settings payload to a standalone payload when a DDM converter will consume its inner domain, or the registry accepts that domain. Classification needs no network call. Without `--convert` the profile is kept as installed, MCX intact. Unwrapping ends takeover.
+- **MCX unwrapping is offline and narrow, and, since v1.33.0, only when converting (the default since v1.36.0).** `import-profile` unwraps an Application & Custom Settings payload to a standalone payload when a DDM converter will consume its inner domain, or the registry accepts that domain. Classification needs no network call. With `--takeover` the profile is kept as installed, MCX intact. Unwrapping ends takeover.
 
 > **Note:** A type missing from the registry is benign: `import-profile` MCX-wraps it and delivers it. Guessing one *in* is not, so the CLI's list stays conservative.
 

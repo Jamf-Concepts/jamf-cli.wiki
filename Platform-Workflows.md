@@ -59,14 +59,14 @@ jamf-cli pro blueprints apply --from-file bp.yaml --yes
 
 ## Import a Classic Configuration Profile as a Blueprint
 
-`import-profile` turns a Classic configuration profile into a blueprint. Since v1.33.0 it keeps the profile as installed and, where it can, takes over the copy already on devices, so moving to a blueprint leaves no gap. `--convert` replaces `--legacy`: it promotes compatible payloads to native DDM components and unwraps Custom Settings (MCX), and a converted blueprint cannot take over.
+`import-profile` turns a Classic configuration profile into a blueprint. Since v1.36.0 it converts the profile by default: compatible payloads become native DDM components and Custom Settings (MCX) are unwrapped. The blueprint installs beside the Classic profile, so unscope the Classic profile when you deploy. `--takeover` keeps the profile as installed and, where it can, takes over the copy already on devices with no gap. Read the large-fleet warning in [[Platform API Commands#Import Classic Profile as Blueprint]] first: unscoping a taken-over Classic profile makes Jamf Pro retry failed `RemoveProfile` commands, and on a large fleet that has exhausted the server. `--convert` is the default and is deprecated.
 
 ```bash
-# Import a macOS config profile as installed; takeover is reported
+# Import a macOS config profile, converted (the default)
 jamf-cli pro blueprints import-profile "Passcode Policy"
 
-# Convert compatible payloads to native DDM components instead
-jamf-cli pro blueprints import-profile "Passcode Policy" --convert
+# Keep the profile as installed so the blueprint can take it over; takeover is reported
+jamf-cli pro blueprints import-profile "Passcode Policy" --takeover
 
 # Import and strip Apple defaults (reduces noise from UI-generated profiles)
 jamf-cli pro blueprints import-profile "My Restrictions" --strip-defaults
@@ -74,7 +74,7 @@ jamf-cli pro blueprints import-profile "My Restrictions" --strip-defaults
 # Import a mobile device profile
 jamf-cli pro blueprints import-profile "MDM Restrictions" --type mobile
 
-# Import only if the blueprint can take over the installed profile
+# Import only if the blueprint can take over the installed profile (implies --takeover)
 jamf-cli pro blueprints import-profile "My Restrictions" --takeover-only
 
 # Override the blueprint name
@@ -95,8 +95,8 @@ Notes:
 
 - **A blueprint needs at least one device group.** A profile whose scope resolves to none (all computers, individual devices, buildings, or departments) fails with an error naming the problem; set the scope with `--computer-group` / `--mobile-device-group`, both repeatable.
 - **Display names are not unique in Jamf Pro**, so a digits-only positional argument is read as a Classic API ID (use `--name` for a profile named `"2024"`). An ambiguous name prompts you to pick; under `--no-input` it errors with the matching IDs. `components configuration-profile` takes `--id` for the same job.
-- **A profile that cannot take over still imports, with a warning** naming each reason. Its blueprint installs beside the Classic profile and both stay active, so deploying it can produce conflicting settings. A blueprint name already in use is skipped, not duplicated.
-- **A payload type the blueprints API does not accept standalone** (`com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others) is delivered as Application & Custom Settings (MCX) when the profile is converted, so no settings are lost. `import-profile` also skips the payload types blueprints hard-disables, with a warning; `--include-unsupported` sends them and the API rejects them. See [[Platform API Commands#Payload type delivery]].
+- **With `--takeover`, a profile that cannot take over still imports, with a warning** naming each reason. Its blueprint installs beside the Classic profile and both stay active, so deploying it can produce conflicting settings. A blueprint name already in use is skipped, not duplicated.
+- **A payload type the blueprints API does not accept standalone** (`com.apple.MCX`, `com.apple.Safari`, `com.apple.SoftwareUpdate`, `com.apple.Terminal`, third-party preference domains, and ~35 others) is delivered as Application & Custom Settings (MCX) when the profile is converted (the default), so no settings are lost. `import-profile` also skips the payload types blueprints hard-disables, with a warning; `--include-unsupported` sends them and the API rejects them. See [[Platform API Commands#Payload type delivery]].
 - **`--all` ends with a table** of what happened to each profile (`created`, `skipped`, `failed`), and `-n` previews it. `--deploy` deploys each blueprint after it is created, except one that would reach devices the profile excludes.
 
 Takeover rules, scope exclusions and how to operate a takeover blueprint are in [[Platform API Commands#Import Classic Profile as Blueprint]].
