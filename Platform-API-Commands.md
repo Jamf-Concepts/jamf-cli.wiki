@@ -233,9 +233,9 @@ jamf-cli pro blueprints import-profile --name "Passcode Policy"
 
 A blueprint adopts the profile already installed on devices (Apple's legacy-profile declaration), without reinstalling it, so an existing deployment moves to a blueprint with no gap. **Since v1.36.0 this needs `--takeover`** (`--takeover-only` implies it). Without it the profile is converted, the blueprint carries none of the Classic profile's identity, and it installs beside the Classic profile: unscope the Classic profile when you deploy. The verdict for a default import is `not requested` in the blueprint description and the `--all` table's `takeover` column, not `not supported`.
 
-> **Large-fleet warning.** While a takeover blueprint is deployed, unscoping or deleting its Classic profile makes Jamf Pro send `RemoveProfile` commands the device refuses, because it holds the profile through the declaration, and Jamf Pro keeps retrying them. On a large fleet the failures pile up and can run the Jamf Pro server out of memory. Try `--takeover` on a small group first, and do not unscope the Classic profile on a large one. The `--all --deploy` confirmation repeats the warning.
+> **Large-fleet warning.** While a takeover blueprint is deployed, unscoping or deleting its Classic profile makes Jamf Pro send `RemoveProfile` commands the device refuses, because it holds the profile through the declaration. Jamf Pro keeps retrying them. On a large fleet the failed commands pile up and can exhaust the Jamf Pro server's memory. Try `--takeover` on a small group first, and do not unscope the Classic profile on a large one. The `--all --deploy` confirmation repeats the warning.
 
-With `--takeover`, `import-profile` carries the profile's own identifiers and UUIDs onto the blueprint whenever that lets it do so. Wire-checked on v1.33.0 against a platform gateway profile:
+With `--takeover`, `import-profile` carries the profile's identifiers and UUIDs onto the blueprint when takeover is possible. Wire-checked on v1.33.0 against a platform gateway profile:
 
 ```
 Downloaded computer profile id 9640 from Jamf Pro
@@ -261,7 +261,7 @@ What a script sees:
 - **A blueprint name already in use is a skip, not a second blueprint.** `create` is not idempotent and Classic display names are not unique, so a re-run after a partial failure used to duplicate every blueprint it had made. The skip names the existing blueprint's ID.
 - **Payloads are validated against Apple's schema.** A payload missing a required key (a screensaver with no `moduleName`) is dropped with a message, where it used to make the API refuse the whole blueprint.
 - **After creating the blueprint the command reads it back** and warns about keys the API dropped because Apple's schema does not define them. Once a blueprint has taken over a profile, those keys stop being enforced on devices.
-- **`--takeover-only`** (implies `--takeover`) imports a profile only if its blueprint can take over. Otherwise no blueprint is created and the command exits with an error: the reasons when takeover is impossible offline, or the API's rejection when it refuses the profile as installed (the converted profile is never sent). It implies `--takeover`, and it cannot be combined with `--convert`: the CLI answers `--takeover-only cannot be combined with --convert: a converted blueprint cannot take over the installed profile`.
+- **`--takeover-only`** (implies `--takeover`) imports a profile only if its blueprint can take over. Otherwise no blueprint is created and the command exits with an error: the reasons when takeover is impossible offline, or the API's rejection when it refuses the profile as installed (the converted profile is never sent). It cannot be combined with `--convert`: the CLI answers `--takeover-only cannot be combined with --convert: a converted blueprint cannot take over the installed profile`.
 
 #### Scope exclusions and limitations (v1.33.0+)
 
@@ -277,7 +277,7 @@ Blueprints are created undeployed. `--deploy` deploys each one after it is creat
 50 profile(s): 46 would be created, 4 skipped, 0 failed (dry run: whether the API accepts each profile as installed is not tested)
 ```
 
-The safe way to move the profiles that can take over, and only those. Since v1.36.0 `--takeover-only` is what asks for takeover, and the large-fleet warning above applies, so use it on a fleet small enough that unscoping the Classic profiles does not matter:
+To move only the profiles that can take over, use `--takeover-only`, which asks for takeover. The large-fleet warning above applies, so run it on a fleet small enough that unscoping the Classic profiles does not matter:
 
 ```bash
 jamf-cli pro blueprints import-profile --all --type computer --takeover-only \

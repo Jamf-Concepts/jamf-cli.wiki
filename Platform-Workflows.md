@@ -59,7 +59,7 @@ jamf-cli pro blueprints apply --from-file bp.yaml --yes
 
 ## Import a Classic Configuration Profile as a Blueprint
 
-`import-profile` turns a Classic configuration profile into a blueprint. Since v1.36.0 it converts the profile by default: compatible payloads become native DDM components and Custom Settings (MCX) are unwrapped. The blueprint installs beside the Classic profile, so unscope the Classic profile when you deploy. `--takeover` keeps the profile as installed and, where it can, takes over the copy already on devices with no gap. Read the large-fleet warning in [[Platform API Commands#Import Classic Profile as Blueprint]] first: unscoping a taken-over Classic profile makes Jamf Pro retry failed `RemoveProfile` commands, and on a large fleet that has exhausted the server. `--convert` is the default and is deprecated.
+`import-profile` turns a Classic configuration profile into a blueprint. Since v1.36.0 it converts the profile by default: compatible payloads become native DDM components and Custom Settings (MCX) are unwrapped. The blueprint installs beside the Classic profile, so unscope the Classic profile when you deploy. `--takeover` keeps the profile as installed and, where it can, takes over the copy already on devices with no gap. Read the large-fleet warning in [[Platform API Commands#Import Classic Profile as Blueprint]] first: unscoping a taken-over Classic profile makes Jamf Pro retry failed `RemoveProfile` commands, and on a large fleet the failures can exhaust the server's memory. `--convert` is the default and is deprecated.
 
 ```bash
 # Import a macOS config profile, converted (the default)
