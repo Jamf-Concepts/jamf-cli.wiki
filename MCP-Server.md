@@ -27,7 +27,7 @@ That also means the whole tree is exposed as it ships: the seven leaves new in v
 
 ### Browsing the catalog (v1.32.0)
 
-Before v1.32.0, `list_commands` returned the whole catalog in one result. That ran past the 256 KiB cap on a child's output, so the model got invalid JSON cut off before the Protect, School and Security Cloud commands. Now the tool returns NDJSON, one row per line, each result under 40 KiB:
+The catalog is larger than the 256 KiB cap on a child's output, so `list_commands` returns NDJSON, one row per line, each result under 40 KiB:
 
 | Arguments | Result |
 |---|---|

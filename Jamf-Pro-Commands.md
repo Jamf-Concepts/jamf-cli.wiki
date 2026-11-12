@@ -446,7 +446,7 @@ No flag changes that warning. Storage behaviour is **per payload type**: `com.ap
 
 ### These flags edit the element the server reads (v1.33.0+)
 
-`--mobileconfig-file`, `--custom-payload-file`, `--appconfig-file` and `apply --name` put your value into the `--from-file` document. They used to find the target by the first matching text, so a `<payloads>` or `<name>` inside a comment, inside CDATA, or under another parent (such as `<general><category><name>`) took the value, and Jamf Pro stored the document's own element. A shared or vendor document could keep its own payload, or make `apply --name` overwrite a different existing profile.
+`--mobileconfig-file`, `--custom-payload-file`, `--appconfig-file` and `apply --name` put your value into the `--from-file` document. The value goes into the document's own top-level `<payloads>` or `<name>` element. One inside a comment, inside CDATA or under another parent (such as `<general><category><name>`) is never the target.
 
 They now parse the document and edit only `<general><payloads>`, `<app_configuration><preferences>` or `<general><name>`. The rest of the document is sent byte for byte, and `apply --name` looks the record up by the name you gave it, not by a `<name>` elsewhere in the document. Everything below fails before any write is sent, and the same under `--dry-run`:
 
@@ -764,7 +764,7 @@ jamf-cli pro jamf-pro-notifications delete --all --yes
 
 `--all` (v1.30.0, Jamf Pro 11.32.0) sends `DELETE /v1/notifications`, which dismisses every dismissible notification server-side in one request. It confirms first unless `--yes`, and it **refuses to be combined with a positional**: dismissing one notification and dismissing the lot are different endpoints, not one endpoint with a wider target. The per-notification `delete <id> <type>` signature is unchanged; the `Use` string now reads `[<id>] [<type>]` because with `--all` both are optional.
 
-`-n` / `--dry-run` previews the `--all` request without sending it. In v1.29.0 it did not: `delete --all --yes -n` sent a live tenant-wide `DELETE` and got a 204, wire-checked before and after the fix. A destructive generated command declares its own `--dry-run`, which shadows the root persistent flag, and the template's own check sat after the `--all` block had already sent the request. The preview now runs before both the confirmation and the request. `--all` was also unreachable before v1.30.0 for a second reason: cobra validates `Args` before `RunE`, so the emitted `ExactArgs` refused the invocation before the flag could be read.
+`-n` / `--dry-run` previews the `--all` request without sending it. The preview runs before both the confirmation and the request.
 
 The other collection-level `--all` in the `pro` namespace is `pro app-installers-deployments installation-retry --all`; it was never affected by the `--dry-run` defect, because it is not destructive and declares no local `--dry-run`.
 
@@ -868,9 +868,9 @@ So the CLI sends the intended change with `<classes>` emptied, then the same sco
 
 The request body carries **nothing but `<scope>`**. A Classic PUT is a partial update at top-level-section granularity: wire-verified against both a direct instance and the gateway, every non-scope byte comes back identical, a 19 KB configuration profile's `<payloads>` included. `<scope>` itself is replaced wholesale, which is why the current scope is read first. One `scope add` used to cost three GETs and a PUT re-sending the whole document.
 
-After the write the CLI re-fetches and diffs the **whole scope** it sent against what came back, naming anything missing, matching on name, id or udid because the server augments what it was sent. It previously verified only the category the command touched, so a change the server dropped elsewhere in the scope went unreported.
+After the write the CLI re-fetches and diffs the **whole scope** it sent against what came back, naming anything missing, matching on name, id or udid because the server augments what it was sent.
 
-`-n` / `--dry-run` works. It used to fail every time: the preview suppressed the PUT and the check then reported that the server had not persisted it.
+`-n` / `--dry-run` previews the PUT and sends nothing.
 
 Both operations are idempotent. Adding an item that is already present, or removing one that is absent, prints a message to stderr and returns success.
 
@@ -1154,7 +1154,7 @@ jamf-cli pro group-tools export
 jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 ```
 
-> **Every group reported 0 members before v1.31.1.** Earlier releases read a field `/v1/computer-groups` does not return, so `list --empty` listed the whole instance and `pro audit` never emitted its **Empty smart groups** finding on any tenant. The counts now come from the two v3 collections that carry one.
+> **Member counts come from the two v3 collections that carry one**, so `list --empty` and the `pro audit` **Empty smart groups** finding work on every tenant.
 >
 > A count the CLI could not read reads `unknown`, not `0`. `--empty` and `--unused` take only the groups proved empty and report on stderr how many they skipped. `--unused` names removal candidates, so a group holding members no longer appears in it.
 
@@ -1314,7 +1314,7 @@ hint:    did you mean --new-password-file?
 | `pro mobile-devices lock` | `--pin <pin>` | `--pin-file <path>` |
 | `pro mobile-devices clear-passcode` | `--unlock-token <token>` | `--unlock-token-file <path>` |
 
-Before v1.32.0, `set-recovery-lock` with no password flag cleared the password. Now it prompts on a terminal and, under `--no-input`, refuses with `--new-password-file is required when --no-input is set`. Pass `--clear` to clear. The CLI refuses an empty file or an empty prompt, and refuses `-` with exit 2, because none of the three flags reads stdin. It drops a trailing line ending from the file.
+With no password flag, `set-recovery-lock` prompts on a terminal and, under `--no-input`, refuses with `--new-password-file is required when --no-input is set`. Pass `--clear` to clear. The CLI refuses an empty file or an empty prompt, and refuses `-` with exit 2, because none of the three flags reads stdin. It drops a trailing line ending from the file.
 
 ### Targeting flags
 
@@ -1461,8 +1461,6 @@ jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance outp
 ## Backup
 
 `pro backup` exports configuration objects from a Jamf Pro instance to a local directory, one YAML or JSON file per object, stripping server-generated fields (IDs, timestamps) by default for clean version-control diffs. On a partial failure it records the failed objects in `_failures.yaml` and carries on.
-
-**A response over 256 MB fails with a size error (v1.37.0+).** Before, `pro backup` read each Classic item through a 10 MB limit that reported a clean end of file, so a larger body arrived truncated and the XML parser failed with `parsing XML: XML syntax error … unexpected EOF`. An advanced computer search embeds one `<computer>` per match, so `Managed is Managed` on a large fleet crossed it. The 256 MB ceiling guards memory against a broken server and sits far above any real Jamf document. Other 10 MB reads (`internal/resolve`, `internal/scope` and the generated list reads) are unchanged.
 
 **A backup is private to you (v1.35.0+).** Every file is written `0600` and every directory the run creates `0700`, because a backup holds cleartext credentials: SMTP and LDAP server passwords, distribution point passwords, policy account passwords and configuration profile payload secrets. A directory that already exists keeps its mode. Each file is written to a temporary file and renamed into place, so a symlink or hard link at the destination is replaced and an existing file's looser mode does not survive. The run ends with a stderr `WARNING:` naming each resource that carried a credential (also when the run stops on an error), and it reads credential-named fields and profile payloads only, not scripts or other free text. Nothing is redacted, so `pro diff` against a live tenant still works. If another account or a scheduled job reads the backup, give it access, and keep those resources out of git or encrypt the repository.
 
@@ -1688,7 +1686,7 @@ The preview of a filtered run, wire-checked on v1.33.0 against a platform gatewa
 [dry-run] Would disable 1 policy (use --yes to apply):
 ```
 
-> **A policy the command could not read is a failure.** `pro bulk enable-policies` / `disable-policies` used to warn and exit 0 though the policy might have matched. `classic-policies enable` / `disable` count it as a failure. The deprecated `bulk` forms now honour `-n` too; before, `-n` together with `--yes` wrote the change.
+> **A policy the command could not read is a failure.** `pro bulk enable-policies` / `disable-policies` and `classic-policies enable` / `disable` count it as a failure. The deprecated `bulk` forms honour `-n`.
 
 #### Scope filter flags
 
@@ -1735,7 +1733,7 @@ jamf-cli pro classic-mobile-device-groups add-members --name "Loaners" --mobile-
 What differs from `pro bulk add-to-group` / `remove-from-group` (which took `--target-group` and `--group`):
 
 - **One request per 250 members**, not one per member. The group is read back afterwards to confirm each change landed.
-- **A device already in the requested state is reported and left alone.** Removing a computer that is not a member used to fail the whole request with a 409.
+- **A device already in the requested state is reported and left alone.**
 - **An unmanaged device is refused before anything is sent.** Jamf Pro rejects it as a static group member, and because the request is atomic it fails every managed member sent with it.
 - **A smart group is refused**: its membership is computed from criteria. Wire-checked: `computer group "<name>" (id N) is a smart group; its membership is computed from criteria and cannot be edited`.
 - **A change that cannot be confirmed is a failure.** When the group cannot be read back after the write, each change it carried is reported `unverified` and the command exits non-zero.
@@ -1836,9 +1834,9 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 > report it to Jamf.
 > ```
 
-**Upload verification uses the hash the distribution point computes (v1.34.0+).** Against an Amazon S3 distribution point the command used to wait ten minutes for a SHA3-512 hash Jamf Pro never computes there, then warned and exited 0. It now compares the strongest hash the server reports (SHA3-512, then SHA-256, then MD5; S3 reports MD5 only, JCDS all three) once the package's `cloudTransferStatus` is `READY`, and finishes in about the time the distribution point takes to catch up. Nothing is written to the package record: Jamf computes the hashes and the size, and a distribution point's own inventory refresh overwrites any value a client sends. Two things change for a script:
+**Upload verification uses the hash the distribution point computes (v1.34.0+).** The command compares the strongest hash the server reports (SHA3-512, then SHA-256, then MD5; S3 reports MD5 only, JCDS all three) once the package's `cloudTransferStatus` is `READY`, and finishes in about the time the distribution point takes to catch up. Nothing is written to the package record: Jamf computes the hashes and the size, and a distribution point's own inventory refresh overwrites any value a client sends. Two things change for a script:
 
-- **A transfer reported as `ERROR` now fails the command.** It used to wait out the timeout.
+- **A transfer reported as `ERROR` fails the command.**
 - **A hash that differs from the local file fails on any of the three**, not only SHA3-512.
 
 **jamf-cli reports a package that never gets a hash as unverified (v1.35.0+).** Jamf Pro computes no hash for some large packages even after `cloudTransferStatus` is `READY`: on a tenant reporting MD5 only, a 300 MB package gained its `md5` within the first polls and a 2 GB one stayed empty. Once the package is `READY` at the new file's size with no matching hash, the command allows 20 seconds, then reports the upload as **unverified** and exits 0. It used to poll for the full ten minutes. The warning separates a create, a replace whose previous hash was cleared or left stale, and a replace where old and new sizes are identical, which size cannot confirm. A hash that differs still fails.

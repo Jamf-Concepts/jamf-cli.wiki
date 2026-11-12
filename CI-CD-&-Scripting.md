@@ -44,7 +44,7 @@ In the launch case stdout stays empty and the note goes to stderr, so nothing do
 
 ### `--dry-run` is per command, and one destructive `--all` did not honour it
 
-`pro jamf-pro-notifications delete --all --yes -n` **sent** a live tenant-wide `DELETE` and got a 204 in **v1.29.0**. Wire-checked before and after. A destructive generated command declares its own `--dry-run`/`-n`, which shadows the root persistent flag, so the template's own branch is the only thing honouring `-n`, and it sat after the `--all` block, which had already sent the request. Fixed in **v1.30.0**: the `--all` block previews before both the confirmation and the request.
+`-n` on a destructive generated command with `--all` previews the request and sends nothing: the `--all` block previews before both the confirmation and the request.
 
 Non-destructive bulk `--all` was never affected: `pro app-installers-deployments installation-retry --all -n` declares no local `--dry-run`, so `dryRunClient` covered it. If a pipeline uses `-n` as a safety net on a destructive `--all`, pin jamf-cli to v1.30.0 or later.
 
@@ -597,7 +597,7 @@ jamf-cli pro classic-policies scope get --name "Deploy Chrome"
 
 Nine resources carry `scope`: `classic-policies`, `classic-macos-config-profiles`, `classic-mobile-config-profiles`, `classic-mac-apps`, `classic-mobile-apps`, `classic-ebooks`, `classic-restricted-software`, `classic-vpp-assignments` and `classic-vpp-invitations`. Each registers only the scope categories its own resource accepts, so a cross-family flag now arrives as cobra's unknown flag at exit 2 with the accepted categories named in the hint.
 
-`-n` / `--dry-run` works on these commands in v1.30.0. It used to always fail: the preview suppressed the `PUT` and the post-write check then reported the server had not persisted it.
+`-n` / `--dry-run` previews the write on these commands and sends nothing.
 
 ### Refused commands on a gateway profile (exit 8)
 

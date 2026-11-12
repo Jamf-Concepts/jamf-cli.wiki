@@ -416,7 +416,7 @@ Verbose is a **count flag**: repeat to add detail. Three levels (added in v1.14.
 
 **`-v` works for every product (v1.33.0+).** The flag is documented as "show HTTP requests/responses", but Jamf Protect, Jamf School and Jamf Security Cloud logged nothing. They now share the Jamf Pro and Platform transport, wrapped below the retry loop. Protect carries no retry labels, because every call is a POST to one GraphQL URL. Security Cloud is covered by unit tests only, with no live profile behind the claim.
 
-**`-vv` shows the headers the request was written with (v1.33.0+).** It used to dump the request's header map, which holds no `Host`, `Content-Length`, `Transfer-Encoding` or HTTP/2 pseudo-headers, so a trace could not tell you how a request was framed. Request headers are now traced from the wire, and the `<--` line names the protocol; it used to print the status code twice (`<-- 200 200 OK`). Wire-checked through a platform gateway profile:
+**`-vv` shows the headers the request was written with (v1.33.0+).** Request headers are traced from the wire, including `Host`, `Content-Length`, `Transfer-Encoding` and HTTP/2 pseudo-headers, so a trace shows how a request was framed. The `<--` line names the protocol. Wire-checked through a platform gateway profile:
 
 ```
 --> GET https://eu.api.jamfcloud.com/pro/v1/categories?page=0&page-size=2000

@@ -188,7 +188,7 @@ page of 2000 timed out; continuing at --page-size 1000. Pass --page-size 1000 to
 
 **Platform lists page and shrink the same way (v1.37.0+).** `pro platform-devices list`, `pro platform-device-groups list`, `platform ai-policies list` and the other generated Platform lists take `--all`, `--page`, `--page-size` and `--limit`, and halve a timed-out page down to 100 rows, printing each halving. Security Cloud lists do not shrink; their pages stop at 1000 rows or fewer.
 
-The ceiling belongs to the endpoint: 2000 on most Jamf Pro lists, 1000 on `/v1/users`, Platform `devices/v1` and `ztna-apps`, 500 on AI Governance and `benchmark-reports rules`, 2000 on Platform `blueprints` and `device-groups` (v1.37.0; the server honoured every size to 2000 and capped anything above it with no error, so earlier releases used 100), and 100 on any service that declares no maximum. A smaller `--limit` lowers the page size with it, so `--limit 5` asks for 5 rows rather than 2000.
+The ceiling belongs to the endpoint: 2000 on most Jamf Pro lists, 1000 on `/v1/users`, Platform `devices/v1` and `ztna-apps`, 500 on AI Governance and `benchmark-reports rules`, 2000 on Platform `blueprints` and `device-groups`, and 100 on any service that declares no maximum. A smaller `--limit` lowers the page size with it, so `--limit 5` asks for 5 rows rather than 2000.
 
 > **Since v1.19.0:** any paginated GET accepts `--all` / `--limit` and pages through every result instead of capping at the first 100. That covers the report and action endpoints returning the same `{totalCount, results}` collection: `patch-report`, patch-policy logs, site objects, VPP location content, and smart-group membership.
 
@@ -279,8 +279,6 @@ jamf-cli pro mdm-renewal-device-common-details patch --scaffold
 ```
 
 Only the floor moves. The declared ceiling still applies, so `ldap-update 1 2 3 --scaffold` is refused. Classic `create` / `update` on an id-only resource take the same relaxation, and a Classic scaffold bypasses the output formatter, so the XML template prints at its own indentation.
-
-**v1.30.0 hit the same trap through `--all`.** Cobra validates `Args` before `RunE`, so the emitted `ExactArgs` refused `pro jamf-pro-notifications delete --all` before the `--all` branch could be read, and the flag was unreachable. It went unnoticed because every previously paired command also had a `--name` lookup, whose `MaximumNArgs(1)` relaxed the floor by accident; notifications is the first with neither a name lookup nor a scaffold. The template now relaxes the floor while `--all` is set and keeps the declared ceiling, exactly as `--scaffold` does.
 
 ### Classic API scaffolds
 
