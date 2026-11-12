@@ -34,6 +34,11 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.37.0** adds Protect prevent list sets, lets Platform lists page like Jamf Pro lists and sends one real User-Agent.
+  - **`protect prevent-list-sets` (`pls`)** groups custom prevent lists so a plan can carry them. A custom prevent list reaches endpoints only through a set on a plan. `protect backup` and `restore` handle sets. See [[Jamf Protect Commands#Prevent List Sets (`pls`, v1.37.0+)]].
+  - **Platform lists take `--all`, `--page`, `--page-size` and `--limit`**, and fetch a timed-out page again at half the size. A Jamf Pro `GET` that returns a 504 is retried with backoff. See [[CLI Patterns#Pagination]].
+  - **`pro backup` fails with a size error on a response over 256 MB.** Before, a response over 10 MB arrived truncated and failed as `XML syntax error … unexpected EOF`. See [[Jamf Pro Commands#Backup]].
+  - **Every request sends `jamf-cli/<version> (+https://github.com/Jamf-Concepts/jamf-cli)` as its User-Agent.** The Jamf Pro client sent `jamf-cli/1.0` for every release. A proxy or WAF rule that matches the old string needs updating. See [[Architecture & Development#HTTP Client (`internal/client/`)]].
 - **v1.36.0** makes `import-profile` takeover opt-in, uploads packages to SMB file shares and adds `classic-logflush`.
   - **`pro blueprints import-profile` converts by default and takes over only with `--takeover`.** v1.33.0 to v1.35.0 took over by default, and unscoping the Classic profile of a taken-over blueprint made Jamf Pro retry failed `RemoveProfile` commands, and on a large fleet the failures can exhaust the server's memory. A script that relied on takeover adds `--takeover`; `--takeover-only` implies it, and `--convert` is now the deprecated default. See [[Platform API Commands#Import Classic Profile as Blueprint]].
   - **`pro packages upload` writes to an SMB file share distribution point**, with `--distribution-point`, `upload-multiple`, `smb-setup` and file removal on `delete`. A tenant with no cloud distribution point uses its master SMB share. See [[Jamf Pro Commands#Upload subcommands (attachments and binary files)]].

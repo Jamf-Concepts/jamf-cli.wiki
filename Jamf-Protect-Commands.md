@@ -19,6 +19,7 @@ jamf-cli protect <resource> <action> [flags]
 | `analytic-sets` | `as` |
 | `action-configs` | `ac` |
 | `custom-prevent-lists` | `cpl` |
+| `prevent-list-sets` | `pls` |
 | `api-clients` | `apic` |
 | `config-freeze` | `cf` |
 | `computers` | `comp` |
@@ -573,6 +574,41 @@ jamf-cli protect custom-prevent-lists apply \
 # Delete a prevent list
 jamf-cli protect custom-prevent-lists delete "Old List" --yes
 ```
+
+## Prevent List Sets (`pls`, v1.37.0+)
+
+A custom prevent list reaches endpoints only through a set assigned to a plan. Sets group lists so a plan carries them as a unit, the prevent list analogue of analytic sets. Attach a set to a plan with the `preventListSets` field in `plans apply`.
+
+```bash
+# List all sets
+jamf-cli protect prevent-list-sets list
+
+# Get a set by name
+jamf-cli protect pls get "Blocked Hashes Set"
+
+# Export a set (lists referenced by name, so it is portable across tenants)
+jamf-cli protect pls export "Blocked Hashes Set"
+
+# Print an empty template
+jamf-cli protect pls apply --scaffold
+
+# Create or update a set
+echo '{"name":"Blocked Hashes Set","description":"Known-bad files","preventLists":["Blocked Hashes"]}' \
+  | jamf-cli protect pls apply --yes
+
+# Add or remove one list
+jamf-cli protect pls add-list "Blocked Hashes Set" --list "More Hashes"
+jamf-cli protect pls remove-list "Blocked Hashes Set" --list "More Hashes"
+
+# Delete a set
+jamf-cli protect pls delete "Old Set" --yes
+```
+
+`plans list` and `plans get` show a `preventListSets` column, `plans export` writes the set names, and `plans apply` resolves them by name. `protect backup` captures sets after the custom prevent lists and before the plans, and `restore` replays them in that order. `restore` sends an omitted `preventListSets` as an empty list, like the other sets, so a set added to a plan after the backup is detached on a rollback.
+
+> **Note:** The server refuses to delete a set that a plan uses: `Can't delete a prevent list set that is used on a plan.` Detach it from the plan first. `get` shows the read-only `plans` back-reference. A `FILEHASH` item in a custom prevent list must be a SHA-256.
+>
+> `protect overview` prints no prevent list set row in v1.37.0, though it fetches the count.
 
 ## Unified Logging Filters (`ulf`)
 

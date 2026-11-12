@@ -450,6 +450,30 @@ jamf-cli protect exception-sets remove-exception "Developer Tools" \
 jamf-cli protect exception-sets export "Developer Tools" > dev-exceptions.json
 ```
 
+## Block a Hash Through a Plan (v1.37.0+)
+
+A custom prevent list does nothing until a plan carries it through a set.
+
+```bash
+# The list
+echo '{"Name":"Blocked Hashes","Description":"Known-bad files","Type":"FILEHASH","List":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],"Tags":[]}' \
+  | jamf-cli protect custom-prevent-lists apply --yes
+
+# The set that holds it
+echo '{"name":"Blocked Hashes Set","description":"Known-bad files","preventLists":["Blocked Hashes"]}' \
+  | jamf-cli protect prevent-list-sets apply --yes
+
+# Attach the set to a plan
+jamf-cli protect plans export "Production Plan" > plan.json
+jq '.preventListSets += ["Blocked Hashes Set"]' plan.json \
+  | jamf-cli protect plans apply --yes
+
+# Confirm which plans use the set
+jamf-cli protect pls get "Blocked Hashes Set" --select name,plans
+```
+
+> **Note:** A set on a plan cannot be deleted until you detach it. Deleting a custom prevent list removes it from every set.
+
 ## Group Unified Logging Filters into a Set (v1.27.0+)
 
 Filter sets assign a batch of unified logging filters to a plan as a unit.
