@@ -490,7 +490,7 @@ Each row reports `pass`, `set` or `fail`. Any `fail` row makes `validate` exit *
 
 **`--auth` proves the pair (v1.34.0).** It exchanges each `oauth2` and `platform` profile's client credentials for a token and reports the result on an `auth` row: `pass` with `token issued`, or `fail` with the server's answer. It skips the token cache, so a cached token cannot hide a rotated secret. A `pass` proves the pair is valid and says nothing about the integration's privileges or scope level. `token` and Security Cloud profiles get no `auth` row, because a bearer token can only be tested by spending it on a real request.
 
-Wire-checked on v1.34.0 with four `platform` profiles built from `env:` references:
+For example, with four `platform` profiles built from `env:` references:
 
 | Profile | `auth` row |
 |---|---|
@@ -668,7 +668,7 @@ Each API has its own credential pair; configure the ones you use. A pair's ID an
 
 Three things select platform gateway auth, and any one is enough: a profile's `auth-method: platform`, either scope ID, or a `JAMF_URL` naming a **GA gateway host**. That last one makes an organization-scoped credential usable from environment variables alone, since it names no scope ID and the host is the only signal it gives.
 
-**All three levels work from environment variables with no profile**, verified on the wire:
+**All three levels work from environment variables with no profile**:
 
 ```bash
 export JAMF_CLIENT_ID="your-client-id"

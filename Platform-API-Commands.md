@@ -235,7 +235,7 @@ A blueprint adopts the profile already installed on devices (Apple's legacy-prof
 
 > **Large-fleet warning.** While a takeover blueprint is deployed, unscoping or deleting its Classic profile makes Jamf Pro send `RemoveProfile` commands the device refuses, because it holds the profile through the declaration. Jamf Pro keeps retrying them. On a large fleet the failed commands pile up and can exhaust the Jamf Pro server's memory. Try `--takeover` on a small group first, and do not unscope the Classic profile on a large one. The `--all --deploy` confirmation repeats the warning.
 
-With `--takeover`, `import-profile` carries the profile's identifiers and UUIDs onto the blueprint when takeover is possible. Wire-checked on v1.33.0 against a platform gateway profile:
+With `--takeover`, `import-profile` carries the profile's identifiers and UUIDs onto the blueprint when takeover is possible. For example:
 
 ```
 Downloaded computer profile id 9640 from Jamf Pro
@@ -271,7 +271,7 @@ A profile's scope **exclusions** that name computer groups or mobile device grou
 
 `--all` imports every configuration profile, computer and mobile, one blueprint each, unless `--type` narrows it to one. It cannot be combined with `<id>`, `--name` or `--blueprint-name`. It ends with a table of the outcome for each profile: `created`, `skipped` or `failed`. A profile that fails or is skipped does not stop the others. A skip is a profile the command was told to leave out (`--takeover-only`, `--skip-exclusions`, `--skip-limitations`), one with no device-group scope, or one whose payloads are all types blueprints disables. A skip does not fail the run; a failure beside a success exits 7.
 
-Blueprints are created undeployed. `--deploy` deploys each one after it is created, except one that would reach devices the profile excludes, which is created and left undeployed for you to review. A blueprint that installs beside the Classic profile asks for confirmation first; `--all --deploy` asks once, after counting how many take over, how many take over only if the API accepts payload types jamf-cli lists as unsupported, how many install alongside and how many are held back (`--yes` skips the question). `-n` previews the table without creating anything, and cannot say whether the API will accept a profile as installed. Wire-checked on v1.33.0 against a platform gateway profile with 50 computer profiles:
+Blueprints are created undeployed. `--deploy` deploys each one after it is created, except one that would reach devices the profile excludes, which is created and left undeployed for you to review. A blueprint that installs beside the Classic profile asks for confirmation first; `--all --deploy` asks once, after counting how many take over, how many take over only if the API accepts payload types jamf-cli lists as unsupported, how many install alongside and how many are held back (`--yes` skips the question). `-n` previews the table without creating anything, and cannot say whether the API will accept a profile as installed. For example, with 50 computer profiles:
 
 ```
 50 profile(s): 46 would be created, 4 skipped, 0 failed (dry run: whether the API accepts each profile as installed is not tested)
@@ -501,7 +501,7 @@ jamf-cli pro platform-device-groups get --name "Engineering" --device-type MOBIL
 
 > **`--device-type`:** a computer group and a mobile device group can carry the same name, which makes a bare name lookup ambiguous. Pass `--device-type COMPUTER` or `--device-type MOBILE` to narrow it. The flag is on the subcommands that resolve a group by name: `get`, `delete`, `members`, `add-members`, `remove-members`, `patch`, and `patch-members`.
 >
-> `platform-devices patch`, `platform-device-groups patch` and `patch-members` send the `application/json` content type their spec declares. `add-members` / `remove-members` report how many devices changed, preview under `-n`, and refuse an `--id` that is not a UUID before anything is sent (a numeric Jamf Pro ID, say). Wire-checked: `--id "5" is not a Platform device ID`, with the hint `a Platform device ID is a UUID: the device's Jamf Pro management ID, not its numeric inventory ID`.
+> `platform-devices patch`, `platform-device-groups patch` and `patch-members` send the `application/json` content type their spec declares. `add-members` / `remove-members` report how many devices changed, preview under `-n`, and refuse an `--id` that is not a UUID before anything is sent (a numeric Jamf Pro ID, say). The error reads `--id "5" is not a Platform device ID`, with the hint `a Platform device ID is a UUID: the device's Jamf Pro management ID, not its numeric inventory ID`.
 >
 > Identifier shapes differ within this group: `get`, `delete`, `members`, `patch`, and `patch-members` take a positional `<id>` with `--name` for lookup; `add-members` and `remove-members` take the group `<name>` positionally.
 

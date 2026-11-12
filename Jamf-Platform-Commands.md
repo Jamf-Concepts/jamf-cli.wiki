@@ -284,7 +284,7 @@ jamf-cli platform environments list --select id,name,metaRegion -o table
 jamf-cli platform tenants list -o json | jq '.[] | select(.environmentId == null) | {id, name, product, url}'
 ```
 
-Wire-checked on v1.34.0 against an organization-scoped US credential: 9 environments and 40 tenants, 14 of the tenants unassigned.
+For example, an organization-scoped US credential lists 9 environments and 40 tenants, 14 of them unassigned.
 
 | Command | Does |
 |---|---|

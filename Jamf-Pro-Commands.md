@@ -262,7 +262,7 @@ Piping XML to stdin *and* passing `--set` warns instead of failing (`warning: --
 
 ### Classic API behaviour on a bad body
 
-The Classic API hides a malformed body. Wire-checked:
+The Classic API hides a malformed body:
 
 | You send | The API answers |
 |----------|-----------------|
@@ -450,8 +450,8 @@ No flag changes that warning. Storage behaviour is **per payload type**: `com.ap
 
 They now parse the document and edit only `<general><payloads>`, `<app_configuration><preferences>` or `<general><name>`. The rest of the document is sent byte for byte, and `apply --name` looks the record up by the name you gave it, not by a `<name>` elsewhere in the document. Everything below fails before any write is sent, and the same under `--dry-run`:
 
-- **A document the XML parser cannot read** fails every configuration-profile `create`, `update` and `apply`, and an app write with `--appconfig-file`, with the parser's error. That includes a document that declares an encoding other than UTF-8. Wire-checked: `parsing the XML body: XML syntax error on line 1: element <name> closed by </general>`.
-- **A second `<general><payloads>` or `<app_configuration><preferences>`** is refused, because the CLI cannot know which one the server reads. Wire-checked: `the XML body has 2 <general/payloads> elements; it must have at most one`. A profile `update`, an `apply` that replaces a profile, and `apply --name` also refuse a second `<general>`, and `apply --name` a second `<general><name>`.
+- **A document the XML parser cannot read** fails every configuration-profile `create`, `update` and `apply`, and an app write with `--appconfig-file`, with the parser's error. That includes a document that declares an encoding other than UTF-8. The error reads `parsing the XML body: XML syntax error on line 1: element <name> closed by </general>`.
+- **A second `<general><payloads>` or `<app_configuration><preferences>`** is refused, because the CLI cannot know which one the server reads. The error reads `the XML body has 2 <general/payloads> elements; it must have at most one`. A profile `update`, an `apply` that replaces a profile, and `apply --name` also refuse a second `<general>`, and `apply --name` a second `<general><name>`.
 - **A Classic `apply` document carrying two different names**, root-level `<name>` and `<general><name>`, is refused, because the record lookup and the server could read different ones.
 
 ## Flush Policy Logs (Classic API, v1.36.0+)
@@ -525,7 +525,7 @@ jamf-cli pro classic-mobile-device-groups apply --from-file ipads.xml --yes
 
 > Four Modern API equivalents return JSON: `computer-groups-smart-groups` (alias `smart-computer-groups`), `computer-groups-static-groups`, `mobile-device-groups-smart-groups` and `mobile-device-groups-static-groups`. Use the Classic commands for the XML group payload (smart-group criteria), or alongside other Classic resources.
 >
-> **Static-group writes fill what the help documents as optional (v1.33.0+).** `pro computer-groups-static-groups create`, `update` and `apply` without `assignments` returned 500, as did `pro mobile-device-groups-static-groups create`, `patch` and `apply` without `groupName`, `siteId` and `assignments`. The CLI now fills those fields when you leave them out; wire-checked, `echo '{"name":"x"}' | jamf-cli pro computer-groups-static-groups create -n` previews a body of `{"assignments":[],"name":"x"}`. An `update` that names no members keeps the current ones, because that PUT replaces the member list. To change membership, use the `add-members` / `remove-members` commands above.
+> **Static-group writes fill what the help documents as optional (v1.33.0+).** The API answers 500 to `pro computer-groups-static-groups create`, `update` and `apply` without `assignments`, and to `pro mobile-device-groups-static-groups create`, `patch` and `apply` without `groupName`, `siteId` and `assignments`. The CLI fills those fields when you leave them out: `echo '{"name":"x"}' | jamf-cli pro computer-groups-static-groups create -n` previews a body of `{"assignments":[],"name":"x"}`. An `update` that names no members keeps the current ones, because that PUT replaces the member list. To change membership, use the `add-members` / `remove-members` commands above.
 >
 > `pro static-computer-groups` is a retiring alias of `pro computer-groups-static-groups` (the v3 endpoint the gateway publishes) and is **not refused** on a gateway profile: `pro static-computer-groups list` warns about the name and returns the groups.
 
@@ -1184,7 +1184,6 @@ Device action commands live under `pro computers` (the `computer-inventory` reso
 >
 > Three changes follow from the endpoint being there. `enable-remote-desktop` and `disable-remote-desktop` no longer send the Classic computer command on a gateway profile. `restart` and `shutdown` no longer send the Platform API device action. And `pro computers restart --rebuild-kernel-cache`, refused on a gateway profile in v1.33.0, is accepted again. `erase`, `remove-mdm` and `flush-commands` use other published paths and were never refused.
 >
-> Wire-checked on v1.34.0 against an EU environment-scoped credential with `-n`: `lock`, `restart --rebuild-kernel-cache`, `enable-remote-desktop` and `unlock-user-account` each previewed (`[dry-run] Would lock computer "..." (serial: ..., id: ...)`) where v1.33.0 refused the first two with exit 8. No command was sent to a device.
 
 ### Computer actions
 
@@ -1354,7 +1353,7 @@ Every `--from-file` device list (the `computer-inventory` and `mobile-devices` a
 
 The `computer-inventory` and `mobile-devices` actions (`lock`, `restart`, `blank-push`, `erase` and the rest) exited 1 when some devices succeeded and some failed, or when `--from-file` lines did not resolve, the same code as a total failure. They also ignored `--allow-partial-failure`. They now exit **7** for a partial failure, as the group, policy and `bulk` commands do, and `--allow-partial-failure` turns that into a warning with exit 0. A total failure keeps the exit code of the error that caused it. A script that tested for exit 1 after a bulk device action needs to test for 7 as well.
 
-> **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device; before, it picked one. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule; so do `add-members`/`remove-members --from-group`, which also take a name and refuse an ID (wire-checked: `group "6899" not found as smart group … or static group …`). `--group` takes a name, not an ID.
+> **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule; so do `add-members`/`remove-members --from-group`, which also take a name and refuse an ID (`group "6899" not found as smart group … or static group …`). `--group` takes a name, not an ID.
 
 ### Safety gates for destructive bulk operations
 
@@ -1679,7 +1678,7 @@ jamf-cli pro classic-policies disable --exclude-group "Dev Macs" --yes
 jamf-cli pro classic-policies disable --from-file policies.txt --yes
 ```
 
-The preview of a filtered run, wire-checked on v1.33.0 against a platform gateway profile:
+The preview of a filtered run:
 
 ```
 2 policies already disabled; left alone.
@@ -1735,7 +1734,7 @@ What differs from `pro bulk add-to-group` / `remove-from-group` (which took `--t
 - **One request per 250 members**, not one per member. The group is read back afterwards to confirm each change landed.
 - **A device already in the requested state is reported and left alone.**
 - **An unmanaged device is refused before anything is sent.** Jamf Pro rejects it as a static group member, and because the request is atomic it fails every managed member sent with it.
-- **A smart group is refused**: its membership is computed from criteria. Wire-checked: `computer group "<name>" (id N) is a smart group; its membership is computed from criteria and cannot be edited`.
+- **A smart group is refused**: its membership is computed from criteria. The error reads `computer group "<name>" (id N) is a smart group; its membership is computed from criteria and cannot be edited`.
 - **A change that cannot be confirmed is a failure.** When the group cannot be read back after the write, each change it carried is reported `unverified` and the command exits non-zero.
 - **An entry that matches nothing, or more than one device, is reported and skipped**, and counts as a failure. When nothing resolves, the command fails and changes nothing. `--allow-partial-failure` tolerates the skips.
 - **Names with spaces and punctuation resolve in batches**: one request per 100 names rather than one per name (see [Device lists](#device-lists-take-udids-management-ids-and-names-v1330)).
@@ -1841,7 +1840,7 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 
 **jamf-cli reports a package that never gets a hash as unverified (v1.35.0+).** Jamf Pro computes no hash for some large packages even after `cloudTransferStatus` is `READY`: on a tenant reporting MD5 only, a 300 MB package gained its `md5` within the first polls and a 2 GB one stayed empty. Once the package is `READY` at the new file's size with no matching hash, the command allows 20 seconds, then reports the upload as **unverified** and exits 0. It used to poll for the full ten minutes. The warning separates a create, a replace whose previous hash was cleared or left stale, and a replace where old and new sizes are identical, which size cannot confirm. A hash that differs still fails.
 
-**A gateway profile on a Jamf Cloud distribution point uploads straight to JCDS (v1.35.0+).** When `GET /cloud-distribution-point` answers `JAMF_CLOUD`, the binary goes to JCDS storage with `POST /pro/v1/jcds/files` and never through `POST /v1/packages/{id}/upload`, so the gateway's per-stream window no longer limits the transfer. Wire-checked on v1.35.0 against an EU sandbox with `-v`: `GET /packages?filter=…`, `GET /cloud-distribution-point`, `GET /packages/<id>`, `POST /jcds/files` (201), `refresh-inventory` (204), then `Verified: server hash matches local hash`. The route is taken only on a positive `JAMF_CLOUD` match. An instance profile, another distribution point type, an unknown type or a failed read of the distribution point keeps the API upload, because the direct route would leave the file in JCDS storage with no link from the record. A distribution point of `NONE` (or none at all) is refused **before** the package record is created, since the upload could never be verified.
+**A gateway profile on a Jamf Cloud distribution point uploads straight to JCDS (v1.35.0+).** When `GET /cloud-distribution-point` answers `JAMF_CLOUD`, the binary goes to JCDS storage with `POST /pro/v1/jcds/files` and never through `POST /v1/packages/{id}/upload`, so the gateway's per-stream window no longer limits the transfer. With `-v` the requests run `GET /packages?filter=…`, `GET /cloud-distribution-point`, `GET /packages/<id>`, `POST /jcds/files` (201), `refresh-inventory` (204), then `Verified: server hash matches local hash`. The route is taken only on a positive `JAMF_CLOUD` match. An instance profile, another distribution point type, an unknown type or a failed read of the distribution point keeps the API upload, because the direct route would leave the file in JCDS storage with no link from the record. A distribution point of `NONE` (or none at all) is refused **before** the package record is created, since the upload could never be verified.
 
 **`-n` previews an upload and sends nothing (v1.35.0+).** `packages upload -n` hashes the file, checks for an existing package and reports `[dry-run] Would create package "<name>" and upload <path>` (or replace it, before the replace prompt). Every other multipart upload (`icon upload` and the rest) prints `[dry-run] POST <path> (multipart upload of <file>)` on stderr and exits 0. `inventory-preload csv-validate` stores nothing, so `-n` still sends it.
 
@@ -2159,7 +2158,7 @@ jamf-cli commands -o json \
 
 A refused row carries `gateway` (`"unserved"`), `gatewayBasis` (`unpublished` for every current entry, meaning the published spec does not declare it) and `gatewayDetail` (the spec version that omits it, or the method it omits).
 
-Verified on v1.34.0 against a live gateway profile (EU, environment-scoped):
+On a gateway profile:
 
 | Command | Result |
 |---|---|

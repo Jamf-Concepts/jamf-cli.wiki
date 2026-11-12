@@ -357,7 +357,7 @@ jamf-cli pro classic-printers apply --from-file printer.xml
 
 ### Generated Jamf Pro writes take `--from-file` (v1.33.0+)
 
-Every generated Pro `create`, `update` and body-carrying action read its body from stdin only, so `pro categories create --from-file body.json` answered `unknown flag`. They now take `--from-file`, as the Classic, Platform and Security Cloud writes already did, and stdin still works. On `update`, `--from-file` and `--set` are mutually exclusive (`if any flags in the group [set from-file] are set none of the others can be`, exit 2). Wire-checked with `-n`: `pro categories create --from-file body.json` previews `POST /v1/categories` with the file's body. Not changed: `patch` (its `--from-file` already was the body), the destructive commands whose `--from-file` is a list of IDs or names, and the multipart uploads (`--file`).
+Every generated Pro `create`, `update` and body-carrying action takes `--from-file`, as the Classic, Platform and Security Cloud writes do, and stdin still works. On `update`, `--from-file` and `--set` are mutually exclusive (`if any flags in the group [set from-file] are set none of the others can be`, exit 2). For example, `pro categories create --from-file body.json` previews `POST /v1/categories` with the file's body. Not changed: `patch` (its `--from-file` already was the body), the destructive commands whose `--from-file` is a list of IDs or names, and the multipart uploads (`--file`).
 
 ### Apply flags
 
@@ -497,7 +497,7 @@ jamf-cli school classes get "Math 101"
 ambiguous match: 2 items named "EU Gateway"; identify it by ID instead
 ```
 
-**A name matching an item the list returns no ID for gets its own error**, separate from "not found". Jamf Security Cloud's device groups are the live case: the implicit "Default Group" comes back with a name and no `id`. Verified on an EU gateway tenant:
+**A name matching an item the list returns no ID for gets its own error**, separate from "not found". Jamf Security Cloud's device groups are the live case: the implicit "Default Group" comes back with a name and no `id`:
 
 ```bash
 $ echo '{"name":"Default Group"}' | jamf-cli security device-groups apply --yes
@@ -541,7 +541,7 @@ Classic `--set` validates more than the others, and it refuses four things:
 
 ### What the Classic API does with a bad body
 
-Wire-checked:
+For example:
 
 | Body | Response | Stored |
 |---|---|---|
@@ -739,7 +739,7 @@ $ echo '{"name":"Test Category","priority":1}' | jamf-cli pro categories create 
 
 ### A collection-level `--all` previews before it sends (v1.30.0 fix)
 
-A destructive generated command declares its **own** `--dry-run` / `-n`, which shadows the root persistent flag, so `dryRunClient` never sees it and the template's own branch is the only thing honouring it. That branch sat *after* the `--all` block, which had already sent the request. `pro jamf-pro-notifications delete --all --yes -n` sent a live tenant-wide `DELETE` and got a 204; wire-checked before and after the fix. The `--all` block now previews ahead of both the confirmation and the request, matching the Platform and Security Cloud templates.
+A destructive generated command declares its **own** `--dry-run` / `-n`, which shadows the root persistent flag, so `dryRunClient` never sees it and the template's own branch is the only thing honouring it. The `--all` block previews ahead of both the confirmation and the request, matching the Platform and Security Cloud templates.
 
 Non-destructive bulk `--all` was never affected: `pro app-installers-deployments installation-retry --all -n` declares no local `--dry-run`, so `dryRunClient` already covered it.
 

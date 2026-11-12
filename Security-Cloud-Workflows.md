@@ -247,7 +247,7 @@ jamf-cli security ztna-apps patch "$APP_ID" \
   --set security.riskControls.levelThreshold=HIGH
 ```
 
-Traps, wire-verified and invisible in the response:
+Traps, invisible in the response:
 
 - **`categoryName: ""` is refused** (`400 [INVALID_FIELD] categoryName: must not be blank`). A category that does not *exist* is `409 MISSING_CATEGORY_NAME`.
 - **Setting `predefinedAppId` inherits `name` and `hostnames` from the template, and the server drops a `name` you send**: `201`, and the app reads back `name: null`. Those apps are **unreachable by `--name`**, so address them by ID. Reusing a template another app already holds is `409 CONFLICT`.
