@@ -446,7 +446,7 @@ No flag changes that warning. Storage behaviour is **per payload type**: `com.ap
 
 ### These flags edit the element the server reads (v1.33.0+)
 
-`--mobileconfig-file`, `--custom-payload-file`, `--appconfig-file` and `apply --name` put your value into the `--from-file` document. The value goes into the document's own top-level `<payloads>` or `<name>` element. One inside a comment, inside CDATA or under another parent (such as `<general><category><name>`) is never the target.
+`--mobileconfig-file`, `--custom-payload-file`, `--appconfig-file` and `apply --name` put your value into the document's own top-level `<payloads>` or `<name>` element. One inside a comment, inside CDATA or under another parent (such as `<general><category><name>`) is never the target.
 
 They now parse the document and edit only `<general><payloads>`, `<app_configuration><preferences>` or `<general><name>`. The rest of the document is sent byte for byte, and `apply --name` looks the record up by the name you gave it, not by a `<name>` elsewhere in the document. Everything below fails before any write is sent, and the same under `--dry-run`:
 
@@ -1154,7 +1154,7 @@ jamf-cli pro group-tools export
 jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 ```
 
-> **Member counts come from the two v3 collections that carry one**, so `list --empty` and the `pro audit` **Empty smart groups** finding work on every tenant.
+> **Member counts come from the two v3 collections that carry one**, so `list --empty` and the `pro audit` **Empty smart groups** finding report real membership.
 >
 > A count the CLI could not read reads `unknown`, not `0`. `--empty` and `--unused` take only the groups proved empty and report on stderr how many they skipped. `--unused` names removal candidates, so a group holding members no longer appears in it.
 

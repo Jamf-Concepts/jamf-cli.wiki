@@ -756,7 +756,7 @@ Name→ID resolution runs **ahead** of the preview, so `-n --name "macOS Standar
 
 ### Protect and School under `-n` (v1.35.0)
 
-Under `-n` (v1.35.0+), reads still go out under `-n`, so name lookups work. A write is reported on stderr and refused, and the command exits 1:
+Since v1.35.0, reads still go out under `-n`, so name lookups work. A write is reported on stderr and refused, and the command exits 1:
 
 ```
 $ jamf-cli -p my-protect protect api-clients apply -n --from-file client.json

@@ -143,7 +143,7 @@ On headless systems, use `config add-profile` with `env:` or `file:` instead.
 
 ### Keychain items trust jamf-cli
 
-**Since v1.34.0, jamf-cli on macOS writes a keychain item through Security.framework in its own process, so the item's access rule trusts the signed jamf-cli binary.** An item written through `/usr/bin/security` trusts Apple's tool, and any process running as you can read the credential back with `security find-generic-password -w` while the login keychain was unlocked, with no prompt (#430), which is why jamf-cli no longer writes that way.
+**Since v1.34.0, jamf-cli on macOS writes a keychain item through Security.framework in its own process, so the item's access rule trusts the signed jamf-cli binary.** An item written through `/usr/bin/security` trusts Apple's tool, and any process running as you can read the credential back with `security find-generic-password -w` while the login keychain is unlocked, with no prompt (#430). jamf-cli no longer writes that way.
 
 This is a breaking change, and the release notes record what it asks of you:
 

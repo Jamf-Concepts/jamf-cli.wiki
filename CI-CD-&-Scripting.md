@@ -44,7 +44,7 @@ In the launch case stdout stays empty and the note goes to stderr, so nothing do
 
 ### `--dry-run` is per command, and one destructive `--all` did not honour it
 
-`-n` on a destructive generated command with `--all` previews the request and sends nothing: the `--all` block previews before both the confirmation and the request.
+`-n` on a destructive generated command with `--all` previews before both the confirmation and the request, and sends nothing.
 
 Non-destructive bulk `--all` was never affected: `pro app-installers-deployments installation-retry --all -n` declares no local `--dry-run`, so `dryRunClient` covered it. If a pipeline uses `-n` as a safety net on a destructive `--all`, pin jamf-cli to v1.30.0 or later.
 

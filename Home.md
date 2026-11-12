@@ -34,7 +34,7 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
-- **v1.37.0** adds Protect prevent list sets, lets Platform lists page like Jamf Pro lists and sends one real User-Agent.
+- **v1.37.0** adds Protect prevent list sets, lets Platform lists page like Jamf Pro lists and sends a versioned User-Agent.
   - **`protect prevent-list-sets` (`pls`)** groups custom prevent lists so a plan can carry them. A custom prevent list reaches endpoints only through a set on a plan. `protect backup` and `restore` handle sets. See [[Jamf Protect Commands#Prevent List Sets (`pls`, v1.37.0+)]].
   - **Platform lists take `--all`, `--page`, `--page-size` and `--limit`**, and fetch a timed-out page again at half the size. See [[CLI Patterns#Pagination]].
   - **Every request sends `jamf-cli/<version> (+https://github.com/Jamf-Concepts/jamf-cli)` as its User-Agent.** A proxy or WAF rule that matches the old `jamf-cli/1.0` needs updating. See [[Architecture & Development#HTTP Client (`internal/client/`)]].

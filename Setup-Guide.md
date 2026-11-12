@@ -197,7 +197,7 @@ jamf-cli pro computers list
 
 Omit `--scope` on the `create` branch and the wizard offers the same three as a numbered menu, defaulting to Standard.
 
-**`standard` withholds the privileges that change privileges or logins (v1.33.0+).** `Create` and `Update` on API Roles, API Integrations and Accounts are withheld, because a `standard` client holding them could rewrite its own role to hold the privileges the tier withholds, attach a broader role, or create an administrator account. The tier now also withholds:
+**`standard` withholds the privileges that change privileges or logins (v1.33.0+).** `Create` and `Update` on API Roles, API Integrations and Accounts are withheld, because a `standard` client holding them could rewrite its own role, attach a broader role, or create an administrator account. The tier now also withholds:
 
 - `Create` and `Update` on API Roles, API Integrations, Accounts, Account Groups and LDAP Servers (which also governs cloud identity providers)
 - `Update SSO Settings` and `Update SMTP Server`
