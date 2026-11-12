@@ -8,7 +8,7 @@ jamf-cli pro <resource> <action> [flags]
 
 > Commands are generated against the **Jamf Pro 11.33.0** API spec. 11.33.0 removes `pro environment-type` (the endpoint is gone, with no replacement) and adds `pro jamf-pro-initialization fedramp-initialize`, a run-once FedRAMP instance initialisation that needs a direct instance profile. 11.32.0 added `pro sso-settings oidc-broker-config get` / `update` and `pro jamf-pro-notifications delete --all`.
 
-> **`pro` resource names come from the API's own tags and URL paths**: 38 resources renamed, 24 merged, 13 split. 100 former names resolve to their replacement until **2027-03-09**, printing a warning that neither `--quiet` nor `--no-hints` silences. Three refuse, their endpoints no longer being ingested. Another 48 invocations moved their *operation*, so the alias resolves and the subcommand does not; each refuses and names the replacement. Full table: [[Pro Command Renames]]; this page uses the new names.
+> **`pro` resource names come from the API's own tags and URL paths**. Former names resolve to their replacement until **2027-03-09**, printing a warning that neither `--quiet` nor `--no-hints` silences. Three refuse, their endpoints no longer being ingested. Some invocations moved their *operation*, so the alias resolves and the subcommand does not; each refuses and names the replacement. Full table: [[Pro Command Renames]]; this page uses the new names.
 
 > **On a platform gateway profile (`auth-method: platform`), 36 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. Among them: the API role, API integration and authentication commands. **v1.34.0 serves the MDM device actions** (`lock`, `restart`, lost mode and the rest) on a gateway profile, where v1.33.0 refused 18 of them. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) and [[Platform API GA Migration]].
 
@@ -809,9 +809,9 @@ A `--name` matching more than one record is refused rather than resolved to the 
 
 ### `--computer` and `--mobile-device` resolve to an ID first (v1.32.0+)
 
-`--computer` and `--mobile-device` take an ID, name, UDID or serial number. The CLI looks the value up in inventory and sends the device's `<id>` alone, the one form both Classic matchers accept. Before v1.32.0, `scope add --computer <UDID>` answered `409 Unable to match computer`. Two things change for a script:
+`--computer` and `--mobile-device` take an ID, name, UDID or serial number. The CLI looks the value up in inventory and sends the device's `<id>` alone, the one form both Classic matchers accept. Two things change for a script:
 
-- **The API client needs Read Computers or Read Mobile Devices** for the lookup. Without it, a numeric ID that used to work fails with a 403 (exit 5), and the hint names the privilege.
+- **The API client needs Read Computers or Read Mobile Devices** for the lookup. Without it, even a numeric ID fails with a 403 (exit 5), and the hint names the privilege.
 - **The CLI refuses a name two devices share** and names their IDs:
 
 ```
@@ -819,7 +819,7 @@ $ jamf-cli pro classic-policies scope add 8027 --computer FVFZCAK0LYWH
 message: --computer: "FVFZCAK0LYWH" matches 2 computers: id 4 (name), id 31 (name); pass the numeric ID of the one you mean
 ```
 
-`scope remove` by serial number works now; the scope GET carries no serial, so it never matched before. A value that no longer names any device still removes a member listed under that ID or name.
+`scope remove` by serial number works: the CLI resolves the serial through inventory because the scope GET carries none. A value that no longer names any device still removes a member listed under that ID or name.
 
 ### Categories, per resource
 
@@ -866,7 +866,7 @@ So the CLI sends the intended change with `<classes>` emptied, then the same sco
 
 ### What a write sends and checks
 
-The request body carries **nothing but `<scope>`**. A Classic PUT is a partial update at top-level-section granularity: wire-verified against both a direct instance and the gateway, every non-scope byte comes back identical, a 19 KB configuration profile's `<payloads>` included. `<scope>` itself is replaced wholesale, which is why the current scope is read first. One `scope add` used to cost three GETs and a PUT re-sending the whole document.
+The request body carries **nothing but `<scope>`**. A Classic PUT is a partial update at top-level-section granularity and every non-scope byte comes back identical, a configuration profile's `<payloads>` included. `<scope>` itself is replaced wholesale, which is why the current scope is read first.
 
 After the write the CLI re-fetches and diffs the **whole scope** it sent against what came back, naming anything missing, matching on name, id or udid because the server augments what it was sent.
 
@@ -1742,7 +1742,7 @@ What differs from `pro bulk add-to-group` / `remove-from-group` (which took `--t
 
 ### Send MDM command to a group
 
-`pro bulk send-command` is deprecated and now **refuses ten of its twelve commands before sending anything**. Jamf Pro 11.32 no longer queues them through the Classic API. Wire-checked direct and through the gateway: `BlankPush`, `DeleteUser`, `DeviceLock` and `ScheduleOSUpdate` answer `400 No command was queued`; `UpdateInventory`, `DeviceInformation`, `Settings` and `RedeployJamfManagementFramework` answer 500 through the gateway and 401 direct; `UnlockUserAccount` needs a `user_name` that `send-command` cannot pass; `EraseDevice` is no longer documented. The refusal exits 8 and names the replacement where one exists. `EnableRemoteDesktop` and `DisableRemoteDesktop` still work. `--confirm-destructive` is accepted and has no effect. `send-command` honours `-n`.
+`pro bulk send-command` is deprecated and now **refuses ten of its twelve commands before sending anything**. Jamf Pro 11.32 no longer queues them through the Classic API. `BlankPush`, `DeleteUser`, `DeviceLock` and `ScheduleOSUpdate` answer `400 No command was queued`; `UpdateInventory`, `DeviceInformation`, `Settings` and `RedeployJamfManagementFramework` answer 500 through the gateway and 401 direct; `UnlockUserAccount` needs a `user_name` that `send-command` cannot pass; `EraseDevice` is no longer documented. The refusal exits 8 and names the replacement where one exists. `EnableRemoteDesktop` and `DisableRemoteDesktop` still work. `--confirm-destructive` is accepted and has no effect. `send-command` honours `-n`.
 
 On a **platform gateway profile**, `enable-remote-desktop`, `disable-remote-desktop`, `restart` and `shutdown` on `pro computer-inventory`, and `restart` and `shutdown` on `pro mobile-devices`, send the same modern MDM command as every other action since v1.34.0. v1.33.0 sent the Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` command and the Platform API device action instead, because the modern endpoint was not published. Remote desktop still takes `--serial`, `--id`, `--name`, `--group` or `--from-file`.
 
@@ -1983,7 +1983,7 @@ jamf-cli pro mobile-devices unlock-user-account --serial F4K3SER1AL --user-name 
 
 `pro computers unlock-user-account` is new. It clears the lockout macOS applied after too many failed logins and nothing else: it does not change the account's password and does not touch FileVault. `--user-name` is the account's short name, as in `/Users/<name>`. Targeting is the same as the other device actions: `--serial`, `--id`, `--name`, `--group` or `--from-file`.
 
-**Jamf Pro holds one pending `UNLOCK_USER_ACCOUNT` command per device.** While one is pending, a send naming any account answers 201 with the pending command's UUID and queues nothing, so earlier releases reported success for an unlock that never happened. Both `unlock-user-account` commands now read the returned command back and **exit 1** when it predates the request, naming it. Jamf Pro does not say which account the pending command names, so a retry for the same account is refused too. Wait for the pending command to complete, or run `flush-commands --status pending`, which removes **every** undelivered command on the device.
+**Jamf Pro holds one pending `UNLOCK_USER_ACCOUNT` command per device.** While one is pending, a send naming any account answers 201 with the pending command's UUID and queues nothing. Both `unlock-user-account` commands read the returned command back and **exit 1** when it predates the request, naming it. Jamf Pro does not say which account the pending command names, so a retry for the same account is refused too. Wait for the pending command to complete, or run `flush-commands --status pending`, which removes **every** undelivered command on the device.
 
 `pro mobile-devices unlock-user-account` also changed in two ways. It exited 0 in both before:
 

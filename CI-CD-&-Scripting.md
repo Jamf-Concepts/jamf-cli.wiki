@@ -541,7 +541,7 @@ Five changes tightened what the CLI accepts. Four of them answer exit **2**, whe
 | Invocation | Answer |
 |---|---|
 | A missing required flag; a flag group with no member set; a flag group whose mutually exclusive members are set together; the wrong number of positionals | Exit **2** (`usage`). 48 call sites declare a required flag, 118 declare a flag group, 671 validate an argument count. |
-| A stray positional on a leaf that documents none, such as `pro categories list junkarg` or `pro backup /tmp/out` | Exit **2**. 736 leaves used to accept one and discard it, so a job passing an extra token now fails where it appeared to succeed. |
+| A stray positional on a leaf that documents none, such as `pro categories list junkarg` or `pro backup /tmp/out` | Exit **2**, so a job passing an extra token fails instead of appearing to succeed. |
 | `--file` on a Platform or Security Cloud write | `unknown flag: --file`, exit **2**. The request-body flag is `--from-file` in every product, with no compatibility alias. The error names the replacement, and under `-o json` it is the envelope's `hint`. |
 | A `pro` resource name retired in v1.29.0 | Still resolves, until **2027-03-09**, with a stderr warning that neither `--quiet` nor `--no-hints` silences. |
 | A moved operation name; a former leaf that is now a command group, asked for data; a verb whose meaning moved | Exit **2**. Three withdrawn names exit **1**. |
@@ -564,7 +564,7 @@ warning: `computers-inventory` is a deprecated name for `computer-inventory` and
 
 [[Pro Command Renames]] has the old→new table; the refusal wording and exit codes are in [[Error Handling & Exit Codes#A retired pro command name]].
 
-The group-parent case is the one a pipeline hits most often. `pro csas token` used to return data; the path still resolves, and a bare invocation prints help at exit **0**. An invocation carrying `-o`, `--field`, `--select` or `--out-file` is refused at exit 2 with the leaf named:
+The group-parent case is the one a pipeline hits most often. On `pro csas token` the path still resolves, and a bare invocation prints help at exit **0**. An invocation carrying `-o`, `--field`, `--select` or `--out-file` is refused at exit 2 with the leaf named:
 
 ```
 $ jamf-cli pro csa token --field id
@@ -584,7 +584,7 @@ One change breaks existing scripts: **the Classic `scope` subcommands take an id
 | Invocation | Answer |
 |---|---|
 | `pro classic-policies scope get "Deploy Chrome"`, a non-numeric positional on any Classic `scope get`/`add`/`remove` | Exit **2**, naming `--name`. Through v1.29.0 the positional *was* the name. |
-| A `--name` that matches more than one record | Refused. Classic names are not unique, and it used to resolve to the first in document order. |
+| A `--name` that matches more than one record | Refused, because Classic names are not unique. |
 | A positional and `--name` together | Refused, matching every other Classic command. |
 
 ```bash

@@ -28,7 +28,7 @@ $ jamf-cli pro categories list junkarg
 hint: run jamf-cli pro categories list --help for the flags it accepts
 ```
 
-Move the value onto the flag that takes it: `pro backup /tmp/out` is refused, and the directory belongs on `--output`. A wrapper passing a stray token fails here where earlier releases ran the command and discarded the token.
+Move the value onto the flag that takes it: `pro backup /tmp/out` is refused, and the directory belongs on `--output`. A wrapper passing a stray token fails here.
 
 The declared ceiling holds under `--scaffold` too, so `<resource> update <id> extra --scaffold` is refused. `multi` forwards every positional to the inner command it runs.
 
@@ -155,7 +155,7 @@ List commands that return paginated results support these flags:
 
 ### Auto-pagination
 
-With `--all` set and `--page` unset, the CLI fetches the pages in sequence and merges the results into a single output. It asks for the largest page the endpoint honours, **2000 rows on most Jamf Pro lists**. Earlier releases asked for 100 and sent 20 times the requests.
+With `--all` set and `--page` unset, the CLI fetches the pages in sequence and merges the results into a single output. It asks for the largest page the endpoint honours, **2000 rows on most Jamf Pro lists**.
 
 ```bash
 # Get ALL computers (auto-paginates through every page)
@@ -756,7 +756,7 @@ Name→ID resolution runs **ahead** of the preview, so `-n --name "macOS Standar
 
 ### Protect and School under `-n` (v1.35.0)
 
-Before v1.35.0, `-n` sent real Protect and School writes: `protect api-clients apply -n` created the API client and printed its secret. Reads still go out under `-n`, so name lookups work. A write is reported on stderr and refused, and the command exits 1:
+Under `-n` (v1.35.0+), reads still go out under `-n`, so name lookups work. A write is reported on stderr and refused, and the command exits 1:
 
 ```
 $ jamf-cli -p my-protect protect api-clients apply -n --from-file client.json

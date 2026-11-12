@@ -113,7 +113,7 @@ jamf-cli pro classic-policies get --name "Install Chrome"
 
 View and modify scope on policies, configuration profiles, and other Classic API resources without editing raw XML. Scope is a subcommand on each resource that supports it.
 
-> **Changed in v1.30.0: `scope` takes an id positionally, and a name through `--name`.** `scope get "Deploy Chrome"` now exits **2** naming `--name`, because a non-numeric positional is no longer sent to the API as an id. The two together are refused, matching every other Classic command. Each command also registers only the categories its own resource carries, so a cross-family flag (`--mobile-device-group` on `classic-macos-config-profiles`, `--ibeacon` on `classic-mac-apps`) is now cobra's unknown flag, and the error names the categories that resource does accept. `--ibeacon` (policies, macOS and mobile config profiles) and `--class` (ebooks, target only) are writable for the first time. Per-resource matrix: [[Jamf Pro Commands]].
+> **Changed in v1.30.0: `scope` takes an id positionally, and a name through `--name`.** `scope get "Deploy Chrome"` now exits **2** naming `--name`. The two together are refused, matching every other Classic command. Each command also registers only the categories its own resource carries, so a cross-family flag (`--mobile-device-group` on `classic-macos-config-profiles`, `--ibeacon` on `classic-mac-apps`) is now cobra's unknown flag, and the error names the categories that resource does accept. `--ibeacon` (policies, macOS and mobile config profiles) and `--class` (ebooks, target only) are writable for the first time. Per-resource matrix: [[Jamf Pro Commands]].
 
 ```bash
 # Check what's in scope for a policy, by id or by name

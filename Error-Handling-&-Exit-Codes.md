@@ -225,7 +225,7 @@ The scope is wide (48 call sites declare a required flag, 118 declare a flag gro
 
 ### A stray positional is refused (exit 2)
 
-A leaf that documents no positional argument refuses one, so `pro categories list junkarg` and `pro backup /tmp/out` both fail where earlier releases ran the command and discarded the token.
+A leaf that documents no positional argument refuses one, so `pro categories list junkarg` and `pro backup /tmp/out` both fail.
 
 ```
 $ jamf-cli pro categories list junkarg

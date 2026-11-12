@@ -261,7 +261,7 @@ jamf-cli platform deal-registrations create --from-file deal.json --dry-run
 
 Neither list endpoint paginates: the full set arrives in one response and `totalCount` reflects it. An organization with none gets an empty `results` array and `totalCount: 0`.
 
-The v1.30.0 spec ingest narrowed the licensing server's own region enum to **`us` alone**, where it previously listed several, which is the upstream confirmation of the US-only rule above. The same ingest dropped the deprecated `License.type`; `licenseType` is the field to read, and was already the one the CLI printed.
+The licensing server's own region enum is **`us` alone**, which confirms the US-only rule above. Read `licenseType`; the deprecated `License.type` is gone.
 
 > The licence **activation code** is not a column in table output, being the value that entitles an installation. Use `-o json` (or `--select`) when you need it.
 

@@ -184,7 +184,7 @@ A name, id or error body comes from a server, and a computer name a device user 
 
 | Output | Sanitized |
 |---|---|
-| `table` and the single-object detail view | Always. A multi-line value, a script or a note, shows `\x0a` where it used to break the line. Use `-o json` to read the value unchanged |
+| `table` and the single-object detail view | Always. A multi-line value, a script or a note, shows `\x0a` where the line breaks. Use `-o json` to read the value unchanged |
 | `plain`, `csv`, `--field`, non-JSON response bodies | Only when stdout is a terminal. In a pipe or with `--out-file` the bytes are unchanged |
 | `json`, `ndjson` | On a terminal, DEL and C1 characters print as `\u00NN`, which is the same value in valid JSON. In a pipe, unchanged |
 | `-o raw` | Never touched |
@@ -315,7 +315,7 @@ priority,name,id
 9,Finance,2383
 ```
 
-**`--select` and `--field` project the rows of a single `--page` (v1.35.0).** `--page` answers `{results, totalCount}`, and the projection used to read those two keys: `--page 0 --page-size 2 --select id -o json` printed `{}`. It now projects each row, the way `--all` does, and the output no longer carries `totalCount`.
+**`--select` and `--field` project the rows of a single `--page` (v1.35.0).** `--page` answers `{results, totalCount}`. The projection applies to each row, the way `--all` does, and the output carries no `totalCount`.
 
 ### The two flags across formats
 
