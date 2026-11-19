@@ -807,7 +807,7 @@ A Classic `get --list-file` prints one XML document shaped like a Classic list b
 
 **A line that matches nothing, or more than one record, is reported on stderr and skipped.** The command acts on the rest and exits **7** (`--allow-partial-failure` makes that 0). A file in which no line resolves fails before any request. A Jamf Pro API resource resolves names with one filtered request per 100 names, and a Classic resource reads its collection once.
 
-**`--from-file` still works on those commands until 2027-05.** It is hidden from `--help` and prints `Flag --from-file has been deprecated, use --list-file` on stderr. Passing both flags exits 2. A new script uses `--list-file`.
+**`--from-file` still works on those commands until 2027-05.** It is hidden from `--help` and prints `Flag --from-file has been deprecated, use --list-file` on stderr. Passing both flags exits 2. Use `--list-file` in new scripts.
 
 ### Bulk delete (`--list-file` and `--group`)
 

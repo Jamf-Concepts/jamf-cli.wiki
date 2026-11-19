@@ -592,7 +592,7 @@ $ jamf-cli pro mobile-device-groups erase --list-file groups.txt
 ⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
 ```
 
-`--dry-run` follows the same rule, and so does the `--list-file` flag's help text (`Path to file listing IDs or names to run "erase" on`):
+`--dry-run` follows the same rule, and so does the `--list-file` flag's help text (`file listing mobile-device-groups to run "erase" on: ID or name (one per line, # comments ignored; - reads stdin)`):
 
 ```
 $ jamf-cli pro mobile-device-groups erase --list-file groups.txt --dry-run
