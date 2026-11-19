@@ -332,12 +332,12 @@ jamf-cli pro buildings get 1 -o json | jq '.name = "Branch Office Copy"' | jamf-
 
 ## Bulk Delete from File or Group
 
-All generated `delete` commands accept `--from-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices), and so do the destructive **actions**: `erase`, `unmanage` and the rest. Each action sends its own HTTP method on the bulk path, so a `POST`-only endpoint such as `/v2/mobile-device-groups/{id}/erase` gets a `POST`.
+All generated `delete` commands accept `--list-file` (a file of IDs/names/serials) or `--group` (computers and mobile devices), and so do the destructive **actions**: `erase`, `unmanage` and the rest. Each action sends its own HTTP method on the bulk path, so a `POST`-only endpoint such as `/v2/mobile-device-groups/{id}/erase` gets a `POST`.
 
 ```bash
 # Build a list of decommissioned computers and delete them all
-jamf-cli pro computer-inventory delete --from-file decommissioned.txt --dry-run
-jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --list-file decommissioned.txt --dry-run
+jamf-cli pro computer-inventory delete --list-file decommissioned.txt --yes
 
 # Delete all members of a computer group
 jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
@@ -349,8 +349,8 @@ jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
 jamf-cli pro classic-macos-config-profiles list -o json \
   | jq -r '.[] | select(.name | test("^LEGACY")) | .name' \
   > legacy-profiles.txt
-jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.txt --dry-run
-jamf-cli pro classic-macos-config-profiles delete --from-file legacy-profiles.txt --yes
+jamf-cli pro classic-macos-config-profiles delete --list-file legacy-profiles.txt --dry-run
+jamf-cli pro classic-macos-config-profiles delete --list-file legacy-profiles.txt --yes
 ```
 
 File format accepts IDs, names, serial numbers, UDIDs, or any supported lookup identifier, one per line, with `#` comments ignored:
@@ -588,14 +588,14 @@ The four commands above are hand-written and word their own previews (`[dry-run]
 $ jamf-cli pro mobile-device-groups erase 67
 ⚠️  This will run "erase" on mobile-device-group 67. Type 'yes' to confirm:
 
-$ jamf-cli pro mobile-device-groups erase --from-file groups.txt
+$ jamf-cli pro mobile-device-groups erase --list-file groups.txt
 ⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
 ```
 
-`--dry-run` follows the same rule, and so does the `--from-file` flag's help text (`Path to file listing IDs or names to run "erase" on`):
+`--dry-run` follows the same rule, and so does the `--list-file` flag's help text (`Path to file listing IDs or names to run "erase" on`):
 
 ```
-$ jamf-cli pro mobile-device-groups erase --from-file groups.txt --dry-run
+$ jamf-cli pro mobile-device-groups erase --list-file groups.txt --dry-run
 [dry-run] Would run "erase" on mobile-device-group "67" (id: 67)
 [dry-run] Would run "erase" on mobile-device-group "66" (id: 66)
 ```
@@ -657,7 +657,7 @@ jamf-cli multi --filter 'pro-*' -- pro computers list -o table
 jamf-cli multi --profiles pro-school1,pro-school2 -- pro overview
 
 # From a file (profile names or instance URLs: the same file setup takes)
-jamf-cli multi --from-file instances.txt -- pro buildings apply --from-file building.json --yes
+jamf-cli multi --list-file instances.txt -- pro buildings apply --from-file building.json --yes
 
 # Check version across all instances
 jamf-cli multi --filter 'pro-*' -- pro jamf-pro-version list

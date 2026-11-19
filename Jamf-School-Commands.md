@@ -73,6 +73,9 @@ jamf-cli school devices list -o table
 # Get a device by name, serial number, or UDID
 jamf-cli school devices get "MacBook-Pro"
 jamf-cli school devices get "C02X1234"
+
+# Get every device a file names, one ID, serial number or name per line (v1.38.0+)
+jamf-cli school devices get --list-file devices.txt
 ```
 
 ### Device actions

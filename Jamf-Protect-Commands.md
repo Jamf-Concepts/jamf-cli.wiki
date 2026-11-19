@@ -27,6 +27,7 @@ jamf-cli protect <resource> <action> [flags]
 | `data-retention` | `dr` |
 | `audit-logs` | `al` |
 | `insights` | `ins` |
+| `threat-prevention-versions` | `tpv` |
 
 ```bash
 jamf-cli protect rscs list       # same as: jamf-cli protect removable-storage-control-sets list
@@ -249,6 +250,9 @@ jamf-cli protect computers get "C02X1234ABCD"
 
 # Get full computer detail in JSON
 jamf-cli protect computers get "MacBook-Pro.local" -o json
+
+# Get every computer a file names (v1.38.0+): UUID, serial number or hostname per line, printed as one JSON array
+jamf-cli protect computers get --list-file computers.txt
 
 # Delete a computer (removes enrollment record)
 jamf-cli protect computers delete "MacBook-Pro.local" --yes
@@ -573,6 +577,24 @@ jamf-cli protect custom-prevent-lists apply \
 
 # Delete a prevent list
 jamf-cli protect custom-prevent-lists delete "Old List" --yes
+```
+
+## Threat Prevention Versions (`tpv`, v1.38.0+)
+
+Lists the threat prevention content versions published to the tenant, newest first, with each version's `id` and `created` time. A computer's `signaturesVersion` is one of these ids, so a computer reporting an id below the first row has not picked up the latest content. The command is read-only and takes no flags of its own.
+
+```bash
+jamf-cli protect threat-prevention-versions list
+jamf-cli protect tpv list -o json
+```
+
+For example:
+
+```json
+[
+  { "id": "22020", "created": "2026-11-18T21:27:04.401682Z" },
+  { "id": "22018", "created": "2026-11-17T21:42:46.438016Z" }
+]
 ```
 
 ## Prevent List Sets (`pls`, v1.37.0+)

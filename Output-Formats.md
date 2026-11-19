@@ -410,8 +410,16 @@ Verbose is a **count flag**: repeat to add detail. Three levels (added in v1.14.
 | `-vvv` | `-vv` + request and response bodies |
 
 ```
---> GET https://jamf.company.com/api/preview/computers
-<-- HTTP/2.0 200 OK
+--> GET https://jamf.company.com/api/v1/categories
+<-- HTTP/2.0 200 OK (217ms)
+    [resp body 41 B, 217ms total]
+```
+
+**`-v` reports body sizes and response times (v1.38.0+)** for every product. The time in the `<--` line is the time to the response headers; `total` on the second line covers the body transfer. Each figure is measured per attempt, so a retry's backoff is not included. A response size is the `Content-Length` the server announced, or the bytes counted as the body drains (after a transparent gzip decode, the decoded size). A request line adds `(req 1.4 KB)`, or `(req chunked)` when no length is declared. A Protect call, which is one GraphQL POST, reads:
+
+```
+--> POST https://iacdev.protect.jamfcloud.com/app (req 1.4 KB)
+<-- HTTP/2.0 200 OK (812ms, resp 14.0 KB)
 ```
 
 **`-v` works for every product (v1.33.0+).** The flag is documented as "show HTTP requests/responses", but Jamf Protect, Jamf School and Jamf Security Cloud logged nothing. They now share the Jamf Pro and Platform transport, wrapped below the retry loop. Protect carries no retry labels, because every call is a POST to one GraphQL URL. Security Cloud is covered by unit tests only, with no live profile behind the claim.

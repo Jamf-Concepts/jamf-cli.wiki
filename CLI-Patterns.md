@@ -790,16 +790,35 @@ Commands that modify or remove resources require confirmation by default. The `-
 
 Since v1.22.0, destructive commands are also marked `"destructive": true` in the `jamf-cli commands -o json` catalog and in the MCP `list_commands` tool (see [[MCP Server]]), so a client can tell in advance that `--yes` will be required.
 
-### Bulk delete (`--from-file` and `--group`)
+### List input (`--list-file`, v1.38.0+)
+
+**A list of records to act on is `--list-file`; `--from-file` is a request body and nothing else.** `--list-file` takes a file with one ID, serial number, UDID, management ID, name or URL per line (what a line may hold depends on the command; `--help` says), blank lines and `#` comments ignored. `--list-file -` reads the list from stdin. Stdin is read only for an explicit `-`, so a CI runner's empty stdin never turns a single-ID call into an empty list.
+
+It is on bulk `delete`, the device actions (`pro computer-inventory lock`, `pro mobile-devices restart` and the rest), `classic-computer-groups` and `classic-mobile-device-groups` `add-members` / `remove-members`, `classic-policies enable` / `disable`, `pro bulk`, `multi` (a file of profile names or instance URLs) and `pro setup` (a file of Jamf Pro URLs). `pro setup --list-file -` is refused, since setup prompts for credentials on stdin. Over `mcp serve`, `--list-file -` is refused too.
+
+`get` takes it as well, with the positional made optional:
+
+```bash
+# Every computer a file names, printed as one JSON array in file order
+jamf-cli pro computer-inventory get --list-file desktops.txt -o json
+```
+
+A Classic `get --list-file` prints one XML document shaped like a Classic list by default, and an array of records with `-o json`. The Platform and gateway-served Security Cloud `get` and `delete` commands that have a `--name` lookup take `--list-file` too (the names resolve with one listing of the collection), and so do `pro platform-devices get`, `pro platform-device-groups get`, `protect computers get` and `school devices get`.
+
+**A line that matches nothing, or more than one record, is reported on stderr and skipped.** The command acts on the rest and exits **7** (`--allow-partial-failure` makes that 0). A file in which no line resolves fails before any request. A Jamf Pro API resource resolves names with one filtered request per 100 names, and a Classic resource reads its collection once.
+
+**`--from-file` still works on those commands until 2027-05.** It is hidden from `--help` and prints `Flag --from-file has been deprecated, use --list-file` on stderr. Passing both flags exits 2. A new script uses `--list-file`.
+
+### Bulk delete (`--list-file` and `--group`)
 
 All generated `delete` commands support bulk mode via two mutually exclusive flags:
 
 | Flag | Description |
 |------|-------------|
-| `--from-file` | Path to a file listing IDs, names, or alternate identifiers to delete (one per line; blank lines and `#` comments ignored) |
+| `--list-file` | Path to a file listing IDs, names, or alternate identifiers to delete (one per line; blank lines and `#` comments ignored) |
 | `--group` | Delete all members of a computer or mobile device group (available on `computer-inventory` and `mobile-devices`) |
 
-**jamf-cli checks a list file before any request (v1.35.0).** `--from-file` on the bulk `delete` commands, `pro classic-policies enable` and `disable`, and the device commands refuses the whole file when a line holds a control character, is not valid UTF-8 or is longer than 255 characters, the longest name the Jamf Pro API declares. The error names the line number and not its content. A leading UTF-8 byte order mark is ignored, so a numeric first line in a file saved as "UTF-8 with BOM" reads as an ID.
+**jamf-cli checks a list file before any request (v1.35.0).** `--list-file` on the bulk `delete` commands, `pro classic-policies enable` and `disable`, and the device commands refuses the whole file when a line holds a control character, is not valid UTF-8 or is longer than 255 characters, the longest name the Jamf Pro API declares. The error names the line number and not its content. A leading UTF-8 byte order mark is ignored, so a numeric first line in a file saved as "UTF-8 with BOM" reads as an ID.
 
 Both flags take the standard lookup identifiers: numeric IDs, names, serial numbers, UDIDs and MAC addresses. The CLI resolves non-numeric entries through the resource's name-lookup path and reports the ones it cannot find as errors.
 
@@ -809,13 +828,13 @@ Both flags take the standard lookup identifiers: numeric IDs, names, serial numb
 
 ```bash
 # Delete computers from a file of serial numbers (one per line)
-jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --list-file decommissioned.txt --yes
 
 # Delete scripts by name from a file
-jamf-cli pro scripts delete --from-file old-scripts.txt --yes
+jamf-cli pro scripts delete --list-file old-scripts.txt --yes
 
 # Preview without deleting
-jamf-cli pro buildings delete --from-file buildings.txt --dry-run
+jamf-cli pro buildings delete --list-file buildings.txt --dry-run
 
 # Delete all members of a computer group (computer-inventory only)
 jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
@@ -834,7 +853,7 @@ C02Y5678
 Neil's MacBook
 ```
 
-`--from-file` and `--group` are mutually exclusive, and both are mutually exclusive with `--name`, `--serial` and `--udid`.
+`--list-file` and `--group` are mutually exclusive, and both are mutually exclusive with `--name`, `--serial` and `--udid`.
 
 ### Destructive cooldown
 

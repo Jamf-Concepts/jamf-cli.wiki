@@ -1162,21 +1162,21 @@ jamf-cli pro group-tools export --format yaml --out-file groups.yaml
 
 Device action commands live under `pro computers` (the `computer-inventory` resource) and `pro mobile-devices`. They target devices by serial number, name, ID, group, or file. Destructive operations sit behind extra confirmation flags.
 
-> **A destructive generated action sends its own HTTP method and quotes its own action name.** A bulk `pro mobile-device-groups erase --from-file ids.txt` sends `POST /api/v2/mobile-device-groups/{id}/erase`, wire-confirmed. A `DELETE` prompt reads `This will delete …`; any other action quotes its own name:
+> **A destructive generated action sends its own HTTP method and quotes its own action name.** A bulk `pro mobile-device-groups erase --list-file ids.txt` sends `POST /api/v2/mobile-device-groups/{id}/erase`, wire-confirmed. A `DELETE` prompt reads `This will delete …`; any other action quotes its own name:
 >
 > ```
 > $ jamf-cli pro mobile-device-groups erase 67
 > ⚠️  This will run "erase" on mobile-device-group 67. Type 'yes' to confirm:
 >
-> $ jamf-cli pro mobile-device-groups erase --from-file ids.txt
+> $ jamf-cli pro mobile-device-groups erase --list-file ids.txt
 > ⚠️  This will run "erase" on 2 mobile-device-groups. Type 'yes' to confirm:
 >
-> $ jamf-cli pro mobile-device-groups erase --from-file ids.txt --dry-run
+> $ jamf-cli pro mobile-device-groups erase --list-file ids.txt --dry-run
 > [dry-run] Would run "erase" on mobile-device-group "67" (id: 67)
 > [dry-run] Would run "erase" on mobile-device-group "66" (id: 66)
 > ```
 >
-> The `--from-file` and `--group` help text matches. The hand-written `pro computers`/`pro mobile-devices` actions below quote their own operation too: `⚠️  This will remove-mdm computer "FVFC41HCLYWP" (serial: FVFC41HCLYWP, id: 5)`.
+> The `--list-file` and `--group` help text matches. The hand-written `pro computers`/`pro mobile-devices` actions below quote their own operation too: `⚠️  This will remove-mdm computer "FVFC41HCLYWP" (serial: FVFC41HCLYWP, id: 5)`.
 
 > **MDM device actions work on a platform gateway profile since v1.34.0.** The gateway publishes `POST /pro/v2/mdm/commands`, so every action that sends it goes out the same way on a gateway credential as on a direct one. In v1.33.0 and earlier, 18 of them (`lock`, `set-recovery-lock`, `set-auto-admin-password` and `settings` on `pro computers`, and fourteen actions on `pro mobile-devices`) were refused with exit **8**, and `restart`, `shutdown` and remote desktop took other routes.
 >
@@ -1325,11 +1325,11 @@ Exactly one targeting flag is required. They are mutually exclusive.
 | `--name` | Target a single device by name |
 | `--id` | Target a single device by Jamf Pro ID |
 | `--group` | Target all members of a smart or static group |
-| `--from-file` | Target multiple devices from a file (one identifier per line: ID, serial number, UDID, management ID or name; blank lines and `#` comments ignored) |
+| `--list-file` | Target multiple devices from a file (one identifier per line: ID, serial number, UDID, management ID or name; blank lines and `#` comments ignored) |
 
 ### Bulk targeting
 
-`--group` and `--from-file` enable bulk mode. The CLI lists every resolved device before executing.
+`--group` and `--list-file` enable bulk mode. The CLI lists every resolved device before executing.
 
 ```bash
 # Blank push to all members of a group
@@ -1339,11 +1339,11 @@ jamf-cli pro computers blank-push --group "All Macs" --yes
 jamf-cli pro computers redeploy-framework --from-file devices.txt --yes
 ```
 
-> A `--from-file` line resolving to no device is named on stderr, skipped, and counted as a failure in the summary and the exit code; `--allow-partial-failure` downgrades that to a warning. A file where *nothing* resolves fails. Lookups batch at roughly one request per 100 entries.
+> A `--list-file` line resolving to no device is named on stderr, skipped, and counted as a failure in the summary and the exit code; `--allow-partial-failure` downgrades that to a warning. A file where *nothing* resolves fails. Lookups batch at roughly one request per 100 entries.
 
 #### Device lists take UDIDs, management IDs and names (v1.33.0+)
 
-Every `--from-file` device list (the `computer-inventory` and `mobile-devices` actions, `pro bulk send-command` and the `add-members` / `remove-members` commands) resolves each line as a numeric ID, a UUID (a UDID or a management ID), a mobile UDID, a serial number or a name. A UUID used to be looked up as a serial number and never matched.
+Every `--list-file` device list (the `computer-inventory` and `mobile-devices` actions, `pro bulk send-command` and the `add-members` / `remove-members` commands) resolves each line as a numeric ID, a UUID (a UDID or a management ID), a mobile UDID, a serial number or a name.
 
 - **A line that matches no serial number is now tried as a name.** An entry skipped before can resolve to a device now, and stderr notes each one that did.
 - **A line matching more than one device is refused**, naming the matches.
@@ -1351,7 +1351,7 @@ Every `--from-file` device list (the `computer-inventory` and `mobile-devices` a
 
 #### Exit code 7 for a partial failure (v1.33.0+)
 
-The `computer-inventory` and `mobile-devices` actions (`lock`, `restart`, `blank-push`, `erase` and the rest) exited 1 when some devices succeeded and some failed, or when `--from-file` lines did not resolve, the same code as a total failure. They also ignored `--allow-partial-failure`. They now exit **7** for a partial failure, as the group, policy and `bulk` commands do, and `--allow-partial-failure` turns that into a warning with exit 0. A total failure keeps the exit code of the error that caused it. A script that tested for exit 1 after a bulk device action needs to test for 7 as well.
+The `computer-inventory` and `mobile-devices` actions (`lock`, `restart`, `blank-push`, `erase` and the rest) exited 1 when some devices succeeded and some failed, or when `--list-file` lines did not resolve, the same code as a total failure. They also ignored `--allow-partial-failure`. They now exit **7** for a partial failure, as the group, policy and `bulk` commands do, and `--allow-partial-failure` turns that into a warning with exit 0. A total failure keeps the exit code of the error that caused it. A script that tested for exit 1 after a bulk device action needs to test for 7 as well.
 
 > **`--group` resolves to one group or refuses (v1.32.0+).** The CLI compares the group name as the server returns it, so `--group 14` no longer finds a group named `14.2`. A name that matches two groups makes the command refuse, name the group IDs and act on no device. `flush-commands --group`, `pro bulk send-command --group` and `pro bulk add-to-group`/`remove-from-group` follow the same rule; so do `add-members`/`remove-members --from-group`, which also take a name and refuse an ID (`group "6899" not found as smart group … or static group …`). `--group` takes a name, not an ID.
 
@@ -1381,7 +1381,7 @@ jamf-cli pro mobile-devices unmanage --group "Retired iPads" --yes --confirm-des
 | `--yes` | Skip confirmation prompt (required when `--no-input` is set) |
 | `-n`, `--dry-run` | Preview without executing |
 
-Targeting accepts `--serial`, `--name`, `--id`, or `--group`. `--from-file` is not supported: flush targets one device or one group per call.
+Targeting accepts `--serial`, `--name`, `--id`, or `--group`. `--list-file` is not supported: flush targets one device or one group per call.
 
 `--status failed` (the default) removes stuck commands and leaves unattempted commands in the queue. Use `pending` or `both` only to clear the whole queue.
 
@@ -1450,7 +1450,7 @@ Exactly one of `--serial`, `--management-id`, `--udid`, `--all-failed`, or `--ta
 jamf-cli multi pro overview                                  # Interactive profile selection
 jamf-cli multi --filter 'pro-*' -- pro computers list -o table    # Glob filter
 jamf-cli multi --profiles a,b,c -- pro overview              # Explicit list
-jamf-cli multi --from-file instances.txt -- pro computers list    # From file (names or URLs)
+jamf-cli multi --list-file instances.txt -- pro computers list    # From file (names or URLs)
 jamf-cli multi --filter 'pro-*' -- pro report patch-status   # Aggregated report across instances
 jamf-cli multi --filter 'pro-*' --sequential -- pro overview # Per-instance output (no aggregation)
 ```
@@ -1603,11 +1603,11 @@ Output shows `added`, `removed`, and `modified` resources. Modified entries incl
 
 ## Bulk Delete
 
-All generated `delete` commands support bulk mode via `--from-file` (a file of IDs, names, or alternate identifiers) or `--group` (`computer-inventory` and `mobile-devices` only).
+All generated `delete` commands support bulk mode via `--list-file` (a file of IDs, names, or alternate identifiers) or `--group` (`computer-inventory` and `mobile-devices` only).
 
 ```bash
 # Delete computers from a file of serial numbers
-jamf-cli pro computer-inventory delete --from-file decommissioned.txt --yes
+jamf-cli pro computer-inventory delete --list-file decommissioned.txt --yes
 
 # Delete all members of a computer group
 jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
@@ -1616,10 +1616,10 @@ jamf-cli pro computer-inventory delete --group "Decommissioned Macs" --yes
 jamf-cli pro mobile-devices delete --group "Retired iPads" --yes
 
 # Delete scripts by name from a file
-jamf-cli pro scripts delete --from-file old-scripts.txt --yes
+jamf-cli pro scripts delete --list-file old-scripts.txt --yes
 
 # Preview without executing
-jamf-cli pro buildings delete --from-file buildings.txt --dry-run
+jamf-cli pro buildings delete --list-file buildings.txt --dry-run
 ```
 
 ```text
@@ -1630,7 +1630,7 @@ C02Y5678
 Neil's MacBook
 ```
 
-For the full flag reference, see [[CLI Patterns#Bulk delete (--from-file and --group)]].
+For the full flag reference, see [[CLI Patterns#Bulk delete (--list-file and --group)]].
 
 > **Note:** `mobile-devices delete` uses the Classic API under the hood, because the modern mobile devices API has no DELETE operation.
 
@@ -1651,7 +1651,7 @@ Changes write only with `--yes` when the target is a list, a group or a filter. 
 
 ### Enable/disable policies (v1.33.0+)
 
-`pro classic-policies enable` and `disable` take one policy (`<id>` or `--name`), a list (`--from-file`, one ID or name per line, `#` comments ignored) or a set of filters. The write is a minimal Classic PUT carrying only `<general><enabled>`; no other field of the policy is sent. A policy already in the requested state is reported and left alone. A name matching no policy, or more than one, is reported and skipped, counts as a failure, and exits 7 (or 1 when nothing succeeded); `--allow-partial-failure` turns it into a warning. A filter run that matches nothing says so.
+`pro classic-policies enable` and `disable` take one policy (`<id>` or `--name`), a list (`--list-file`, one ID or name per line, `#` comments ignored) or a set of filters. The write is a minimal Classic PUT carrying only `<general><enabled>`; no other field of the policy is sent. A policy already in the requested state is reported and left alone. A name matching no policy, or more than one, is reported and skipped, counts as a failure, and exits 7 (or 1 when nothing succeeded); `--allow-partial-failure` turns it into a warning. A filter run that matches nothing says so.
 
 ```bash
 # One policy, written at once
@@ -1675,7 +1675,7 @@ jamf-cli pro classic-policies enable --limit-network-segment "Corporate" --yes
 jamf-cli pro classic-policies disable --exclude-group "Dev Macs" --yes
 
 # A list of policies
-jamf-cli pro classic-policies disable --from-file policies.txt --yes
+jamf-cli pro classic-policies disable --list-file policies.txt --yes
 ```
 
 The preview of a filtered run:
@@ -1710,7 +1710,7 @@ The preview of a filtered run:
 | Flag | Members |
 |------|---------|
 | `--computer` / `--mobile-device` | A device: ID, serial number, UDID, management ID or name (repeatable) |
-| `--from-file` | A file listing one of those per line (`#` comments ignored) |
+| `--list-file` | A file listing one of those per line (`#` comments ignored) |
 | `--from-group` | Every member of another group, smart or static |
 
 ```bash
@@ -1718,12 +1718,12 @@ The preview of a filtered run:
 jamf-cli pro classic-computer-groups add-members 42 --computer C02X1234 --computer 117
 
 # A list or another group previews until --yes
-jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-file serials.txt
-jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-file serials.txt --yes
+jamf-cli pro classic-computer-groups add-members --name "Quarantine" --list-file serials.txt
+jamf-cli pro classic-computer-groups add-members --name "Quarantine" --list-file serials.txt --yes
 jamf-cli pro classic-computer-groups add-members --name "Quarantine" --from-group "Failed Patch Macs" --yes
 
 # Remove from a static group
-jamf-cli pro classic-computer-groups remove-members --name "Quarantine" --from-file serials.txt --yes
+jamf-cli pro classic-computer-groups remove-members --name "Quarantine" --list-file serials.txt --yes
 
 # Mobile devices
 jamf-cli pro classic-mobile-device-groups add-members --name "Loaners" --mobile-device F9FX1234 --yes
@@ -1743,7 +1743,7 @@ What differs from `pro bulk add-to-group` / `remove-from-group` (which took `--t
 
 `pro bulk send-command` is deprecated and now **refuses ten of its twelve commands before sending anything**. Jamf Pro 11.32 no longer queues them through the Classic API. `BlankPush`, `DeleteUser`, `DeviceLock` and `ScheduleOSUpdate` answer `400 No command was queued`; `UpdateInventory`, `DeviceInformation`, `Settings` and `RedeployJamfManagementFramework` answer 500 through the gateway and 401 direct; `UnlockUserAccount` needs a `user_name` that `send-command` cannot pass; `EraseDevice` is no longer documented. The refusal exits 8 and names the replacement where one exists. `EnableRemoteDesktop` and `DisableRemoteDesktop` still work. `--confirm-destructive` is accepted and has no effect. `send-command` honours `-n`.
 
-On a **platform gateway profile**, `enable-remote-desktop`, `disable-remote-desktop`, `restart` and `shutdown` on `pro computer-inventory`, and `restart` and `shutdown` on `pro mobile-devices`, send the same modern MDM command as every other action since v1.34.0. v1.33.0 sent the Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` command and the Platform API device action instead, because the modern endpoint was not published. Remote desktop still takes `--serial`, `--id`, `--name`, `--group` or `--from-file`.
+On a **platform gateway profile**, `enable-remote-desktop`, `disable-remote-desktop`, `restart` and `shutdown` on `pro computer-inventory`, and `restart` and `shutdown` on `pro mobile-devices`, send the same modern MDM command as every other action since v1.34.0. v1.33.0 sent the Classic `EnableRemoteDesktop` / `DisableRemoteDesktop` command and the Platform API device action instead, because the modern endpoint was not published. Remote desktop still takes `--serial`, `--id`, `--name`, `--group` or `--list-file`.
 
 ```bash
 jamf-cli pro computer-inventory enable-remote-desktop --serial C02X1234
@@ -1980,7 +1980,7 @@ jamf-cli pro computers unlock-user-account --group "Lab Macs" --user-name labadm
 jamf-cli pro mobile-devices unlock-user-account --serial F4K3SER1AL --user-name student1 --yes
 ```
 
-`pro computers unlock-user-account` is new. It clears the lockout macOS applied after too many failed logins and nothing else: it does not change the account's password and does not touch FileVault. `--user-name` is the account's short name, as in `/Users/<name>`. Targeting is the same as the other device actions: `--serial`, `--id`, `--name`, `--group` or `--from-file`.
+`pro computers unlock-user-account` is new. It clears the lockout macOS applied after too many failed logins and nothing else: it does not change the account's password and does not touch FileVault. `--user-name` is the account's short name, as in `/Users/<name>`. Targeting is the same as the other device actions: `--serial`, `--id`, `--name`, `--group` or `--list-file`.
 
 **Jamf Pro holds one pending `UNLOCK_USER_ACCOUNT` command per device.** While one is pending, a send naming any account answers 201 with the pending command's UUID and queues nothing. Both `unlock-user-account` commands read the returned command back and **exit 1** when it predates the request, naming it. Jamf Pro does not say which account the pending command names, so a retry for the same account is refused too. Wait for the pending command to complete, or run `flush-commands --status pending`, which removes **every** undelivered command on the device.
 
@@ -2287,11 +2287,11 @@ jamf-cli version -o json                   # Structured version report
 | `--credentials` | `existing` | `existing`: you supply the client ID and secret for an API client you already created in Jamf Pro (Settings > API roles and clients); its own API role decides what the CLI can do. `create`: authenticates with a Jamf Pro account, creates an API role and client, and generates credentials. The username and password are never stored. |
 | `--scope` | `standard` | `read-only`, `standard` or `full-admin`. Scopes the role `--credentials create` builds. Refused with `existing`. Since v1.33.0 `standard` withholds the privileges that change privileges or logins; see [[Setup Guide]]. |
 | `--rotate-credentials` | false | Regenerate client credentials for an existing integration. `--credentials create` only. |
-| `--profile-name` | `default` | Profile name to write. Ignored with `--from-file`. |
+| `--profile-name` | `default` | Profile name to write. Ignored with `--list-file`. |
 | `--url` | | Jamf Pro server URL |
-| `--from-file` | | File of one Jamf Pro URL per line, for multi-instance setup. Profiles are auto-named `pro-<subdomain>`. |
+| `--list-file` | | File of one Jamf Pro URL per line, for multi-instance setup. Profiles are auto-named `pro-<subdomain>`. |
 
-With `--credentials existing`, the CLI exchanges the pair for a token **before** writing anything, so a mistyped secret fails at setup. With `--from-file`, `existing` asks for a client per instance: Jamf Pro issues an API client against the instance it lives on.
+With `--credentials existing`, the CLI exchanges the pair for a token **before** writing anything, so a mistyped secret fails at setup. With `--list-file`, `existing` asks for a client per instance: Jamf Pro issues an API client against the instance it lives on.
 
 A flag that cannot apply to the chosen source is refused, exit **2**, with nothing written:
 

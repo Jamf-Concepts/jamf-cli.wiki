@@ -547,6 +547,9 @@ Scaffold:
 jamf-cli security device-groups list
 jamf-cli security device-groups get <groupId>
 jamf-cli security device-groups get --name "Engineering Team"
+
+# Get every group a file names, one name or ID per line (v1.38.0+)
+jamf-cli security device-groups get --list-file groups.txt
 jamf-cli security device-groups create --set name="Engineering Team"
 jamf-cli security device-groups update <groupId> --set name="Engineering"
 jamf-cli security device-groups apply --set name="Engineering Team" --yes

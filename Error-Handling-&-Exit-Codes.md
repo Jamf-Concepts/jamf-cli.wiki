@@ -21,9 +21,9 @@ Since v1.19.0, a batch operation where some items succeed and some fail returns 
 Commands that emit exit 7:
 
 - `pro classic-computer-groups` / `classic-mobile-device-groups` `add-members` and `remove-members`, `pro classic-policies enable` and `disable`, and the deprecated `pro bulk` operations they replace
-- the `pro computer-inventory` and `pro mobile-devices` device actions (v1.33.0+), when some devices succeed and some fail or some `--from-file` lines do not resolve; they exited 1 before
+- the `pro computer-inventory` and `pro mobile-devices` device actions (v1.33.0+), when some devices succeed and some fail or some `--list-file` lines do not resolve; they exited 1 before
 - `pro backup` (some objects export, some fail)
-- generated `bulk-delete` (`--from-file` / `--group`), which continues past per-item failures, tallies results, then returns 7
+- generated `bulk-delete` (`--list-file` / `--group`), which continues past per-item failures, tallies results, then returns 7
 - `dashboard` (v1.31.0+), where some report sections collected and some failed. The report is still written, and carries an in-HTML banner naming what is missing. A product the credential cannot reach at all is omitted rather than failed, and exits 0. See [[Fleet Dashboard]]
 
 Pass `--allow-partial-failure` to downgrade a partial failure to a warning and exit `0`, for pipelines where best-effort completion is acceptable:
@@ -325,7 +325,7 @@ Since v1.32.0 the CLI retries a Jamf Pro request according to whether it reached
 
 Protect and School follow the same rule since v1.35.0. Before, one 502 on a create could make four objects. A School `POST`, `PUT` or `DELETE` and a Protect GraphQL `mutation` are sent once: after a 5xx the server's status and body come back, and after a connection reset the error says the write may have been applied. Reads are still retried, a 429 is retried for any request, and a timeout is never retried. A `Retry-After` wait is capped at 60 seconds on these clients and on the Jamf Pro client, and a negative value on the Pro client falls back to the normal backoff.
 
-A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). A `504` on a Jamf Pro `GET`, `HEAD` or `OPTIONS` outside a paginated walk is retried with backoff. A write's `504` and any client-side timeout are never retried. The response-header timeout is 120 seconds, above the gateway edge's 90.
+A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). A `504` on a Jamf Pro `GET`, `HEAD` or `OPTIONS` outside a paginated walk is retried with backoff. A write's `504` and any client-side timeout are never retried. A timeout or `504` on a read ends with a `hint` (v1.38.0+) that names only the narrowing flags the command declares: `--page-size`, `--section` or `--filter`. A command with none of them, such as a single-object `get`, says so and suggests no flag. The response-header timeout is 120 seconds, above the gateway edge's 90.
 
 After 3 retries:
 - Network errors → exit code 1 (`general`)

@@ -152,7 +152,7 @@ jamf-cli pro setup --url https://jamf.company.com --credentials create --scope s
 
 Omit `--url` too and the wizard prompts for it first.
 
-`--credentials` names a source, never a value. You type every credential at an interactive prompt on both branches; no flag, environment variable or stdin route accepts one, so nothing lands in shell history, `ps` output or a CI log. Both branches refuse `--no-input` (`setup requires interactive input for credentials`, exit **1**), and four usage errors exit **2** and write nothing: `--scope` with `existing`, `--rotate-credentials` with `existing`, an unrecognised `--credentials` value, and `--url` together with `--from-file`.
+`--credentials` names a source, never a value. You type every credential at an interactive prompt on both branches; no flag, environment variable or stdin route accepts one, so nothing lands in shell history, `ps` output or a CI log. Both branches refuse `--no-input` (`setup requires interactive input for credentials`, exit **1**), and four usage errors exit **2** and write nothing: `--scope` with `existing`, `--rotate-credentials` with `existing`, an unrecognised `--credentials` value, and `--url` together with `--list-file`.
 
 On the `existing` branch, setup proves the pair with one client-credentials token exchange before it writes anything. A failure leaves no profile behind.
 
@@ -387,13 +387,13 @@ All flags are optional; the wizard prompts for anything you omit.
 |------|-------------|
 | `--credentials` | Credential source: `existing` (default) or `create` |
 | `--url` | Jamf Pro server URL; prompted for if omitted |
-| `--from-file` | File containing one Jamf Pro URL per line (for multi-instance setup) |
+| `--list-file` | File containing one Jamf Pro URL per line (for multi-instance setup) |
 | `--scope` | `read-only`, `standard`, or `full-admin`; **`--credentials create` only** |
-| `--profile-name` | Profile name (default: `default`; ignored with `--from-file`) |
+| `--profile-name` | Profile name (default: `default`; ignored with `--list-file`) |
 | `--rotate-credentials` | Regenerate client credentials for an existing integration; **`--credentials create` only** |
 | `--report-dir` | Directory the MCP server writes HTML reports to; see [[MCP Server]] |
 
-`--url` and `--from-file` are mutually exclusive. So are `--scope` and `--rotate-credentials` with `--credentials existing`: jamf-cli did not issue that client, so it can neither choose its privileges nor rotate its secret. Each combination exits **2** naming the conflict.
+`--url` and `--list-file` are mutually exclusive. So are `--scope` and `--rotate-credentials` with `--credentials existing`: jamf-cli did not issue that client, so it can neither choose its privileges nor rotate its secret. Each combination exits **2** naming the conflict.
 
 > **Note:** `pro setup` needs interactive input and refuses `--no-input`. In CI/CD, use environment variables or create a config profile with `env:` / `file:` secret references (see [[Configuration & Profiles]]).
 
@@ -401,7 +401,7 @@ The CLI stores secrets in the system keychain. On systems without keychain acces
 
 ### Multi-instance setup (MSPs)
 
-For environments managing many Jamf Pro instances with shared admin credentials, use `--from-file` with a file containing one URL per line:
+For environments managing many Jamf Pro instances with shared admin credentials, use `--list-file` with a file containing one URL per line:
 
 ```
 # instances.txt
@@ -413,12 +413,12 @@ school3.jamfcloud.com
 ```bash
 # Have jamf-cli create a role and client on each instance
 jamf-cli pro setup \
-  --from-file instances.txt \
+  --list-file instances.txt \
   --credentials create \
   --scope standard
 
 # Or hand it a client you already created on each one
-jamf-cli pro setup --from-file instances.txt
+jamf-cli pro setup --list-file instances.txt
 ```
 
 Profiles are auto-named `pro-<subdomain>` (e.g., `pro-school1`, `pro-school2`). Setup continues with the remaining instances after one fails, and reports a summary at the end.
