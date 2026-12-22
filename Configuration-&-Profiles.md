@@ -290,7 +290,7 @@ profiles:
 
 Configure the API pairs you have; at least one is required. There is no `url` field: all three APIs share one global production host, and the JWT carries tenancy. Commands for an API whose credentials are unset fail with a "run `security setup`" hint, and the rest of the namespace keeps working. On a re-run, a pair skipped at the prompt is left as it was.
 
-**The other half of Jamf Security Cloud takes platform credentials.** The Jamf Platform gateway serves `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*` and `enrollment-activation-profiles`: 16 resources and 57 subcommands in the v1.30.0 binary, unchanged from v1.29.0, being 52 API operations plus the five `apply` commands the CLI synthesizes. Count them yourself:
+**The other half of Jamf Security Cloud takes platform credentials.** The Jamf Platform gateway serves `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `security-devices`, `uem-*` and `enrollment-activation-profiles`: 16 resources and 57 subcommands in the v1.30.0 binary, unchanged from v1.29.0, being 52 API operations plus the five `apply` commands the CLI synthesizes. Count them yourself:
 
 ```bash
 jamf-cli commands -o json \
@@ -566,6 +566,8 @@ Override profile settings for one-off use.
 |------|-------------|
 | `--url` | Jamf server URL (or `JAMF_URL` env var) |
 | `--token-file` | Path to file containing API token |
+| `--timeout` | How long to wait for the server to start answering a read, default 120s (or `JAMF_CLI_TIMEOUT` env; v1.40.0+). See [[Error Handling & Exit Codes#Timeouts (v1.40.0+)]] |
+| `--timeout-retries` | How many times to re-send a read that timed out, default 2, `0` turns it off (or `JAMF_CLI_TIMEOUT_RETRIES` env; v1.40.0+) |
 | `--environment-id` | Platform environment ID for platform gateway auth (or `JAMF_ENVIRONMENT_ID` env var); mutually exclusive with `--tenant-id` |
 | `--tenant-id` | Tenant ID for platform gateway auth (or `JAMF_TENANT_ID` env var); mutually exclusive with `--environment-id` |
 
@@ -595,6 +597,8 @@ Full tables of every renamed name, every moved invocation and what each refusal 
 | `JAMF_PROFILE` | Active profile name (overrides `default-profile`) |
 | `JAMF_CLI_ARGS` | Prepend default flags to every invocation (e.g., `--quiet --no-input`). Supports shell quoting for values with spaces (e.g., `--profile "My CI Profile"`). |
 | `JAMF_CLI_NO_HINTS` | Suppress advisory hints while keeping spinner and progress output (equivalent to `--no-hints`) |
+| `JAMF_CLI_TIMEOUT` | Read timeout, as seconds or a duration (equivalent to `--timeout`, v1.40.0+) |
+| `JAMF_CLI_TIMEOUT_RETRIES` | Retries of a timed-out read, 0 to 5 (equivalent to `--timeout-retries`, v1.40.0+) |
 | `JAMF_NO_VERSION_CHECK` | Skip the tenant version compatibility probe (equivalent to `--no-version-check`) |
 | `JAMF_CLI_NO_UPDATE_CHECK` | Skip the daily newer-release check (equivalent to `--no-update-check`). Value-parsed, so `=0` leaves the check on |
 | `JAMF_CLI_ALLOW_UNPUBLISHED` | Downgrade a gateway **unpublished** refusal to a stderr warning and send the request anyway. Value-parsed (`strconv.ParseBool`), so `=0` leaves the refusal in place. Neither `--quiet` nor `--no-hints` silences the warning. It has no effect on an endpoint wire-probed as unrouted, where the request answers 403. See [[Platform API GA Migration]] |

@@ -157,9 +157,10 @@ $ jamf-cli pro servers
 unversioned legacy endpoint with no replacement in the versioned API
 
 $ jamf-cli pro remote-administration-configurations
-`pro remote-administration-configurations` no longer exists: the bare
-`/preview/remote-administration-configurations` collection is no longer ingested;
-the family under it ships as `pro team-viewer-remote-administration`
+`pro remote-administration-configurations` no longer exists:
+`/preview/remote-administration-configurations` was promoted to
+`/v1/remote-administration-configurations` in Jamf Pro 11.35; the collection ships as
+`pro remote-administration` and the family under it as `pro team-viewer-remote-administration`
 
 $ jamf-cli pro redeploy-jamf-management-frameworks
 `pro redeploy-jamf-management-frameworks` no longer exists: the redeploy action

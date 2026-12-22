@@ -6,11 +6,11 @@ Jamf Pro commands live under the `pro` namespace. For shared CLI patterns (apply
 jamf-cli pro <resource> <action> [flags]
 ```
 
-> Commands are generated against the **Jamf Pro 11.33.0** API spec. 11.33.0 removes `pro environment-type` (the endpoint is gone, with no replacement) and adds `pro jamf-pro-initialization fedramp-initialize`, a run-once FedRAMP instance initialisation that needs a direct instance profile. 11.32.0 added `pro sso-settings oidc-broker-config get` / `update` and `pro jamf-pro-notifications delete --all`.
+> Commands are generated against the **Jamf Pro 11.35.0** API spec (v1.40.0+). 11.35.0 adds [action logs, directory cache and SSO flow protocols](#jamf-pro-11350-commands-v1400). 11.33.0 removes `pro environment-type` (the endpoint is gone, with no replacement) and adds `pro jamf-pro-initialization fedramp-initialize`, a run-once FedRAMP instance initialisation that needs a direct instance profile. 11.32.0 added `pro sso-settings oidc-broker-config get` / `update` and `pro jamf-pro-notifications delete --all`.
 
 > **`pro` resource names come from the API's own tags and URL paths**. Former names resolve to their replacement until **2027-03-09**, printing a warning that neither `--quiet` nor `--no-hints` silences. Three refuse, their endpoints no longer being ingested. Some invocations moved their *operation*, so the alias resolves and the subcommand does not; each refuses and names the replacement. Full table: [[Pro Command Renames]]; this page uses the new names.
 
-> **On a platform gateway profile (`auth-method: platform`), 36 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. Among them: the API role, API integration and authentication commands. **v1.34.0 serves the MDM device actions** (`lock`, `restart`, lost mode and the rest) on a gateway profile, where v1.33.0 refused 18 of them. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) and [[Platform API GA Migration]].
+> **On a platform gateway profile (`auth-method: platform`), 57 `pro` command entries are refused before a request is sent**, with exit code **8** and `Refused by policy`. Among them: the API role, API integration and authentication commands. **v1.34.0 serves the MDM device actions** (`lock`, `restart`, lost mode and the rest) on a gateway profile, where v1.33.0 refused 18 of them. See [Gateway Profiles: Refused Commands](#gateway-profiles-refused-commands) and [[Platform API GA Migration]].
 
 > **Platform API commands are reached through this same `pro` namespace**: blueprints, compliance benchmarks, platform devices, DDM reports. See [[Platform API Commands]]. **Jamf AI Governance, Jamf Account and platform audit** live under a top-level `platform` namespace instead. See [[Jamf Platform Commands]].
 
@@ -946,6 +946,41 @@ $ jamf-cli pro csa token -o json
 
 Exit 2. The refusal fires on `-o`/`--output`, `--field`, `--select` and `--out-file`. A bare invocation, and a typo beneath it, are unaffected.
 
+## Jamf Pro 11.35.0 Commands (v1.40.0+)
+
+These need a profile pointed at a Jamf Pro instance (`oauth2` or `token`). A gateway profile refuses them with exit 8.
+
+| Command | What it does | Jamf Pro privilege |
+|---|---|---|
+| `pro action-logs list` / `get` / `devices` | The Actions log: each device action, its status, and the outcome per device. Full administrators only | View Event Logs |
+| `pro directory-cache list` | State of the directory cache sync in progress | Read LDAP Servers |
+| `pro directory-cache user` / `group` | Refresh one directory user or group and its memberships | Update LDAP Servers |
+| `pro sso-flow-protocols list` / `patch` | The SSO protocol (SAML, OIDC or none) of enrollment, macOS Self Service and iOS Self Service Plus | Read / Update SSO Settings |
+| `pro remote-administration list` | Every remote administration configuration | Read Remote Administration |
+
+```bash
+# Failed wipes, newest first
+jamf-cli pro action-logs list --filter 'actionType=="WIPE";status=="FAILED"'
+jamf-cli pro action-logs devices <id>
+
+# Refresh one user. Refused while another sync is in progress
+jamf-cli pro directory-cache user --directory-service-id <id> --username jdoe
+
+jamf-cli pro sso-flow-protocols patch --scaffold
+jamf-cli pro sso-flow-protocols patch --set enrollment=OIDC
+```
+
+`sso-flow-protocols patch` changes only the flows named in the body and applies them together or not at all. SAML needs a saved SSO configuration that includes SAML, and iOS Self Service Plus does not support it.
+
+### TeamViewer remote administration
+
+`pro team-viewer-remote-administration` calls `/v1/remote-administration-configurations/team-viewer`, which Jamf Pro 11.35.0 introduced. The `/preview` paths answer 404 on 11.35.0, so use v1.40.0 or later there, and v1.39.0 against an older instance. v1.40.0 adds `sessions-create`, which takes the configuration ID:
+
+```bash
+jamf-cli pro team-viewer-remote-administration sessions-create --scaffold
+jamf-cli pro team-viewer-remote-administration sessions-create <id> --from-file session.json
+```
+
 ## Restored Write Operations
 
 The resource's own root keeps `create`, `update` and `delete`. A sub-path's write is qualified by the segment that owns it. 19 such operations ship.
@@ -1823,7 +1858,7 @@ Resources with a dedicated upload endpoint expose an `upload` subcommand, which 
 
 > **A `.pkg` upload through a platform gateway profile works on v1.33.0.** The gateway's CDN/WAF was documented as blocking `.pkg` content, with no client-side fix. On v1.33.0 `pro packages upload` against a gateway profile created the record (`201`), uploaded the file and verified it: a 195 KB test file here, and a 385 MB package in the release's own verification, where the server's SHA3-512, SHA-256, MD5 and size all matched. A gateway upload went out over HTTP/1.1 chunked on v1.33.0 and v1.34.0. **Since v1.35.0 it stays on HTTP/1.1 and declares its `Content-Length`**, as the Platform SDK's multipart uploads do. On the EU gateway (20 MiB bodies, 8 rounds) HTTP/1.1 with a length ran 8.1 to 9.1 MiB/s, where HTTP/2 ran 4.0 to 9.2 MiB/s and fell under 5 in 3 of 8 rounds. This covers every gateway upload: `packages`, `icon`, branding, enrollment-customization, extension-attribute, inventory-preload and prestage. `-vv` shows the framing; a caller that cannot give a length is still sent chunked and `-v` labels it so. A direct instance connection keeps HTTP/2 and the declared length.
 >
-> The SDK's 2 GiB ceiling applies, and the 120 second response-header timeout runs after the last chunk. A gateway upload that hits the CDN/WAF is reported as below. The response is CloudFront's own error page, names no rule and carries no trace ID. Retry a single request cold and report it to Jamf, or upload through an instance profile (`auth-method: oauth2` or `token`).
+> The SDK's 2 GiB ceiling applies, and the response-header timeout for a write (200 seconds since v1.40.0, or a longer `--timeout`) runs after the last chunk. A gateway upload that hits the CDN/WAF is reported as below. The response is CloudFront's own error page, names no rule and carries no trace ID. Retry a single request cold and report it to Jamf, or upload through an instance profile (`auth-method: oauth2` or `token`).
 >
 > ```
 > This is the gateway's CDN/WAF, not Jamf and not your API privileges, so no role change
@@ -2147,7 +2182,7 @@ With `--auth-method token` (pre-existing bearer token) the CLI omits `expires_at
 
 ## Gateway Profiles: Refused Commands
 
-On a platform gateway profile (`auth-method: platform`), **36 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They sit outside the gateway's published Jamf Pro or Classic API. Several still answer today, on transitional routes.
+On a platform gateway profile (`auth-method: platform`), **57 `pro` command entries are refused before a request is sent**, with exit code **8** (`Refused by policy`). They sit outside the gateway's published Jamf Pro or Classic API. Several still answer today, on transitional routes.
 
 List them from the binary in hand:
 
@@ -2192,7 +2227,7 @@ token).
 
 **No refused command names a successor today**, so no refusal or `--help` line carries a *use this instead* sentence, and no refused row in `commands -o json` carries a `gatewaySuccessor` key.
 
-The families affected, all 36:
+The families affected, all 57:
 
 | Refused | Count | Notes |
 |---------|-------|-------|
@@ -2205,12 +2240,18 @@ The families affected, all 36:
 | `pro sso-settings oidc-broker-config` | 2 | `get`, `update`. The gateway's 11.33.0 spec no longer declares the path (v1.34.0) |
 | `pro macos-managed-software-updates list` | 1 | |
 | `pro sso-oauth-session-tokens list` | 1 | The instance's own session-token endpoint |
+| `pro team-viewer-remote-administration` | 10 | All ten verbs (v1.40.0+) |
+| `pro action-logs` | 3 | `devices`, `get`, `list` (v1.40.0+) |
+| `pro directory-cache` | 3 | `group`, `list`, `user` (v1.40.0+) |
+| `pro sso-flow-protocols` | 2 | `list`, `patch` (v1.40.0+) |
+| `pro user-sessions` | 2 | `active`, `count` (v1.40.0+) |
+| `pro remote-administration list` | 1 | (v1.40.0+) |
 
 v1.33.0 refused 53. v1.34.0 serves the 18 MDM device actions and `pro mdm commands` that made up most of the difference (see [Device Actions](#device-actions)), `pro computer-inventory unlock-user-account` is new and served, and `pro environment-type` no longer exists on any profile.
 
 `pro auth token` and `platform auth token` are hand-written and are **not** refused; use those to print a token.
 
-Seven of the 36 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"Not declared by the gateway's Jamf Pro Classic 11.32.0, which trails the Pro API's version."* The gateway publishes Classic one version behind its Jamf Pro API again (11.32.0 against 11.33.0), but the resource is dead and not pending: the instance 404s it too.
+Seven of the 57 are Classic (`pro classic-computer-configs`), whose `gatewayDetail` reads *"Not declared by the gateway's Jamf Pro Classic 11.32.0, which trails the Pro API's version."* The gateway publishes Classic one version behind its Jamf Pro API again (11.32.0 against 11.33.0), but the resource is dead and not pending: the instance 404s it too.
 
 Keep the gateway profile for Platform API work and add an `oauth2` profile pointed at the Jamf Pro instance for the refused commands:
 

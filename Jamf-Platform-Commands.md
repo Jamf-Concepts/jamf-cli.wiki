@@ -414,7 +414,7 @@ A domain cannot be assigned to a connection until it is `VERIFIED`. `list` marks
 
 ## Platform Audit (`platform audit`)
 
-Four commands reading the **platform's audit event log**: who called what, through which transaction, against which resource. `jamf-cli platform audit` queries an event log and reports events; `jamf-cli pro audit` runs cross-resource health checks against a Jamf Pro instance (undeployed blueprints, stale configuration, failed declarations) and reports findings. Different namespaces, different jobs.
+Five commands reading the **platform's audit event log**: who called what, through which transaction, against which resource. `jamf-cli platform audit` queries an event log and reports events; `jamf-cli pro audit` runs cross-resource health checks against a Jamf Pro instance (undeployed blueprints, stale configuration, failed declarations) and reports findings. Different namespaces, different jobs.
 
 > **Environment scope only.** Audit needs a profile carrying an **environment ID**. An organization-scoped profile sends no scope header and the gateway answers `400 REQUEST_CONTEXT_NOT_PROVIDED`, to which the CLI appends a note naming the fix. A tenant-scoped profile answers `400 INVALID_REQUEST_CONTEXT_TYPE`, which names both the level sent and the level expected, so the CLI passes that one through untouched. Audit is served in every region.
 
@@ -422,6 +422,7 @@ Four commands reading the **platform's audit event log**: who called what, throu
 |---|---|
 | `sources` | The audit sources available in your environment and the event types each has emitted |
 | `list` | Filter audit events, newest-first |
+| `list-transactions` | Filter whole transactions, newest-first, each with all of its events (v1.40.0+) |
 | `lineage <resourceId>` | Complete transactions that touched a resource |
 | `transaction <txId>` | Every event for one transaction, ordered by time |
 
@@ -468,9 +469,20 @@ jamf-cli platform audit list --since 2026-09-01T00:00:00Z --actor 'auth0%7C12345
 
 Every event carries `auditId`, `auditSource`, `auditType`, `environmentId`, `orgId`, `resourceId`, `tenantId`, `time` and `txId`, so a `list` result hands you the `txId` and `resourceId` the other two commands take. **The rest of the shape depends on the source**: an `api-gateway` event carries `actor{id,kind}` and `requestContext{method,path,remoteIp,userAgent,oauthClientId,…}` and no `data`, while a service event (`ai-policy`, `blueprints`, `uem-connect`) carries `data{before,after}` and neither `actor` nor `requestContext`. Both observed 2026-09-11.
 
+### `list-transactions` returns whole transactions (v1.40.0+)
+
+It takes the same filters as `list`, and requires `--since`. `--page-size` counts transactions: 1 to 100, default 25.
+
+```bash
+jamf-cli platform audit list-transactions \
+  --since 2026-12-01T00:00:00Z --audit-type 'blueprint.*'
+```
+
+Like `list`, it prints the bare array, so `nextCursor` is not in the output.
+
 ### Audit pages by cursor, with no `--all`
 
-`list` and `lineage` take `--page-size` and `--cursor`, not `--page`. The CLI's auto-pagination loop handles `page` + `page-size` only, so page by hand: pass the previous response's `nextCursor` back as `--cursor`.
+`list`, `list-transactions` and `lineage` take `--page-size` and `--cursor`, not `--page`. The CLI's auto-pagination loop handles `page` + `page-size` only, so page by hand: pass the previous response's `nextCursor` back as `--cursor`.
 
 `list` allows a page size of 1–200 (default 50); `lineage` counts *transactions* and allows 1–100 (default 25).
 

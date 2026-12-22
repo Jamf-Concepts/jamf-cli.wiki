@@ -13,7 +13,7 @@ Two APIs serve Jamf Security Cloud. They take different credentials, and one pro
 | Half | Marker in `--help` | Resources | Served on | Credentials from |
 |------|--------------------|-----------|-----------|------------------|
 | **Radar API** | `(Security Cloud · Radar API)` | `risk`, `device-lifecycle`, `stream`, `status`, `verification`, `well-known`, `jwks` (seven, and no others) | `api.wandera.com` / `sse.jamf.com` | `jamf-cli security setup` (three scoped application ID/secret pairs) |
-| **Platform gateway** | `(Security Cloud · platform gateway)` | everything else: `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `uem-*`, `enrollment-activation-profiles` | `https://{region}.api.jamfcloud.com/securitycloud/…` | `jamf-cli platform setup` (a platform gateway credential) |
+| **Platform gateway** | `(Security Cloud · platform gateway)` | everything else: `dns-*`, `ztna-*`, `content-categories`, `device-groups`, `security-devices`, `uem-*`, `enrollment-activation-profiles` | `https://{region}.api.jamfcloud.com/securitycloud/…` | `jamf-cli platform setup` (a platform gateway credential) |
 
 Each command names its half in its one-line description, which is also what `security <TAB>` shows:
 
@@ -579,6 +579,31 @@ The verbs mix API versions, which shows up in a `-vv` log or an audit event: `li
 >
 > on `GET /securitycloud/v2/groups`, exit code 1, re-confirmed 2026-09-11 on a tenant-scoped credential for the same tenant whose environment-scoped credential returns the group list from that same v2 path. The v2 groups path templates under `X-Environment-Id` and fails to template under `X-Tenant-Id`. Use an environment-scoped credential; this is an upstream gateway fault.
 
+### Devices (`security-devices`, v1.40.0+)
+
+Find a user's devices by email, then move them between device groups. All three take a JSON or YAML body through `--from-file`, stdin or `--set`, and `--scaffold` prints it.
+
+| Command | Body | Permission |
+|---|---|---|
+| `search` | `emails` | `devices:read` |
+| `group` | `groupId`, `guids` | `device-groups:update` |
+| `group-assignment` | `groupAssignmentType` (`MANUAL` or `AUTOMATIC`), `guids` | `devices:update` |
+
+```bash
+# 1. Look up device GUIDs. Exact, case-insensitive email match
+echo '{"emails":["jdoe@example.com"]}' | jamf-cli security security-devices search
+
+# 2. Move them. groupId DEFAULT is the default group
+jamf-cli security security-devices group --from-file move.json
+
+jamf-cli security security-devices group-assignment --scaffold
+```
+
+- A request holds at most 500 devices, and a device belongs to one group.
+- `AUTOMATIC` means UEM Connect group sync places the device. `group` does not move such a device: it reports an error for it and still moves the rest. Set it to `MANUAL` first.
+- An empty `search` result does not prove a user has no devices: full privacy mode hides them.
+- `search` sends a `POST`, so `-n` previews it and returns no devices.
+
 ### UEM Connect (`uem-*`)
 
 Connect a UEM platform to Jamf Security Cloud and manage its device sync.
@@ -732,6 +757,7 @@ Server behaviour, none of it visible from the spec:
 | `security ztna-shared-gateways list` | Jamf-managed shared gateways | Gateway | |
 | `security ztna-grouped-gateways list` / `get` / `create` / `apply` / `patch` / `delete` | Grouped ZTNA gateways | Gateway | `delete` |
 | `security device-groups list` / `get` / `create` / `apply` / `update` / `delete` | Security Cloud device groups | Gateway | `delete` |
+| `security security-devices search` / `group` / `group-assignment` | Device lookup and group moves | Gateway | |
 | `security uem-connectors list` / `get` / `create` / `delete` | UEM connector | Gateway | `delete` |
 | `security uem-connector-enablement enable` / `disable` | Pause/resume connector sync | Gateway | |
 | `security uem-sync trigger` / `list` / `cancel` | Sync runs | Gateway | |
@@ -743,7 +769,7 @@ Server behaviour, none of it visible from the spec:
 
 - **The Radar half has no name-to-ID resolution.** Supply every identifier (`guid`, `externalId`, `deviceIds`) directly. The gateway half has `--name` on most `get`/`patch`/`update`/`delete` commands, resolved by listing the collection and matching across every page. Four exceptions: a predefined-derived ZTNA app (whose name is `null` on the wire), the UEM connectors (whose read model carries an `id` and no name), the enrollment activation profiles (where the read model is a `code`, so the flag is not emitted), and the implicit device-group "Default Group", which the list returns with no `id` and the CLI reports as such.
 - **Body writes take `--from-file` (JSON *or* YAML) and/or `--set key=value`**, with `--scaffold` to print the template. `--set` overlays onto a `--from-file` body. Leave `--from-file` off and the body is read from **stdin**, so `--scaffold | edit | apply` pipes end to end. See [[CLI Patterns]].
-- **Privileges.** The gateway half carries per-operation permissions the catalog reports: `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
+- **Privileges.** The gateway half carries per-operation permissions the catalog reports: `ztna:*` (also used by DNS zones), `content-categories:read`, `device-groups:*`, `devices:*`, `search-domains:*`, `custom-hostname-mappings:*`, `uem-connect:*`, `activation-profiles:*`. List them with `jamf-cli commands -o json | jq -r '.[] | select(.product=="security") | .command + " " + ((.privileges // []) | join(","))'`.
 - **A 403 names the permission in Jamf Account's own words and exits 5:**
 
   ```json

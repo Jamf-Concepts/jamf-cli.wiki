@@ -34,6 +34,10 @@ Each product's commands and workflows pages, listed under [Contents](#contents),
 
 The [CHANGELOG](https://github.com/Jamf-Concepts/jamf-cli/blob/main/CHANGELOG.md) records each breaking change and its migration. Check these before you upgrade a script or a profile:
 
+- **v1.40.0** adds `--timeout` and `--timeout-retries`, moves to the Jamf Pro 11.35.0 API schema and adds Security Cloud device commands.
+  - **A read that times out is sent again, twice by default**, so a `GET` against an unresponsive server can take about six minutes to fail. `--timeout-retries 0` turns it off. **A write waits 200 seconds**, not 120. See [[Error Handling & Exit Codes#Timeouts (v1.40.0+)]].
+  - **TeamViewer remote administration calls `/v1`, which needs Jamf Pro 11.35.0.** These commands and `pro user-sessions` are now refused on a gateway profile, which brings the refused `pro` entries from 36 to 57. See [[Platform API GA Migration#Commands refused on a gateway profile]].
+  - **New commands:** `pro action-logs`, `pro directory-cache`, `pro sso-flow-protocols`, `pro remote-administration`, `security security-devices` and `platform audit list-transactions`.
 - **v1.38.0** renames the list-input flag, adds `protect threat-prevention-versions` and reports body sizes and response times under `-v`.
   - **A list of records is `--list-file`; `--from-file` is a request body only.** The ID, serial and name lists on bulk `delete`, the device actions, group-member commands, `classic-policies enable` / `disable`, `pro bulk`, `multi` and `pro setup` moved to `--list-file`, and `--list-file -` reads stdin. `--from-file` still works on those commands until 2027-05, hidden from `--help`, with a deprecation line on stderr. `get` and the `--name`-lookup `delete` commands take `--list-file` too. A bulk `delete` now skips a line it cannot resolve, reports it and exits 7 instead of stopping at the first one. See [[CLI Patterns#List input (`--list-file`, v1.38.0+)]].
   - **`protect threat-prevention-versions` (`tpv`)** lists the threat prevention content versions, newest first. See [[Jamf Protect Commands#Threat Prevention Versions (`tpv`, v1.38.0+)]].

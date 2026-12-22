@@ -231,9 +231,9 @@ jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command
 jamf-cli commands -o json | jq -r '.[] | select(.gateway=="unserved") | .command + "\t" + .gatewayBasis'
 ```
 
-A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 36 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
+A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unpublished`, meaning the endpoint is absent from the published API and may still answer, or `probe`, a recorded wire probe that found no route) and `gatewayDetail`, the sentence the refusal prints. All 57 refused commands in this build carry `unpublished`, so [`JAMF_CLI_ALLOW_UNPUBLISHED`](#the-stopgap-jamf_cli_allow_unpublished) applies to each of them.
 
-**36 entries** in this build (one of them a bare group node for a resource refused in full, so 35 runnable commands). v1.33.0 refused 53: v1.34.0 serves the 19 MDM refusals below, drops `pro environment-type` with Jamf Pro 11.33.0, and refuses three commands the gateway stopped declaring:
+**57 entries** in this build (one of them a bare group node for a resource refused in full, so 56 runnable commands). v1.40.0 adds 21, listed last in the table, because the gateway publishes Jamf Pro 11.33.0 and these are newer or moved in 11.35.0. v1.33.0 refused 53: v1.34.0 serves the 19 MDM refusals below, drops `pro environment-type` with Jamf Pro 11.33.0, and refuses three commands the gateway stopped declaring:
 
 | Refused | Subcommands | Count |
 |---|---|---|
@@ -246,6 +246,12 @@ A refused row carries three fields: `gateway` (`unserved`), `gatewayBasis` (`unp
 | `pro sso-settings oidc-broker-config` | `get`, `update`: the gateway no longer declares `/pro/v3/sso/oidc-broker-config` | 2 |
 | `pro macos-managed-software-updates` | `list` | 1 |
 | `pro sso-oauth-session-tokens` | `list` | 1 |
+| `pro team-viewer-remote-administration` | `close`, `create`, `delete`, `get`, `patch`, `resend-notification`, `sessions`, `sessions-create`, `sessions-status`, `status` (v1.40.0+) | 10 |
+| `pro action-logs` | `devices`, `get`, `list` (v1.40.0+) | 3 |
+| `pro directory-cache` | `group`, `list`, `user` (v1.40.0+) | 3 |
+| `pro sso-flow-protocols` | `list`, `patch` (v1.40.0+) | 2 |
+| `pro user-sessions` | `active`, `count` (v1.40.0+) | 2 |
+| `pro remote-administration` | `list` (v1.40.0+) | 1 |
 
 The other ~1,700 commands are unaffected. Pro and Classic still route through the gateway.
 
@@ -378,7 +384,7 @@ Terms:
 
 - **It is a stopgap.** Once a route is withdrawn, the command fails with a bare `403 BAD_PERMISSIONS` and the variable makes no difference.
 - **The warning reaches stderr on every affected invocation.** Neither `--quiet` nor `--no-hints` suppresses it.
-- **It covers `unpublished` refusals**, which is all 36 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
+- **It covers `unpublished` refusals**, which is all 57 in this build. A refusal carrying `gatewayBasis: probe` stands, since letting it through buys a 403.
 - **It is value-parsed**, like `JAMF_CLI_NO_HINTS`, so `JAMF_CLI_ALLOW_UNPUBLISHED=0` leaves the refusal in place and a runner that exports it can turn it off without unsetting it.
 - **It changes nothing about the endpoint.** Use a second `oauth2` profile for anything scheduled, and the variable for a one-off job you are already migrating.
 
@@ -388,7 +394,7 @@ Additive, and live now.
 
 - **A new `platform` top-level namespace**, for surfaces that are not Jamf Pro surfaces: Jamf AI Governance (`platform ai-policies`, `platform ai-tools`), Jamf Account (`platform account-licenses`, `platform deal-registrations`, `platform distributor-configuration`, `platform distributor-purchase-orders`, `platform distributor-quotes`, `platform environments`, `platform tenants`, `platform sso-connections`, `platform sso-domains`) and the platform audit event log (`platform audit`). Jamf Account is organization-scoped and **US-only**, which is a property of the API and not a rollout gap; the CLI refuses a non-US profile before sending. `platform audit` accepts environment scope only. See [[Jamf Platform Commands]].
 - **App Installers on the gateway:** 23 commands under `pro app-installers-titles`, `pro app-installers-deployments`, `pro app-installers global-settings` and `pro app-installers get` (whether the feature is available, and which features the Cloud Services Connection enables).
-- **Jamf Security Cloud through the gateway:** `security dns-zones`, `dns-search-domains`, `dns-custom-hostname-mappings`, the `ztna-*` family, `content-categories`, `device-groups`, the `uem-*` family and `enrollment-activation-profiles`. These take gateway credentials, not the Radar application pairs. Every `security` command names the API that serves it in its short description, as `(Security Cloud · platform gateway)` or `(Security Cloud · Radar API)`, so `security <TAB>` shows it. See [[Jamf Security Cloud Commands]].
+- **Jamf Security Cloud through the gateway:** `security dns-zones`, `dns-search-domains`, `dns-custom-hostname-mappings`, the `ztna-*` family, `content-categories`, `device-groups`, `security-devices`, the `uem-*` family and `enrollment-activation-profiles`. These take gateway credentials, not the Radar application pairs. Every `security` command names the API that serves it in its short description, as `(Security Cloud · platform gateway)` or `(Security Cloud · Radar API)`, so `security <TAB>` shows it. See [[Jamf Security Cloud Commands]].
 - **Platform API commands under `pro`** keep their names: `pro blueprints`, `pro compliance-benchmarks`, `pro platform-devices`, `pro platform-device-groups`, `pro ddm-reports`. See [[Platform API Commands]].
 - `-n, --dry-run` is honoured on platform and Security Cloud writes, printing the method, resolved path and body to stderr.
 - `-v` labels retried requests with the attempt number and the wait, which separates a slow call from a retry sequence.

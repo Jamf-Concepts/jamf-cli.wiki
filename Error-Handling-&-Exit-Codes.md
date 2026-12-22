@@ -319,19 +319,39 @@ Since v1.32.0 the CLI retries a Jamf Pro request according to whether it reached
 | Failure | Retried |
 |---|---|
 | Never sent (connection refused, DNS, TLS, a dead pooled connection) | Yes, any method |
-| Sent, then timed out | No, any method: the server is still working, and the same request times out the same way |
+| Sent, then timed out | A read: up to `--timeout-retries` times (v1.40.0+). A write: never. See [Timeouts](#timeouts-v1400) |
 | Sent, then failed otherwise (connection reset) | `GET`, `HEAD` and `OPTIONS` only |
 | **429 Too Many Requests** | Yes; respects the `Retry-After` header when present. The gateway sends none, so on a gateway profile the client waits for `x-ratelimit-reset` and paces its own requests (v1.34.0) |
 
-Protect and School follow the same rule since v1.35.0. Before, one 502 on a create could make four objects. A School `POST`, `PUT` or `DELETE` and a Protect GraphQL `mutation` are sent once: after a 5xx the server's status and body come back, and after a connection reset the error says the write may have been applied. Reads are still retried, a 429 is retried for any request, and a timeout is never retried. A `Retry-After` wait is capped at 60 seconds on these clients and on the Jamf Pro client, and a negative value on the Pro client falls back to the normal backoff.
+Protect and School follow the same rule since v1.35.0. Before, one 502 on a create could make four objects. A School `POST`, `PUT` or `DELETE` and a Protect GraphQL `mutation` are sent once: after a 5xx the server's status and body come back, and after a connection reset the error says the write may have been applied. Reads are still retried, a 429 is retried for any request, and these clients never retry a timeout. A `Retry-After` wait is capped at 60 seconds on these clients and on the Jamf Pro client, and a negative value on the Pro client falls back to the normal backoff.
 
-A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). A `504` on a Jamf Pro `GET`, `HEAD` or `OPTIONS` outside a paginated walk is retried with backoff. A write's `504` and any client-side timeout are never retried. A timeout or `504` on a read ends with a `hint` (v1.38.0+) that names only the narrowing flags the command declares: `--page-size`, `--section` or `--filter`. A command with none of them, such as a single-object `get`, says so and suggests no flag. The response-header timeout is 120 seconds, above the gateway edge's 90.
+A write that fails after it was sent carries the hint `the request reached the server and may have been applied — check the object's current state before retrying`. The CLI treats `PUT` as unsafe to re-send: a smart group `PUT` recalculates membership inside the request. A timeout and a gateway `504` count as the same error, and a paginated walk answers either by halving its page (see [[CLI Patterns#Pagination]]). A `504` on a Jamf Pro `GET`, `HEAD` or `OPTIONS` outside a paginated walk is retried with backoff. A write's `504` is never retried. A timeout or `504` on a read ends with a `hint` (v1.38.0+) that names only the narrowing flags the command declares: `--page-size`, `--section` or `--filter`. A command with none of them, such as a single-object `get`, says so and suggests no flag.
 
 After 3 retries:
 - Network errors → exit code 1 (`general`)
 - Rate limiting → exit code 6 (`rate_limited`)
 
 Non-retryable errors (401, 403, 404, other 4xx) fail without retrying.
+
+### Timeouts (v1.40.0+)
+
+The CLI bounds how long it waits for the server to start answering. A slow response body is not cut off.
+
+| Setting | Flag / env | Default | Range |
+|---|---|---|---|
+| Read wait | `--timeout` / `JAMF_CLI_TIMEOUT` | 120s | 10s to 30m, as seconds or a duration (`300`, `5m`) |
+| Write wait | follows `--timeout` when longer | 200s | never below 200s |
+| Retries of a timed-out read | `--timeout-retries` / `JAMF_CLI_TIMEOUT_RETRIES` | 2 | 0 to 5 |
+
+A `GET`, `HEAD` or `OPTIONS` that times out is sent again 5 seconds later, then 10 seconds after that, with a line on stderr that `--quiet` silences:
+
+```
+no answer to GET <url> after 2m0s; sending it again in 5s (retry 1 of 2)
+```
+
+At the defaults an unresponsive server takes about six minutes to produce the error. Set `--timeout-retries 0` to fail on the first timeout. A write is never sent again, and a page of an `--all` walk is halved (see [[CLI Patterns#Pagination]]). A value outside the range is a usage error (exit 2).
+
+The flags apply to `pro` and `platform` commands and the gateway-served `security` ones. Protect, School and the Security Cloud Radar commands keep a 60 second limit and ignore them.
 
 ## Using Exit Codes in Scripts
 
